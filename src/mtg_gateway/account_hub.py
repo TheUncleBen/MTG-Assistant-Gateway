@@ -105,7 +105,7 @@ def groups(csrf: str, *, admin: bool, app: bool) -> list[tuple[int, str, list[Ro
                 _row("Assistants", "proposals", "/account/assistants?from=account"),
                 *([_row("Card models", "layers", "/history/models")] if card_models.SWITCHED_ON else []),
                 _row("Guide", "guide", "/guide"),
-                _row("Assistant skill", "report", "/install?for=skill"),
+                _row("Assistant skill", "comment", "/install?for=skill"),
                 *([_row("Android app", "download", "/install?for=android")] if offer_android() else []),
                 *([_row("Admin", "shield", "/admin")] if admin else []),
             ],

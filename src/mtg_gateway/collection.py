@@ -4462,8 +4462,9 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 f"<a href='/collection/export.csv'>{icon('download')} Export CSV</a>{clear_form}"
                 "</div></details>"
             )
-            acts = more + ui.box_opener(
-                "Add cards", "/collection?add=1", "col-add", kind="primary", icon_name="plus"
+            acts = (
+                ui.box_opener("Add cards", "/collection?add=1", "col-add", kind="primary", icon_name="plus")
+                + more
             )
             cards = (
                 list_html(rows, csrf, view=view, tag_colors=tag_colors)

@@ -254,7 +254,7 @@ control height (`--ctl`, 44 px). A narrow row wraps whole buttons onto the next 
 
 | Role | Class | Look |
 |---|---|---|
-| Panel | `.panel`, `.card`, `.ui-card` | `--surface` fill, 1 px `--card-border`, `--radius-panel` (3 px), 1rem padding |
+| Panel | `.panel`, `.card`, `.ui-card` | `--surface` fill, 1 px `--card-border`, `--radius-panel` (3 px), 1rem padding; on phones 14 px at the sides |
 | Inset grouped list | `.ygrp .rows` (theme.py `ROW_CSS`: Account, Binder, Install, Admin) | `--group-bg`, `--radius-lg`, rows 44 px with a divider |
 | Notice | `ui.notice` | tinted strip with a coloured left edge; the information notice is neutral grey |
 | Quiet line with a picture (public, waits for you) | `quiet_line` | small grey words in a column of their own beside the picture |
@@ -325,7 +325,8 @@ One look on every page: a grey track (`--seg-track`) with the chosen part as a r
 - The place switch and tabs (`.hubseg`): centred, or full width on a phone, never left hanging
   to one side. One row, always: parts equal in width when they all fit at the widest part's
   width, else at their own widths, else the row scrolls sideways (static/topbar.js picks). A part's
-  words never wrap; a switch never breaks onto a second row.
+  words never wrap; a switch never breaks onto a second row. Where the chosen part fills the row, its side
+  room shrinks (`.seg-peek`) so that about two letters of the next part are seen.
 - The compact switch (`.ui-seg`; also `.sizeseg`, the search panel's `.segc`, `.budget`: Grid /
   List, S / M / L, a chart's range, a package's budget): the control height (44 px). It keeps its
   own width and ends its toolbar row on the Fold and a computer; nothing stretches it. Its parts
@@ -364,12 +365,17 @@ Where a lone button stands:
   bottom right, at its own width, on every screen. In an in-chat card `.actions` does this.
 - "Read the thread on Archidekt" on a forum thread and "Show all" stand in the middle under their sentence
   (`.ui-actions.center`): they go on with what was read, as Load more does.
+- "Add to deck" in the card viewer on the Cards page stays below the card's text, where the deck page has
+  its buttons, even when it is the only one.
 - "Pictures" on the in-chat deck card stays above the list it changes, even when it is the card's only
   button.
 
 Two or more buttons that share a row have the same width. Beside each other the main one is last, at the
 right (in a page head "More", the menu of the other actions, stands after it); where they stand under each other the main one is on top. The buttons of a box on a phone, the profile
 picture's sheet too, may fill the box's width that way.
+
+Beside the list on a computer the buttons of a proposal stay in view. Where large text makes them too tall for
+that, one button, "Review and apply", stays at the bottom right of the pane and goes to them.
 
 Every list keeps a row's arrow and its menu dots side by side: beside the name, or on a line of their own at
 the right where large text leaves no room for the name. A free place beside a card's short name is used for
@@ -400,9 +406,13 @@ the button, with a short fade below it (`--cut`, set by static/topbar.js); no wo
 At large text a pop-up's title never gets smaller than the words below it.
 
 A box taller than its room keeps its title and its buttons in view and scrolls what is between them. Only
-where fewer than five lines would be left for that does the whole box scroll. The field in use, or the tick a
+where fewer than five lines would be left for that does the whole box scroll (a corner message: fewer than
+three; with one button on a screen under 480 px high, fewer than one and a half). The field in use, or the tick a
 box waits for, is scrolled into view when the box opens. The main button of a box has a picture chosen by its verb
-(`VERBS` in static/box.js): Rename and Save the check, Delete the bin; Move keeps the picture of what it moves. A card's or deck's name in a title or a sentence stands in quotes.
+(`VERBS` in static/box.js): Rename and Save the check, Delete the bin; Move the folder with an arrow
+(`moveto`), Stop watching the crossed-out eye, Review the picture of the review page (`proposals`), Open and Show
+an arrow (`next`), "Make it public" the person (`user`). Enter in a box with one text field presses its main
+button, except where that button deletes. A card's or deck's name in a title or a sentence stands in quotes.
 
 The text of a box has one look: a line height of 1.45 and .5rem between two paragraphs. A list in a
 box that scrolls does not scroll by itself. A fade at the end of a box, a switch and of a menu is at most 24 px, so it
@@ -419,8 +429,11 @@ the step can't be undone: the words and the red button say so.
 
 A menu of three dots is a sheet from the bottom on a phone. A menu of a button with words (the report's
 "More") opens under its button when it has up to 6 rows; a longer one is a sheet from the bottom on a phone, like
-a menu of three dots. A pick list is as wide as its field, and its rows wrap. Arrow, Home and End keys
-move through every menu.
+a menu of three dots. A pick list is as wide as its field, and its rows wrap; on a
+touch screen it is a sheet from the bottom. The heading of that sheet is the field's label without "(required)". Arrow, Home and End keys
+move through every menu. A menu that fits neither under nor over its button moves up until it is whole, and takes
+the whole window where fewer than five rows would show beside the button. A long pick list on a touch screen
+keeps its heading at the top while it scrolls.
 
 A corner message has one look on every page: a 4 px edge at its left in the color of its kind, a warning
 picture where something failed, the words,
