@@ -7,7 +7,7 @@ from mtg_gateway import guide
 from .test_look_points_browser import site as site
 from .test_look_points_browser import visit as visit
 from .test_round8_g8_browser import screen as screen
-from .waits import redrawn
+from .waits import redrawn, settled
 
 LINES = """() => [...document.querySelectorAll('.copyline')].filter(l => l.getClientRects().length).map(l => {
   const v = l.querySelector('.copyval').getBoundingClientRect(), b = l.querySelector('.btn');
@@ -104,7 +104,7 @@ def test_the_example_to_type_stays_in_one_piece(visit, width: int, text: float) 
 def _scroll(page, y: int) -> bool:
     page.evaluate("y => window.scrollTo(0, y)", y)
     redrawn(page)
-    page.wait_for_timeout(60)
+    settled(page)
     return page.locator(".gtop").is_visible()
 
 

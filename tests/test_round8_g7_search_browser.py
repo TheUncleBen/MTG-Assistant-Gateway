@@ -6,6 +6,7 @@ import pytest
 
 from .test_look_points_browser import site, visit
 from .test_round8_g7_pages_browser import BETWEEN, F600, F673, F720, F800, LAPTOP, OPEN, boxes, lines
+from .waits import redrawn
 
 pytest.importorskip("playwright")
 
@@ -35,7 +36,7 @@ def test_the_three_sizes_of_a_decks_picture_stay_apart(visit: Any, width: int) -
 def test_the_count_of_decks_keeps_clear_of_the_switch_on_a_laptop(visit: Any, count: str) -> None:
     page = visit("/search?q=a", LAPTOP, 2, touch=False)
     page.evaluate("(t) => { document.querySelector('.rbar .cnt').textContent = t; }", count)
-    page.wait_for_timeout(200)
+    redrawn(page)
     number, view = boxes(page, ".rbar .cnt")[0], boxes(page, ".rbar .view")[0]
     assert view["x"] - number["r"] >= 20 or view["y"] >= number["b"] - 1, (number, view)
     assert len(lines(boxes(page, ".rbar > :is(.sort,.view,.size,.clr)"))) <= 2

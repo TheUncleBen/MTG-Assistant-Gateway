@@ -277,7 +277,7 @@
       actions[b.getAttribute("data-act")]();
       render(null);
       if (b.hidden || b.disabled) {
-        var first = $(".gf-controls button:not([hidden]):not([disabled])");
+        var first = $(".gf-controls .btn-primary:not([hidden]):not([disabled])") || $(".gf-controls button:not([hidden]):not([disabled])");
         if (first) first.focus();
       }
     });

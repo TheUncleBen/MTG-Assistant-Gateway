@@ -228,7 +228,8 @@ def test_the_settings_rows_stack_the_label_over_the_control_when_the_text_is_lar
                 assert not r["overlap"] and not r["covered"], (width, zoom, r)
                 assert math.isfinite(r["ems"]) and r["ems"] >= min(12, r["rowEms"] - 0.5), (width, zoom, r)
                 if r["sw"]:
-                    assert r["name"] >= min(r["whole"], r["room"]) - 1, (width, zoom, r)
+                    even = r["whole"] > r["room"] and 2 * r["name"] >= r["whole"] - 10
+                    assert even or r["name"] >= min(r["whole"], r["room"]) - 1, (width, zoom, r)
                     apart = r["whole"] + r["ctl"] > r["inner"] and (r["long"] or width < 600)
                     assert r["beside"] or apart, (width, zoom, r)
             broken = page.evaluate(

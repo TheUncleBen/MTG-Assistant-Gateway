@@ -3501,9 +3501,9 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
     grid-template-columns:calc(50% - .25rem) minmax(0,1fr) auto;column-gap:.5rem}
   .toolbar .views > .field:has([name=view]){grid-column:1;grid-row:1}
   .toolbar .views > .field:has([name=group]){grid-column:2 / -1;grid-row:1}
-  .toolbar .views > .field:has([name=sort]){grid-column:1;grid-row:2}
-  .toolbar .views > .field.filter{grid-column:2 / -1;grid-row:2}
-  .toolbar .views:has(> .field.cardsize) > .field:has([name=sort]){grid-column:1 / -1}
+  .toolbar .views > .field:has([name=sort]),
+  .toolbar .views:has(> .field.cardsize) > .field:has([name=sort]){grid-column:1 / -1;grid-row:2}
+  .toolbar .views > .field.filter{grid-column:1 / -1;grid-row:3}
   .toolbar .views:has(> .field.cardsize) > .field.filter{grid-column:1 / 3;grid-row:3}
   .toolbar .views > .field.cardsize{grid-column:3;grid-row:3} }
 @container (min-width:520px) and (max-width:31em){
