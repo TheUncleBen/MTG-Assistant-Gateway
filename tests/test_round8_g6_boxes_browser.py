@@ -57,7 +57,11 @@ def test_a_late_answer_leaves_the_box_that_is_open_now(browser, rows, good: bool
     said = (
         {"json": {"ok": True, "name": "Another name"}}
         if good
-        else {"status": 502, "json": {"ok": False, "message": "Archidekt refused the change."}}
+        else {
+            "status": 502,
+            "json": {"ok": False, "message": "Archidekt refused the change."},
+            "headers": {"X-MTG-Answered": "1"},
+        }
     )
     with at(browser, rows, BREWS) as page:
         second = _rename_then_second_box(page, said)
@@ -281,7 +285,7 @@ def test_the_field_of_a_folder_box_keeps_one_gap_to_the_next(browser, rows) -> N
         assert 8 <= gap <= 13, gap
 
 
-MOVE = """() => { const l = [...document.querySelectorAll('.mtgbox .tree label')][0];
+MOVE = """() => { const l = [...document.querySelectorAll('.mtgbox-scrim .tree label')][0];
   const i = l.querySelector('input').getBoundingClientRect(), s = l.querySelector('svg');
   return [i.width, s ? s.getBoundingClientRect().width : 0]; }"""
 
@@ -289,7 +293,7 @@ MOVE = """() => { const l = [...document.querySelectorAll('.mtgbox .tree label')
 def test_the_round_choice_of_move_the_folder_grows_with_the_text(browser, rows) -> None:
     with at(browser, rows, "/decks", 360, 780, **PHONE) as page:
         pick(page, FOLDER, "Move")
-        page.locator(".mtgbox .tree label").first.wait_for()
+        page.locator(".mtgbox-scrim .tree label").first.wait_for()
         small = page.evaluate(MOVE)
         page.evaluate(TWICE)
         redrawn(page)

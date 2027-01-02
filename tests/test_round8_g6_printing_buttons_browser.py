@@ -52,7 +52,7 @@ def test_a_finish_chosen_with_the_keyboard_is_in_sight(browser, site, width, hei
         page.locator(".pptile").nth(2).evaluate("(e) => e.click()")
         redrawn(page)
         assert page.evaluate("() => document.querySelector('.printpick .pppreview').scrollTop") == 0
-        page.locator(".printpick .ppacts button").first.focus()
+        page.locator(".printpick .ppacts button:visible").first.focus()
         for key in ("Shift+Tab", "ArrowDown", "ArrowDown", "ArrowUp"):
             page.keyboard.press(key)
             redrawn(page)

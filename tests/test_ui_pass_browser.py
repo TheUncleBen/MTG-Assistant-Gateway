@@ -283,6 +283,13 @@ def test_the_commander_question_fits_a_phone_and_its_buttons_are_finger_sized(se
             ), m
             assert not m["clipped"], m
             assert all(h >= 44 for _, h in m["buttons"]), m
-            assert [n for n, _ in m["buttons"] if n != "close"][0] == "Save anyway", m
+            yes, no = (
+                dialog.locator(".acts button", has_text=t).bounding_box()
+                for t in ("Save anyway", "Don't save")
+            )
+            if zoom:
+                assert yes["y"] + yes["height"] <= no["y"], (yes, no)
+            else:
+                assert no["x"] + no["width"] <= yes["x"] or yes["y"] < no["y"], (yes, no)
             ctx.close()
         browser.close()

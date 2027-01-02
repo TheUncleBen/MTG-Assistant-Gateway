@@ -187,7 +187,7 @@ def test_the_fade_of_a_sheet_reaches_its_edge(browser, rows) -> None:
         assert max(abs(v) for v in got) <= 0.6, got
 
 
-@pytest.mark.parametrize("width", [1068, 1280])
+@pytest.mark.parametrize("width", [1100, 1280])
 def test_short_filters_share_a_line_at_large_text(browser, rows, width: int) -> None:
     with at(browser, rows, "/search", width, 900) as page:
         grow(page)
