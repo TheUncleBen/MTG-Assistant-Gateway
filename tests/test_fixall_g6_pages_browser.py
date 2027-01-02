@@ -35,11 +35,12 @@ TOPS = """() => [...document.querySelectorAll('ul.folderlist .folder a')].filter
   a.getBoundingClientRect().top, a.querySelector('.ic').getBoundingClientRect().top])"""
 
 
-@pytest.mark.parametrize("width", [560, 600, 640])
+@pytest.mark.parametrize("width", [800, 840, 880])
 def test_folder_tiles_of_one_row_start_at_one_height(visit, width: int) -> None:
     page = visit("/decks", width)
     page.evaluate(
-        """() => { const a = document.querySelectorAll('ul.folderlist .folder a .name');
+        """() => { document.documentElement.dataset.cardSize = 's';
+          const a = document.querySelectorAll('ul.folderlist .folder a .name');
           a[0].textContent = 'Archiveddecksnolongerplayedbutkeptforreference';
           a[1].textContent = a[0].textContent + ' and one more line of words here'; }"""
     )
