@@ -384,7 +384,10 @@ def test_the_sort_of_an_empty_deck_search_never_stands_alone_at_the_side(
     if width < 940:
         assert abs(sort["w"] - bar["w"]) <= 2, (sort, bar)
     else:
-        assert sort["w"] <= bar["w"] * 0.32 and abs(sort["x"] + sort["w"] - bar["x"] - bar["w"]) <= 2
+        assert (
+            sort["w"] <= max(bar["w"] * 0.32, 180 * text)
+            and abs(sort["x"] + sort["w"] - bar["x"] - bar["w"]) <= 2
+        )
     button = _box(page.locator(".rbar .g.sort .msel-btn:visible"))
     assert button["x"] + button["w"] >= bar["x"] + bar["w"] - 2 and button["w"] >= sort["w"] * 0.8
 

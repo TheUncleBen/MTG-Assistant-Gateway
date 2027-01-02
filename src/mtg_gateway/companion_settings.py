@@ -857,7 +857,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                 f"{icon('check')} Save categories</button><button type='reset' class='btn'>Undo changes"
                 "</button></span>"
                 f"<a class='btn' href='/decks/{did}/settings?templates=1#categories' data-box-open='tplbox'>"
-                f"{icon('tag')} Add template…</a></div>"
+                f"{icon('layers')} Add template…</a></div>"
                 + (
                     "<div class='acts ds-unused'>"
                     "<button class='btn btn-outline-danger' form='catunused' name='action' value='unused' "
@@ -1676,9 +1676,16 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                 if action in ("delete", "unused"):
                     title = modes.category_words("delete_title", name=title_name)
                     notes = [*([renamed] if renamed else []), modes.CATEGORY_DELETE_CONFIRM]
-                    if why == modes.CATEGORY_COMMANDER_CONFIRM and action == "delete" and move_n:
+                    bare = bool(action == "delete" and changes and changes[0].get("no_category"))
+                    if why == modes.CATEGORY_COMMANDER_CONFIRM and bare:
+                        notes.append(
+                            "It is no longer a commander, unless its other category makes it one."
+                            if move_n == 1
+                            else "They are no longer commanders, unless their other category makes them one."
+                        )
+                    elif why == modes.CATEGORY_COMMANDER_CONFIRM and action == "delete" and move_n:
                         notes.append(modes.category_words("move_commander", n=move_n))
-                    elif why == modes.CATEGORY_COUNTS_CONFIRM and action == "delete" and move_n:
+                    elif why == modes.CATEGORY_COUNTS_CONFIRM and action == "delete" and move_n and not bare:
                         notes.append(modes.category_words("move_counts", n=move_n))
                     elif why != modes.CATEGORY_DELETE_CONFIRM:
                         notes.append(modes.CATEGORY_DELETING.get(why, why))

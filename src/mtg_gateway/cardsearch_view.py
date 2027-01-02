@@ -247,12 +247,12 @@ html[data-card-size=s] .cardgrid .wbtn{width:var(--ctl)}
     html:not([data-card-size=l]) .cardgrid:not(.collgrid) .nm > span:first-child{min-height:0}
     html:not([data-card-size=l]) .cardgrid:not(.collgrid) .nm > .mana:empty{display:none}
     html:not([data-card-size=l]) .cardgrid:not(.collgrid) .cc{
-      display:flex;flex-flow:row wrap;gap:.5rem var(--g);
+      display:flex;flex-flow:row wrap;gap:max(.5rem,(var(--ctl) - 1.1rem) / 2) var(--g);
       max-width:none;
       align-items:flex-start}
     html:not([data-card-size=l]) .cardgrid:not(.collgrid) .cc > :first-child{margin-bottom:0}
     html:not([data-card-size=l]) .cardgrid:not(.collgrid) .cc > .side{display:flex;flex-direction:column;
-      flex:1 1 auto;width:min-content;min-width:0;gap:.5rem}
+      flex:1 1 auto;width:min-content;min-width:0;gap:max(.5rem,(var(--ctl) - 1.1rem) / 2)}
     html:not([data-card-size=l]) .cardgrid:not(.collgrid) .cc > .side > .meta{display:flex;margin:0;
       padding-top:0}
     html:not([data-card-size=l]) .cardgrid:not(.collgrid) .cc > .side > .add{margin-top:0}
@@ -271,6 +271,11 @@ html[data-card-size=s] .cardgrid .wbtn{width:var(--ctl)}
     html:not([data-card-size=l]) .cardgrid:not(.collgrid) .meta:has(.mana:empty) .pr{grid-column:1 / -1}
     html:not([data-card-size=l]) .cardgrid:not(.collgrid) .meta:has(.mana:empty) .kebab{grid-area:2 / 2}
     html:not([data-card-size=l]) .cardgrid:not(.collgrid) .meta:has(.mana:empty) .ty{grid-area:2 / 1} }
+  @container (max-width:17em){
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .cc > .side{display:contents}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .cc > .side > .meta{flex:1 1 auto;width:min-content;
+      min-width:0}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .cc > .side > .add{flex:1 0 100%} }
   html:not([data-card-size=l]) .cardgrid .cc > :is(.picwrap,.pic){width:min(var(--pic-w,100%),var(--m))}
   html:not([data-card-size=l]) .cardgrid:not(.collgrid) .cc > :is(.picwrap,.pic){
     width:min(var(--pic-w,100%),var(--mp))}

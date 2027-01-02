@@ -799,6 +799,7 @@ def load_more(
 
 
 NO_ENTER = "<button type='submit' formmethod='dialog' hidden></button>"
+ENTER_SAVES = "<button type='submit' hidden></button>"
 
 
 def selection_bar(
