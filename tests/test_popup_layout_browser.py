@@ -134,8 +134,10 @@ def test_every_dialog_of_a_list_names_only_the_row_it_was_opened_from(go, path: 
                 quiet(page)
                 redrawn(page)
                 got = page.evaluate(OK_TEXTS)
-                if got and got["said"]:
+                if got:
                     seen += 1
+                    assert got["button"], (path, word, got)
+                if got and got["said"]:
                     named = re.findall("“([^”]*)”", got["title"])
                     fits = {t.replace("{name}", named[0] if named else "") for t in got["said"]}
                     assert got["button"] in fits, (path, word, got)
