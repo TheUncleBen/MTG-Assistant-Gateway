@@ -418,8 +418,10 @@ def test_a_long_app_name_stays_inside_the_notice_on_home(chromium, server, name:
 SPARKS = """() => [...document.querySelectorAll('.adm .ui-widgets > .wdg')].map(w => {
   const box = w.getBoundingClientRect(), y = e => e.getBoundingClientRect().bottom;
   const last = Math.max(...[...w.querySelectorAll('.go .btn')].map(y));
+  const none = /^0(?![0-9])/.test(w.querySelector('.big').textContent.trim());
   return {top: Math.round(box.top), chart: y(w.querySelector('.spark')), left: Math.round(box.left),
-    spare: box.bottom - last, over: document.documentElement.scrollWidth - innerWidth}; })"""
+    spare: none && last < 0 ? 0 : box.bottom - last,
+    over: document.documentElement.scrollWidth - innerWidth}; })"""
 
 
 @pytest.mark.parametrize("size", [14, 17, 21, 28])
