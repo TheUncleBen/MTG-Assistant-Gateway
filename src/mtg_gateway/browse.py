@@ -80,7 +80,8 @@ BROWSE_CSS = """
 .spanel .rbar.rbar.rbar.bare:has(> .clr:not([hidden])) > .g.sort{flex:99 1 auto}
 @media (min-width:940px){ .spanel .rbar.rbar.rbar.bare > .g.sort,
   .spanel .rbar.rbar.rbar.bare:has(> .clr:not([hidden])) > .g.sort{flex:0 0 max(28%,12em);
-  min-width:min-content} }
+  min-width:min-content}
+  .spanel .rbar.rbar.rbar.bare > .clr{flex:0 0 auto;margin-left:auto} }
 @container colors (min-width:690px){
   .spanel .colors.colors.colors .in > .slot{flex:1 1 0;max-width:none}
   .spanel .colors.colors .slot > *{width:100%;max-width:none} }
