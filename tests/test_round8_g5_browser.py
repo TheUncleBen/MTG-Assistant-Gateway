@@ -190,7 +190,7 @@ def test_r42_the_first_visit_reads_the_binder_and_says_so(site: Any) -> None:
 
     prices.read_binder = slow
     with at("/lists", 1280) as page:
-        page.goto(f"{s.base}/binder?show=all")
+        page.goto(f"{s.base}/binder?show=all", wait_until="domcontentloaded")
         text = page.inner_text("main")
         assert "Your binder is being read" in text and "Nothing here yet" not in text
         assert page.locator(".bn-seg .cn").all_inner_texts()[:2] == ["…", "…"]

@@ -628,9 +628,6 @@
       hiddenCopies[countKey({ zone: zone, card_name: face })] = Math.max(0, all[key] - shownCopies(face, zone));
     });
   }
-  function hiddenOf(name) {
-    return ["main", "side"].reduce(function (n, zone) { return n + (hiddenCopies[countKey({ zone: zone, card_name: name })] || 0); }, 0);
-  }
   function inFilter(r) {
     var needle = serverFiltered ? (new URLSearchParams(location.search).get("q") || "").trim().toLowerCase() : "";
     if (!needle) return true;
@@ -3685,15 +3682,11 @@
     var rel = Number(card.getAttribute("data-rel"));
     return rel > 0 && rel % 1 === 0 ? rel : null;
   }
-  function twinIn(card, zone) {
-    return savedRows(card.getAttribute("data-card"), zone).some(function (c) { return c !== card; });
-  }
   function tagBack(ch, tag) {
     if (!tag.name && !isColoured(tag)) return;
     ch.label = tag.name;
     if (tag.colour) ch.color = tag.colour;
   }
-  function without(o, key) { var out = Object.assign({}, o); delete out[key]; return out; }
   function confirmNotes(list, printing) {
     var seen = Object.create(null);
     var noted = list.filter(function (c) {

@@ -21,6 +21,32 @@
     if (form) form.dispatchEvent(new Event("change", { bubbles: true }));
   });
 
+  var table = document.querySelector(".pr-table"), seen = "", due = false;
+  function place() {
+    due = false;
+    var cs = getComputedStyle(table), subs = table.querySelectorAll(".tr .sub");
+    var now = [table.clientWidth, cs.fontSize, subs.length].join(" ");
+    if (now === seen || !table.clientWidth) return;
+    seen = now;
+    var was = table.classList.contains("when-below");
+    if (was) table.classList.remove("when-below");
+    var below = Array.prototype.some.call(subs, function (s) {
+      var when = s.querySelector(":scope > .ui-when"), who = when && when.previousElementSibling;
+      if (!who || !who.getClientRects().length) return false;
+      return when.getBoundingClientRect().top >= who.getBoundingClientRect().bottom - 3;
+    });
+    if (below) table.classList.add("when-below");
+  }
+  function later() {
+    if (due) return;
+    due = true;
+    requestAnimationFrame(place);
+  }
+  if (table && window.ResizeObserver) {
+    new ResizeObserver(later).observe(table);
+    if (document.fonts) document.fonts.ready.then(function () { seen = ""; later(); });
+  }
+
   function wire(form) {
     var bar = form.querySelector(".wbar, .ui-bar");
     if (!bar) return;

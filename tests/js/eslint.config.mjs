@@ -4,6 +4,8 @@ import globals from "globals";
 const own = ["MtgBox", "MtgLayers", "MtgMenu", "MtgNative", "MtgText"];
 const pages = ["MtgCardMenu", "MtgDropdowns", "MtgPrefs", "MtgPrintPick", "MtgSearchPanel", "ScanGeometry"];
 
+const measured = ["all", "ask", "bad", "box", "drawn", "em", "line", "near", "one", "row", "wait", "words"];
+
 export const judged = {
   "src/mtg_gateway/scan/static/scan.js": [
     "require-atomic-updates state.scanning",
@@ -197,5 +199,9 @@ export default [
     files: ["*/tests/**"],
     languageOptions: { globals: Object.fromEntries(pages.map((name) => [name, "readonly"])) },
     rules: { "no-unused-vars": "off" },
+  },
+  {
+    files: ["**/test_round8_g3_*_browser.py*.js"],
+    languageOptions: { globals: Object.fromEntries(measured.map((name) => [name, "readonly"])) },
   },
 ];

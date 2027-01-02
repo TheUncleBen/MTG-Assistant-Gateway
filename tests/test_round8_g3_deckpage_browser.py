@@ -392,3 +392,15 @@ def test_deck_list_uses_the_room_beside_its_picture(site):
     }
     """
     assert faults(site, "/decks?view=list", [(360, 200), (412, 200), (600, 200), (673, 200)], js) == []
+
+
+def test_no_group_name_of_the_draw_table_breaks_in_two(site):
+    js = """
+    const t = one(".oddstable"), names = all("td:first-child", t);
+    names[0].textContent = "Planeswalkers";
+    await drawn();
+    for (const n of names) ask(words(n).getClientRects().length === 1, "broken name", n.textContent);
+    for (const d of all("td", t)) ask(box(d).r <= box(t.parentElement).r + 1, "out of the table", box(d).r);
+    """
+    sizes = [(320, 200), (360, 200), (320, 229), (360, 229), (390, 229), (412, 229), (360, 100)]
+    assert faults(site, "/decks/42", sizes, js) == []

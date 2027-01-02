@@ -11,7 +11,7 @@ from mtg_gateway import browse, cardsearch_view, companion_settings, deck_bulk, 
 from .test_binder_lists_pages_browser import LINE, _box, _box_of
 from .test_binder_lists_search_browser import listed
 from .test_look_points_browser import site, visit
-from .waits import redrawn, reload_page, settled, sized
+from .waits import open_page, redrawn, reload_page, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -773,3 +773,40 @@ def test_the_button_of_the_dots_lies_over_no_name(visit, width: int, text: float
         name, dots = _box(tile.locator(".name")), _box(tile.locator(".kebab"))
         beside, below = dots["x"] >= name["x"] + name["w"] - 1, dots["y"] >= name["y"] + name["h"] - 1
         assert dots["h"] >= 44 and (beside or below), (name, dots)
+
+
+UNDER_THE_DOTS = """() => [...document.querySelectorAll('ul.colllist > .tr.row')].flatMap((row) => {
+  const k = row.querySelector('.kebab').getBoundingClientRect();
+  return [...row.querySelectorAll('.name, .smline, .tag, .qc *')].filter((e) => {
+    const q = e.getBoundingClientRect();
+    return q.width && q.right > k.left + 1 && q.left < k.right - 1
+      && q.bottom > k.top + 1 && q.top < k.bottom - 1;
+  }).map((e) => [row.className, e.className, e.textContent.slice(0, 30), k.height]); })"""
+
+
+@pytest.mark.parametrize("scripts", [True, False])
+@pytest.mark.parametrize("text", [1, 2])
+@pytest.mark.parametrize("width", [320, 344, 360, 412])
+def test_the_dots_of_a_binder_row_lie_over_no_word(site, width: int, text: int, scripts: bool) -> None:
+    server, sid, browser = site
+    ctx = browser.new_context(viewport={"width": width, "height": 900}, java_script_enabled=scripts)
+    ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
+    ctx.route(re.compile(r"https://.*"), lambda route: route.abort())
+    large = f"<style>html{{font-size:{14 * text}px!important}}</style></head>"
+
+    def sized_page(route) -> None:
+        got = route.fetch()
+        route.fulfill(response=got, body=got.text().replace("</head>", large, 1))
+
+    ctx.route(f"{server.base}/collection?*", sized_page)
+    page = ctx.new_page()
+    try:
+        open_page(page, f"{server.base}/collection?view=list")
+        if scripts:
+            settled(page)
+            redrawn(page)
+            assert page.locator("ul.colllist > .tr.row.roomy").count()
+        assert page.evaluate(UNDER_THE_DOTS) == []
+        assert min(_box(k)["h"] for k in page.locator("ul.colllist .kebab").all()) >= 44
+    finally:
+        ctx.close()

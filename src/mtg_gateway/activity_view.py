@@ -945,6 +945,7 @@ ACT_CSS = """
   .act-page .ui-widgets{--wdg-min:9rem}}
 .act-table{container-type:inline-size}
 @container (max-width:61em){.act-table .tr.th,.act-table .c-app .dash{display:none}}
+.act-table .c-app{font-size:.9rem}
 .act-table .cel .ui-app{font-size:inherit}
 .act-table .c-who{font-weight:700;min-width:0;overflow-wrap:break-word}
 .act-table .c-det > .cv{display:flex;flex-wrap:wrap;gap:.2rem .6rem;align-items:baseline}

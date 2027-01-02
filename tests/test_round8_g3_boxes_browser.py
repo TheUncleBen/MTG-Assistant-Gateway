@@ -280,4 +280,29 @@ def test_empty_package_list_has_the_inset_of_other_panels(site):
               "<div class='ui-empty'><p>You have no packages yet.</p>" +
                 "<p>Make one on the Decks page.</p></div>"; }"""
         )
-        assert page.evaluate("async () => {" + READ + js + "\nreturn bad; }") == []
+        assert page.evaluate("async () => {" + READ + "\n" + js + "\nreturn bad; }") == []
+
+
+def test_printings_count_shares_its_line_with_the_size_switch(site):
+    js = """
+    const s = box(one(".ppcount .sizeseg")), t = one(".ppstatus");
+    ask(near(box(t).y, s.y, 2), "short count beside the switch", box(t).y, s.y);
+    if (innerWidth < 900) {
+      t.innerHTML = "<span>8 printings. 2 digital-only or preview printings hidden.</span>";
+      await drawn();
+      const w = box(one(".ppcount .sizeseg"));
+      ask(near(box(t).y, w.y, 2) && box(t).r <= w.l, "long count beside the switch", box(t).y, w.y);
+    }
+    """
+    sizes = [
+        (360, 100),
+        (412, 100),
+        (600, 200),
+        (720, 200),
+        (900, 200),
+        (940, 200),
+        (984, 200),
+        (1040, 200),
+        (1100, 200),
+    ]
+    assert faults(site, DECK, sizes, js, before=printings_of("Sol Ring")) == []

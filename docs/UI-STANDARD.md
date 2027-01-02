@@ -161,7 +161,7 @@ Guide.
   pictures both stand at the bottom left, the F after the dot, clear of the power and toughness.
 - After a card's name the dot and the F stand on the line of its last word. In Stacks they stand in a
   strip under the name, also on a card without a picture.
-- Goldfish: equal buttons, the main one last; from 600 px on it never stands first.
+- The buttons on the Goldfish page are equal, the main one last; from 600 px on it never stands first.
 - The number corner of a deck's card pictures shows only for 2 or more copies. It is a triangle of
   15.2% of the card's width with a number of 5.5%, so it ends before the printed name.
 - On a phone a deck tile's picture fills its tile from edge to edge.

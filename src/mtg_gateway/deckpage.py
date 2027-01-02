@@ -4217,14 +4217,15 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .odds .oddstable td:first-child{white-space:normal;overflow-wrap:break-word;max-width:0;width:100%}
 @container stats (max-width:16em) and (max-width:339.9px){
   .odds .oddstable :is(td,th){padding-inline:.15rem} }
-@container stats (max-width:16em) and (max-width:279.9px){
+@container stats (max-width:16em) and (max-width:max(279.9px,10.5rem)){
   .odds .oddstable{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:.5rem}
   .odds .oddstable :is(thead,tbody,tr){display:contents}
   .odds .oddstable td{height:auto}
   .odds .oddstable :is(td,th):first-child{grid-column:1 / -1;max-width:none;width:auto}
   .odds .oddstable :is(td,th):nth-child(2){grid-column:2}
   .odds .oddstable :is(td,th):nth-child(n+2){width:auto}
-  .odds .oddstable td:nth-child(n+2){border-top:0} }
+  .odds .oddstable td:first-child{padding-bottom:0}
+  .odds .oddstable td:nth-child(n+2){border-top:0;padding-top:0} }
 .checks ul{margin:.25rem 0 0;--line-y:.2rem}
 .checks li > span{color:var(--text-muted);overflow-wrap:break-word;min-width:0}
 .checks li > .chk-list{flex-basis:100%;margin:.15rem 0 0}
@@ -4368,7 +4369,7 @@ html.printpick-open{overflow:hidden}
 .printpick .ppcount{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.25rem .5rem;
   flex:none;min-width:0}
 .printpick .ppcount > .sizeseg{margin-left:auto}
-.printpick .ppcount > .ppstatus{flex:1 1 auto;margin:0;min-width:0}
+.printpick .ppcount > .ppstatus{flex:1 1 9em;margin:0;min-width:0}
 .printpick .ppcount > .ppstatus.notice{flex-basis:100%}
 .printpick :is(.ppsearch,.ppcount) .sizeseg{flex:none}
 .printpick .ppcount:has(> .ppstatus.sr-only){justify-content:flex-end}
@@ -4556,8 +4557,7 @@ html.printpick-open{overflow:hidden}
   .printpick :is(.pptools,.ppcount,.ppasof){margin-right:calc(max(min(21rem,45%),335px + 1rem) + 1rem)}
   .printpick .ppbox:has(> .ppmain[hidden]) :is(.pptools,.ppcount,.ppasof){margin-right:0}
   .printpick .pppreview{position:sticky;top:calc(var(--xh) + .6rem);align-self:start;overscroll-behavior:auto;
-    max-height:calc(100vh - 10.1rem);margin-top:calc(-1 * var(--lift,0px))}
-  .printpick .ppacts{position:static} } }
+    max-height:calc(100vh - 10.1rem);margin-top:calc(-1 * var(--lift,0px))} } }
 @media (min-width:900px) and (max-height:999.98px){ @container (max-width:55em){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} } }
@@ -4569,9 +4569,11 @@ html.printpick-open{overflow:hidden}
   .printpick .ppfiltbtn{order:2;margin-left:auto}
   .printpick .ppfilters{order:3}
   @container ppbox (max-width:28em){ .printpick .ppfiltbtn{padding-inline:.4rem} } } }
+@container ppbox (max-width:17em){ .printpick .ppcount > .ppstatus{flex-basis:auto} }
+@media (min-width:900px){ @container ppbox (max-width:37em){
+  .printpick .ppcount > .ppstatus{flex-basis:auto} } }
 @media (min-width:900px) and (max-height:729.98px){
   @container ppbox (max-width:55em){
-    .printpick .ppacts{position:sticky!important;bottom:0}
     .printpick .ppacts > *{padding:0 .4rem;min-height:max(44px,1.75rem)} }
   @container ppbox (max-width:28em){
     .printpick .pppreview{max-height:calc(100vh - 8.8rem);margin-bottom:-1.3rem} }

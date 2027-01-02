@@ -35,7 +35,7 @@ it changes one, unless you choose another approval mode.
 On a phone the tabs at the bottom are Home, Decks, Binder and Assistant, then
 More. Binder holds Cards, Lists and Watchlist, switched at its top; Assistant
 holds Proposals, History and Reports the same way, and shows how many
-proposals are waiting. More opens Search decks and cards, Precons, Scan and
+proposals are waiting. More opens Search cards and decks, Precons, Scan and
 Forum; the magnifier at the top opens the search box for cards and decks. On a
 wider touch screen, such as an unfolded foldable or a tablet, and in the
 Android app on a wide screen, the same places are on a rail down the left
