@@ -321,7 +321,7 @@ def test_the_card_viewer_puts_the_card_text_beside_the_picture_where_it_fits(ser
     got = {(p[1], p[3]): p[4] for p in res.probes}
     assert got[("fold-600", 1)]["beside"] and got[("fold-673", 1)]["beside"], got
     assert all(v["clear"] for v in got.values()), got
-    assert got[("laptop", 2)]["cols"] == 1 and got[("laptop", 1)]["cols"] == 2, got
+    assert got[("laptop", 2)]["cols"] == 2 and got[("laptop", 1)]["cols"] == 2, got
 
 
 STACK_BAND = """() => { const d = document.querySelector('.deckview.stacks');

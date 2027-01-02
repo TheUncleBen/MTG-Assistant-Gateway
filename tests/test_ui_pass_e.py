@@ -129,7 +129,7 @@ async def test_the_new_package_box_matches_new_deck(member: Browser) -> None:
     assert "placeholder='e.g. Golgari staples'" in box
     assert "aria-live='polite'>0\u00a0/\u00a0120</span>" in box and "0/120" not in box
     assert "data-count='np-name-c'" not in box
-    assert ".dx-box .body .dx-two + .dx-two{margin-top:.75rem}" in page
+    assert ".dx-box .body :not(.stack) > .dx-two + .dx-two{margin-top:.75rem}" in page
 
 
 async def test_list_rows_of_a_custom_card_say_custom_once(member: Browser, stack: Stack) -> None:

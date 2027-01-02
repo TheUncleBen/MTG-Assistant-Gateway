@@ -647,7 +647,7 @@ SEARCH_PANEL_CSS = """
     z-index:3;
     background:var(--bg);
     border-top:1px solid var(--border);padding:.75rem 1rem calc(.75rem + env(safe-area-inset-bottom))}
-  .spanel .sp-sheet-foot button,.spanel .sp-sheet-foot .btn{margin:0;flex:1 1 0;min-width:max-content;
+  .spanel .sp-sheet-foot button,.spanel .sp-sheet-foot .btn{margin:0;flex:1 1 0;min-width:fit-content;max-width:100%;
     min-height:var(--ctl);display:inline-flex;align-items:center;justify-content:center;gap:.4rem}
   .spanel .sp-sheet-foot :is(.sp-clear[hidden] + .sp-show,.sp-show:only-child){flex:none;margin-left:auto}
   .spanel .sp-sheet-foot .sp-show > svg{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
