@@ -539,7 +539,7 @@ def test_r539_a_lone_count_has_no_full_stop(site: Any) -> None:
         for kind, box in (("alerts", "bn-alerts"), ("list", "bn-list")):
             page.locator(f"[data-bulk={kind}]").evaluate("b => b.click()")
             text = page.locator(f"#{box}").inner_text()
-            assert "1 card selected" in text and "1 card selected." not in text, text
+            assert f"“{LONG} Vol”" in text and "1 card selected" not in text, text
             page.keyboard.press("Escape")
 
 

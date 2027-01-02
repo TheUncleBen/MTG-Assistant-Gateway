@@ -152,8 +152,8 @@
     var n = Math.max(0, (parseInt(c.textContent.replace(/,/g, ""), 10) || 0) + delta);
     c.textContent = n.toLocaleString() + (n === 1 ? " entry" : " entries");
     var line = $(".loadmore p.muted");
-    if (line && /^(All )?[\d,]+ (entry|entries) shown\.$/.test(window.MtgPlain(line))) {
-      line.textContent = n === 1 ? "1 entry shown." : "All " + n.toLocaleString() + " entries shown.";
+    if (line && /^(Both|(All )?[\d,]+) (entry|entries) shown\.$/.test(window.MtgPlain(line))) {
+      line.textContent = n === 1 ? "1 entry shown." : n === 2 ? "Both entries shown." : "All " + n.toLocaleString() + " entries shown.";
     }
   }
   function asked() {

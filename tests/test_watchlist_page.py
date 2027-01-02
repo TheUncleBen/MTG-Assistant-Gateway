@@ -136,7 +136,7 @@ def test_status_line_list_heads_and_the_watch_a_card_box() -> None:
     assert "<h2>Decks&nbsp;<span class='ui-sub'>1</span></h2>" in decks and "Together $444.14 today" in decks
     assert "Meren Graveyard Value" in page and "up 4%" in page
     assert "data-box-open='w-add'" in page and "<h2 id='w-add-title'>Watch a card</h2>" in page
-    assert "You can also watch a card from Card search: press and hold it, or right-click it." in page
+    assert "You can also watch a card from Card search: <span class='h-touch'>press and hold it" in page
     assert "You may watch up to 200 cards and 10 decks." in page
     assert "btn-primary" not in page
     assert "<button type='submit' class='primary' form='w-add-f'>Watch card</button>" in page
