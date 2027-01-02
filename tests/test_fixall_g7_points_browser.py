@@ -293,7 +293,7 @@ def test_a_focused_button_keeps_the_focus_when_the_buttons_change_places(page) -
 
 
 def test_the_buttons_follow_a_font_the_app_sends_later(page) -> None:  # noqa: F811
-    card = _card(page, "proposal", 760)
+    card = _card(page, "proposal", 520)
     look = "() => [...document.querySelectorAll('#actions > *')].map((e) => e.getBoundingClientRect().top)"
     send = """(font) => document.querySelector('iframe').contentWindow.postMessage({ jsonrpc: '2.0',
       method: 'ui/notifications/host-context-changed',

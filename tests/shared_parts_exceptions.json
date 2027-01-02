@@ -76,11 +76,6 @@
  },
  {
   "file": "deckpage.py",
-  "selector": "^\\.banner \\.controls \\.primary",
-  "why": "Clone deck, Test and play and More share one line of a 360 px phone only with a narrower side padding; height, type and look are the shared ones."
- },
- {
-  "file": "deckpage.py",
   "selector": "^\\.stackhead h2$",
   "why": "The heading of a card column that can be 140 px wide: the size of a section heading would break most category names."
  },

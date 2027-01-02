@@ -185,7 +185,9 @@ SETTING_ROWS = """() => [...document.querySelectorAll('.set-row')].filter(r => r
       Math.min(x.right, cr.right) - Math.max(x.left, cr.left) > 1 &&
       Math.min(x.bottom, cr.bottom) - Math.max(x.top, cr.top) > 1);
     const hit = document.elementFromPoint(lr.left + Math.min(lr.width, 20), lr.top + lr.height / 2);
-    const name = row.querySelector('.sl'), nr = name && name.getBoundingClientRect();
+    const line = row.querySelector('.sl');
+    const name = line && getComputedStyle(line).display === 'contents' ? lab : line;
+    const nr = name && name.getBoundingClientRect();
     const px = parseFloat(getComputedStyle(row).paddingLeft) + parseFloat(getComputedStyle(row).paddingRight);
     const c = lab.cloneNode(true); c.style.cssText = 'position:absolute;white-space:nowrap;width:max-content';
     lab.parentElement.append(c); const whole = c.getBoundingClientRect().width; c.remove();
