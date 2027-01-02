@@ -790,6 +790,7 @@ html .toast:has(> :is(.close,.acts)){max-height:max(9rem,50vh);
 html .toast:has(> :is(.close,.acts)) > .msg{flex:0 1 auto;min-width:0;min-height:1.5em;
   overflow-y:auto;overflow-wrap:break-word}
 html .toast:has(> .close) > .msg::before{content:"";float:right;width:calc(var(--ctl) - .5rem);height:1lh}
+html .toast.lines:has(> .close) > .msg::before{height:max(1lh,calc(var(--ctl) + 2px - .75rem))}
 html .toast:has(> .close) > .msg:is(.more-start,.more-end){margin-right:calc(var(--ctl) - .5rem)}
 html .toast:has(> .close) > .msg:is(.more-start,.more-end)::before{content:none}
 html .toast:not(.acts-beside):has(> .close):has(> .acts > *) > .msg{

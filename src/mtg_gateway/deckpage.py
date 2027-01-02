@@ -3975,8 +3975,6 @@ html.cardview-open{overflow:hidden}
   .cardview .prices table{display:block}
   .cardview .prices tr{display:flex;flex-wrap:wrap;column-gap:.6rem;
     border-bottom:1px solid var(--border-soft)}
-  .cardview .prices tr:not(:has(> td)){
-    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .cardview .prices :is(th,td){padding-right:0;border-bottom:0}
   .cardview .prices tr > :first-child{flex:0 0 min(100%,6.8em)} }
 .cardview .printrow{display:flex;align-items:center;gap:.6rem;width:100%;min-height:var(--ctl);margin:0;

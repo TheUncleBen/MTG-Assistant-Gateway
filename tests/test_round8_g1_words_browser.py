@@ -213,6 +213,28 @@ def test_a_message_in_the_corner_uses_its_room(visit: Any) -> None:
         assert len(lines) <= most, lines
 
 
+def test_the_x_of_a_message_covers_none_of_its_words(visit: Any) -> None:
+    short = "Name copied."
+    long = "Removal not saved: the gateway's answer could not be read; nothing else was changed on this page."
+    for width in (344, 412, 884):
+        page = visit("/", width)
+        heights = []
+        for said in (short, long):
+            page.evaluate("t => MtgCardMenu.toast(t, {error: true})", said)
+            redrawn(page)
+            settled(page)
+            over = page.evaluate(
+                """() => { const t = [...document.querySelectorAll('.toast')].pop(),
+                  x = t.querySelector('.close').getBoundingClientRect(), g = document.createRange();
+                  g.selectNodeContents(t.querySelector('.msg'));
+                  return [t.offsetHeight, [...g.getClientRects()].filter(r => r.width > 1 &&
+                    r.right > x.left + 1 && r.bottom > x.top + 1 && r.top < x.bottom - 1).length]; }"""
+            )
+            heights.append(over[0])
+            assert over[1] == 0, (width, said)
+        assert heights[0] <= 52, (width, heights)
+
+
 def test_a_message_of_a_success_has_a_green_edge(visit: Any) -> None:
     page = visit("/", 1280, touch=False)
     page.evaluate(ADD_HTML, ["body", "<div class='toast ok'><span class='msg'>Name copied.</span></div>"])

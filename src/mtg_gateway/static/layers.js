@@ -229,12 +229,13 @@
     var msg = n.querySelector(":scope > .msg"), acts = n.querySelector(":scope > .acts");
     if (!msg) return;
     warn(n, msg);
-    n.classList.remove("flow");
+    n.classList.remove("flow", "lines");
     n.style.removeProperty("--rise");
     n.classList.toggle("acts-beside", !!acts);
+    var line = parseFloat(getComputedStyle(msg).lineHeight) || 20;
+    if (acts) n.classList.toggle("acts-beside", msg.getBoundingClientRect().height < 1.5 * line && msg.scrollWidth <= msg.clientWidth + 1);
+    n.classList.toggle("lines", !n.classList.contains("acts-beside") && msg.scrollHeight > 1.5 * line);
     if (acts) {
-      var line = parseFloat(getComputedStyle(msg).lineHeight) || 20;
-      n.classList.toggle("acts-beside", msg.getBoundingClientRect().height < 1.5 * line && msg.scrollWidth <= msg.clientWidth + 1);
       var short = Math.min(3 * line, msg.scrollHeight) - msg.clientHeight, whole = Math.ceil(n.offsetHeight + short) + 2;
       var most = Math.floor(Math.min(window.innerHeight * 0.8, window.innerHeight - (parseFloat(getComputedStyle(n).bottom) || 0) - GAP));
       if (short > 1) n.style.setProperty("--rise", Math.min(whole, most) + "px");
