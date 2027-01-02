@@ -69,7 +69,7 @@ async def test_the_four_cards_follow_the_mockup_while_linked(member: Browser) ->
     page = (await member.http.get(P)).text
     assert "<h1>Archidekt profile</h1>" in page and "<h2>On Archidekt only</h2>" in page
     assert "<h2>Archidekt profile</h2>" not in page
-    assert "<h1>Email and alerts on Archidekt</h1>" in (await member.http.get(E)).text
+    assert "<h1>Email and alerts on\u00a0Archidekt</h1>" in (await member.http.get(E)).text
     assert "<h1>New device defaults</h1>" in (await member.http.get(D)).text
     prof = _card(page, "profile")
     assert "A JPEG or PNG up to 1 MB." in prof
@@ -308,7 +308,7 @@ async def test_the_picture_is_checked_and_sent_on_the_members_press(member: Brow
     )
     n = len(stack.ark.account.uploads)
     for name, data, kind, says in (
-        ("me.gif", _png(fmt="GIF"), "image/gif", "Use a JPEG or PNG picture."),
+        ("me.gif", _png(fmt="GIF"), "image/gif", "not a picture the gateway can read. Use JPEG or PNG."),
         ("me.txt", b"not a picture", "text/plain", "not a picture the gateway can read"),
         ("big.png", b"\x89PNG" + b"x" * 1_000_100, "image/png", "larger than 1 MB"),
     ):

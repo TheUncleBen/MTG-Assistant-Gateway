@@ -349,7 +349,7 @@ async def test_an_unchanged_card_model_says_not_changed_in_words(gw: Harness) ->
     try:
         text = (await b.http.get("/admin/models", headers=NAVIGATE)).text
         changed = cells(text, "sm-hide", "Changed")
-        assert [c for c in changed if "Not changed" in c] and not [c for c in changed if c.startswith("—")]
+        assert [c for c in changed if "Never" in c] and not [c for c in changed if c.startswith("—")]
     finally:
         await b.aclose()
 
