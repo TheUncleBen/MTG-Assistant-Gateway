@@ -369,3 +369,17 @@ def test_the_buttons_of_the_categories_are_equally_wide_without_scripts(show, wi
     assert len(boxes) >= 2, boxes
     assert near(*(b[2] - b[0] for b in boxes)), boxes
     assert all(form[0] - 0.5 <= b[0] and b[2] <= form[2] + 0.5 for b in boxes), (boxes, form)
+
+
+@pytest.mark.parametrize(("display", "text"), [("phone", 1), ("phone", 2), ("app", 2)])
+def test_a_large_card_result_without_a_cost_holds_no_empty_cost_line(show, display: str, text: int) -> None:
+    page = show("/cards?q=sol", display, text)
+    page.evaluate("() => { document.documentElement.dataset.cardSize = 'l'; }")
+    page.evaluate("() => window.dispatchEvent(new Event('resize'))")
+    still(page)
+    frame(page)
+    got = page.evaluate(
+        "() => [...document.querySelectorAll('.cardgrid .nm > .mana:empty')].map(e =>"
+        " e.getBoundingClientRect().height)"
+    )
+    assert got and max(got) == 0, got

@@ -201,6 +201,7 @@ html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
 .mtgbox .body .files .btn{margin:0}
 .mtgbox .body .segc{display:flex;flex-wrap:nowrap;margin:0 0 .5rem}
 .mtgbox .body .segc > [role=tab]{flex:1 1 auto;white-space:nowrap;overflow-wrap:normal}
+.mtgbox .body p + .tree{margin-top:.5rem}
 .mtgbox .tree{display:flex;flex-direction:column;gap:.1rem;margin-inline:-4px}
 .mtgbox .tree label{display:flex;align-items:center;gap:.5rem;min-height:var(--ctl);margin:0;
   padding:max(0px,.6em - 8.4px) 4px;flex:none;font-weight:400;

@@ -253,7 +253,6 @@ SETTINGS_CSS = """
   .ds #catform:has(.ds-save[hidden]):has(> .ds-unused) > .acts.ds-unused{flex:1 1 100%}}
 .ds .ds-pkg h2{display:flex;align-items:center;gap:.5rem}
 .ds .ds-pkg h2 svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
-.mtgbox.ds-tplbox .body p + .tree{margin-top:.5rem}
 .mtgbox.ds-tplbox .body .tree ~ p{margin-top:.75rem}
 """
 
@@ -1240,7 +1239,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         row = state.db.get_proposal(pid, sub)
         if (
             row is None
-            or row.get("state") != "applied"
+            or row.get("state") not in ("applied", "failed")
             or str(row.get("deck_id")) != str(deck.id)
             or not deletes_categories(row)
             or not row.get("snapshot_id")
@@ -1328,7 +1327,8 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             return ((sent.get("username") or "").strip().casefold() in on) is (action != "remove")
         deck = await decks.get_own_deck(sub, deck_id)
         if anchor == "cover":
-            return cover_of(deck) == (sent.get("cover") or sent.get("card") or "").strip().lower()
+            asked = (sent.get("cover") or sent.get("card") or "").strip().lower()
+            return cover_of(deck) == asked if asked else not deck.raw.get("customFeatured")
         if anchor == "folder":
             at = deck.parent_folder
             at = (await decks.folders(sub))["root_id"] if at is None else at
@@ -1365,7 +1365,13 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
 
     async def main_is_so(sub: str, deck_id: str, sent: dict[str, str]) -> bool:
         stored = main_values(await decks.get_own_deck(sub, deck_id))
-        return all(v in (stored[k], sent.get(f"was_{k}")) for k, v in posted_main_values(sent).items())
+        posted = posted_main_values(sent)
+        if not stored["edh_bracket"] and FORMAT_IDS.get(stored["deck_format"]) != FORMAT_IDS["commander"]:
+            posted.pop("edh_bracket", None)
+        return all(
+            " ".join(v.split()) in (" ".join(stored[k].split()), sent.get(f"was_{k}"))
+            for k, v in posted.items()
+        )
 
     async def folder_is_so(sub: str, sent: dict[str, str]) -> bool:
         info = await decks.folders(sub)
@@ -2180,7 +2186,10 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             if lost and now and asked and all(now["was"][k] == v for k, v in asked.items()):
                 title = now["was"]["name"] or UNNAMED_DECK
                 told = f"{message} {SNAPSHOT_KEPT}" if written.get("snapshot_id") else message
-                return JSONResponse({"ok": True, "message": told, **now, "title": title}, headers=NO_STORE)
+                back = {"undo": pid} if row.get("snapshot_id") else {}
+                return JSONResponse(
+                    {"ok": True, "message": told, **now, "title": title, **back}, headers=NO_STORE
+                )
             told = str(own_words(exc, written))
             if lost:
                 told = f"{refusals.sentence(told)} {MAY_HAVE_GONE_THROUGH}"
@@ -2209,7 +2218,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             row is None
             or snap is None
             or row.get("kind") != "details"
-            or row.get("state") != "applied"
+            or row.get("state") not in ("applied", "failed")
             or str(row.get("deck_id")) != str(deck.id)
         ):
             return json_refusal(
