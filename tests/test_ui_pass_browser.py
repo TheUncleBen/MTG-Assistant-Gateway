@@ -283,6 +283,6 @@ def test_the_commander_question_fits_a_phone_and_its_buttons_are_finger_sized(se
             ), m
             assert not m["clipped"], m
             assert all(h >= 44 for _, h in m["buttons"]), m
-            assert m["buttons"][-1][0] == "Save anyway", m
+            assert [n for n, _ in m["buttons"] if n != "close"][0] == "Save anyway", m
             ctx.close()
         browser.close()

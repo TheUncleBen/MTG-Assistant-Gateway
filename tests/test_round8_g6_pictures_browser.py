@@ -10,7 +10,7 @@ from .waits import redrawn
 
 __all__ = ["browser", "rows"]
 
-SHARED = ("card", "newtab", "moveto", "up", "down", "eye", "eye-off", "swap", "bookmark")
+SHARED = ("search", "card", "newtab", "moveto", "up", "down", "eye", "eye-off", "swap", "bookmark")
 DRAWN = "(e) => { const s = e.querySelector('svg'); return s ? s.innerHTML : ''; }"
 DRAW = "(n) => window.MtgMenu.icon(n).innerHTML"
 

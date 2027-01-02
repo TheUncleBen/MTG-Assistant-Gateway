@@ -58,6 +58,7 @@
     list: "<path d='M8 6h12M8 12h12M8 18h12'/><circle cx='4' cy='6' r='1' fill='currentColor'/>"
       + "<circle cx='4' cy='12' r='1' fill='currentColor'/><circle cx='4' cy='18' r='1' fill='currentColor'/>",
     user: "<circle cx='12' cy='8' r='4'/><path d='M4 21a8 8 0 0 1 16 0'/>",
+    search: "<circle cx='11' cy='11' r='7'/><path d='M20 20l-4-4'/>",
     card: "<rect x='5' y='2.5' width='14' height='19' rx='2'/><path d='M8.5 6h7v6h-7zM8.5 15.5h7M8.5 18h4'/>",
     newtab: "<path d='M3 5h18v15H3zM3 9h18M12 11.5v6M9 14.5h6'/>",
     moveto: "<path d='M3 5h6l2 2.5h10V20H3z'/><path d='M7.5 13.8h8.5M12.8 10.5l3.3 3.3-3.3 3.3'/>",

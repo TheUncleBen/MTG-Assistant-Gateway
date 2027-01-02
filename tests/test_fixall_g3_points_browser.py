@@ -696,7 +696,9 @@ def test_the_question_before_a_comment_holds_its_buttons_at_double_text(at: At, 
     with at("/decks/42", width, zoom=200) as page:
         page.locator("#ctext").fill("Nice deck")
         page.locator(".newcomment button[type=submit]").click()
-        cancel, post = boxes(page, ".newcomment > .confirmbar button")
+        both = boxes(page, ".newcomment > .confirmbar button")
+        said = page.locator(".newcomment > .confirmbar button").all_inner_texts()
+        post, cancel = both if "Post" in said[0] else both[::-1]
         bar = boxes(page, ".newcomment > .confirmbar")[0]
         assert max(cancel["r"], post["r"]) <= bar["r"] and min(cancel["x"], post["x"]) >= bar["x"]
         assert abs((cancel["r"] - cancel["x"]) - (post["r"] - post["x"])) <= 1
@@ -710,7 +712,9 @@ def test_the_question_before_a_comment_has_its_main_button_last(at: At) -> None:
     with at("/decks/42", 1280) as page:
         page.locator("#ctext").fill("Nice deck")
         page.locator(".newcomment button[type=submit]").click()
-        cancel, post = boxes(page, ".newcomment > .confirmbar button")
+        both = boxes(page, ".newcomment > .confirmbar button")
+        said = page.locator(".newcomment > .confirmbar button").all_inner_texts()
+        post, cancel = both if "Post" in said[0] else both[::-1]
         assert abs(cancel["y"] - post["y"]) < 2 and cancel["r"] < post["x"]
         assert abs((cancel["r"] - cancel["x"]) - (post["r"] - post["x"])) <= 1
         assert post["r"] > boxes(page, ".newcomment > .confirmbar")[0]["r"] - 20

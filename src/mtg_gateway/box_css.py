@@ -603,6 +603,7 @@ SEARCH_PANEL_CSS = """
 .spanel .rbar .cardsize .lbl{display:none}
 @media (max-width:1279.98px){ .spanel .rbar .view .tx{display:none}
   .spanel .rbar .view label{width:var(--ctl);padding:0} }
+.spanel .rbar.rb-icons .view .tx{display:none} .spanel .rbar.rb-icons .view label{width:var(--ctl);padding:0}
 .spanel .sp-sheet-head,.spanel .sp-sheet-foot,.spanel .sheet-size{display:none}
 .spanel .sp-filters{display:contents}
 @media (max-width:599.98px){
@@ -677,6 +678,7 @@ SEARCH_PANEL_CSS = """
 @media (min-width:600px){
   .spanel .rbar.rb > :is(.segc,.g.view,.g.size,.g.cardsize){order:4}
   .spanel .rbar.rb > .g.sort{order:5} .spanel .rbar.rb > .clr{order:6}
+  .spanel .rbar.rb.rb-icons.rb-one > .clr.clr{flex:none}
   .spanel .rbar.rb.rb-one :is(.brk,.brka),.spanel .rbar.rb.rb-two .brk:is(.brk){display:none}
   .spanel .rbar.rb.rb-two .brka:is(.brka){display:block}
   .spanel .rbar.rb.cards:is(.rb-one,.rb-two) .cnt{order:0;flex-basis:auto}

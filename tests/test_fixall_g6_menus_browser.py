@@ -145,15 +145,15 @@ def test_every_field_of_the_price_alert_box_has_its_unit_inside(browser, rows, s
 
 def test_the_main_button_of_a_box_has_the_picture_of_its_verb(browser, rows) -> None:
     with at(browser, rows, "/decks?folder=503") as page:
-        pictures = {n: page.evaluate(NAMED, n) for n in ("check", "folder")}
+        pictures = {n: page.evaluate(NAMED, n) for n in ("check", "moveto")}
         pick(page, DECK, "Rename…")
         assert box(page).locator(".acts .primary").evaluate(ICON) == pictures["check"]
         page.keyboard.press("Escape")
         pick(page, DECK, "Move to folder…")
         expect(box(page).locator(".acts .primary")).to_have_text("Move")
-        assert box(page).locator(".acts .primary").evaluate(ICON) == pictures["folder"]
+        assert box(page).locator(".acts .primary").evaluate(ICON) == pictures["moveto"]
         open_page(page, f"{rows[0].base}/decks")
-        for words, picture in (("Rename", "check"), ("Move", "folder")):
+        for words, picture in (("Rename", "check"), ("Move", "moveto")):
             pick(page, "li.folder[data-folder-id='504']", words)
             main = box(page).locator(".acts .primary")
             main.wait_for()
