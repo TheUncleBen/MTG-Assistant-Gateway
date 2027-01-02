@@ -610,10 +610,11 @@
       return byDate(a, b);
     });
   }
+  var IN_DECK = "In the deck now", SHOWN = "Shown now";
   function markOf(p) {
     var o = st.opts;
     if (samePrint(p, o.pending)) return "Picked";
-    if (samePrint(p, o.current)) return "Current";
+    if (samePrint(p, o.current)) return o.deck ? IN_DECK : SHOWN;
     return "";
   }
   function draw() {
@@ -637,7 +638,7 @@
       var li = el("li");
       var mark = markOf(p);
       var b = tile(p, { mark: mark, finish: effFinish(p) });
-      if (mark) b.classList.add(mark === "Current" ? "current" : "picked");
+      if (mark) b.classList.add(mark === "Picked" ? "picked" : "current");
       b.setAttribute("data-print", printKey(p));
       b.addEventListener("click", function () { pin(p, b); });
       b.addEventListener("mouseenter", function () {
@@ -916,7 +917,7 @@
     info.appendChild(el("p", "ppline", line));
     var cs = chips(p, "", (p.finishes || []).length < 2);
     var mark = markOf(p);
-    if (mark) cs.insertBefore(el("span", "pill ppchip ppmine", mark === "Current" ? (o.deck ? "In the deck now" : "Shown now") : "Picked, not saved yet"), cs.firstChild);
+    if (mark) cs.insertBefore(el("span", "pill ppchip ppmine", mark === "Picked" ? "Picked, not saved yet" : mark), cs.firstChild);
     if (cs.firstChild) info.appendChild(cs);
     var prices = el("dl", "ppprices");
     (p.finishes && p.finishes.length ? p.finishes : ["nonfoil"]).forEach(function (f) {

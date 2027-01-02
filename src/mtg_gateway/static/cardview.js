@@ -144,7 +144,7 @@
   function nameTile(card, cls) {
     var tile = el("div", cls || "ph");
     tile.appendChild(el("b", "nm", called(card)));
-    if (card.type) tile.appendChild(el("span", "ty", card.type.replace(/ \u2014 /g, " \u2014\u00a0")));
+    if (card.type) tile.appendChild(el("span", "ty", card.type.replace(/ \u2014 /g, "\u00a0\u2014 ")));
     if (card.custom) tile.appendChild(el("span", "custom-badge", "Custom"));
     return tile;
   }
@@ -575,11 +575,11 @@
   function noPriceLine(lead) {
     var p = el("p", "muted", lead || "");
     p.appendChild(el("span", "muted unpriced", "Not priced yet"));
-    p.appendChild(document.createTextNode(" \u00b7 comes with the next daily check."));
+    p.appendChild(document.createTextNode(". The price comes with the next daily check."));
     return p;
   }
   function noHistoryLine(lead) {
-    return el("p", "muted", (lead || "") + "No price history yet \u00b7 starts with the next daily check.");
+    return el("p", "muted", (lead || "") + "No price history yet. It starts with the next daily check.");
   }
   function money(v, cur) {
     if (v === null || v === undefined) return "Not priced yet";
@@ -621,7 +621,7 @@
       if (owned) box.appendChild(ownedBlock(owned, name, priced));
       if (!watches.length) {
         box.appendChild(el("p", "muted", owned ? "This card is not on your watchlist. Watch it for price alerts." :
-          "This card is not on your watchlist. Watch it to keep its price once a day."));
+          "This card is not on your watchlist. Watch it to record its price once a day."));
         var csrf = document.querySelector("input[name=csrf]");
         if (!csrf) return;
         var w = el("button", "btn small", "Watch this card");
@@ -660,7 +660,7 @@
         }
         box.appendChild(priceTable(rows, v.currency, name + ", " + where + ", newest first"));
       });
-      var a = el("a", "btn small", "Open the watchlist");
+      var a = el("a", "btn small", location.pathname === "/watchlist" ? "Open its row" : "Open the watchlist");
       var wid = watches.length === 1 ? watches[0].watch_id : "";
       a.href = wid ? "/watchlist?open=" + encodeURIComponent(wid) + "#wr-" + encodeURIComponent(wid) : "/watchlist";
       box.appendChild(atEnd(a));

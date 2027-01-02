@@ -242,7 +242,7 @@ def test_a_history_line_is_words_only_and_its_links_are_in_the_menu() -> None:
     assert "Backup copy on Archidekt</a>" in history_view.details_panel(snap, {})
     js = (Path(history_view.__file__).parent / "static" / "menus.js").read_text()
     assert 'tr.getAttribute("data-review")' in js and 'tr.getAttribute("data-backup")' in js
-    assert '"Open the review page"' in js and '"The change it was taken before"' in js
+    assert '"Open the review page"' in js and '"Open the change after it"' in js
     assert '"Backup copy on Archidekt"' in js
     assert ".hy-table .title .deck{overflow-wrap:break-word;min-width:0}" in history_view.HISTORY_CSS
     assert "text-overflow:ellipsis" not in history_view.HISTORY_CSS.split(".hy-table .title .deck{")[1][:80]

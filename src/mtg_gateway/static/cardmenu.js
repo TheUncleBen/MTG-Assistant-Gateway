@@ -193,7 +193,7 @@
   function copyAndSay(text, said) {
     return copyText(text).then(function (ok) {
       if (ok) toast(said, { ok: true, ms: 4000 });
-      else toast("Copying was refused by the browser.", { error: true });
+      else toast("The browser refused to copy. Select the text or the address and copy it yourself.", { error: true });
     });
   }
   function inDoubt(d, text, where, href) {

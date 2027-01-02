@@ -491,7 +491,7 @@ def test_a_price_nobody_knows_reads_unknown_on_the_report_and_in_the_card_viewer
         line = box.locator("p", has_text="Nonfoil: Not priced yet")
         line.wait_for(timeout=5000)
         assert line.inner_text().replace("\xa0", " ") == (
-            "CMM #1234 \u00b7 Nonfoil: Not priced yet \u00b7 comes with the next daily check."
+            "CMM #1234 \u00b7 Nonfoil: Not priced yet. The price comes with the next daily check."
         )
         assert "muted" in (line.get_attribute("class") or "").split()
         assert line.evaluate("e => getComputedStyle(e).color") == line.evaluate(

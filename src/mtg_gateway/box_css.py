@@ -248,9 +248,6 @@ html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
     padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))}
   .mtgbox-scrim > .mtgbox{transform:translateY(100%)}
   .mtgbox-scrim.in > .mtgbox{transform:none}
-  .mtgbox.wide:not(.brief){height:calc(100vh - var(--tab-room,0px) - var(--bar-room,60px));
-    height:calc(100dvh - var(--tab-room,0px) - var(--bar-room,60px))}
-  #newdeck.mtgbox.wide,#newpkg.mtgbox.wide{height:auto;border-radius:var(--radius-box) var(--radius-box) 0 0}
   .mtgbox .acts{justify-content:stretch}
   .mtgbox .acts:not(:has(> :not([hidden]) ~ :not([hidden]))){justify-content:flex-end}
   .mtgbox .acts > :is(button,.btn){flex:1 1 var(--even,0)}

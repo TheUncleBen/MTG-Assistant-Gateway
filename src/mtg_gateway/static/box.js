@@ -436,7 +436,7 @@
   function openBox(o) {
     o = o || {};
     var sc = el("div", "mtgbox-scrim");
-    var panel = el("div", "mtgbox" + (o.wide ? " wide" : "") + (o.wide === "brief" ? " brief" : ""));
+    var panel = el("div", "mtgbox" + (o.wide ? " wide" : ""));
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-modal", "true");
     var head = el("div", "bh");
