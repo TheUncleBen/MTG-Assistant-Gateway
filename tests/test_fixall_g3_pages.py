@@ -138,14 +138,14 @@ def test_the_odds_leave_out_the_commander_of_a_commander_deck(fmt: str, leaders:
     assert odds["size"] == 98
     assert "Commander" not in odds["groups"]["Categories"]
     assert odds["groups"]["Card name"] == {"Forest": 97, "Bear": 1}
-    assert odds["groups"]["Types"] == {"Land": 97, "Creature": 1}
+    assert odds["groups"]["Type"] == {"Land": 97, "Creature": 1}
     assert "max='98'" in deckpage.stats_panel_html(d, compute(d))
 
 
-def test_the_odds_of_a_deck_without_a_command_zone_count_every_card() -> None:
+def test_the_odds_leave_out_a_commander_in_every_format() -> None:
     odds = _odds_data(_led_deck("modern", "Chief"))
-    assert odds["size"] == 99
-    assert odds["groups"]["Card name"]["Chief"] == 1
+    assert odds["size"] == 98
+    assert "Chief" not in odds["groups"]["Card name"]
 
 
 def test_a_deck_of_only_a_commander_shows_no_odds() -> None:

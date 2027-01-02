@@ -149,9 +149,10 @@ def test_binder_labels_start_under_the_name(visit, width: int, text: float) -> N
 @pytest.mark.parametrize("text", [1, 2])
 def test_the_menu_of_a_binder_tag_is_level_with_its_row_or_its_facts_on_a_phone(visit, text: float) -> None:
     page = visit("/lists/btags", 360, text)
+    under = page.locator(".lp-tag > .tr.wide-word").count() > 0
     for row in page.locator(".lp-tag > .tr:not(.th)").all():
         menu = _box(row.locator(".act").first)["mid"]
-        if "wide-word" not in (row.get_attribute("class") or ""):
+        if not under:
             assert abs(menu - _box(row)["mid"]) <= 2, row.inner_text()
             continue
         lines = [(i["y"] + i["b"]) / 2 for i in row.locator(".title").evaluate(INKS)]
@@ -273,10 +274,10 @@ def test_a_binder_box_speaks_of_one_card_or_of_many(visit, kind: str, picked: in
 
 @pytest.mark.parametrize(
     ("n", "title", "button"),
-    [(1, "Remove your pinned card?", "Remove pin"), (2, "Remove all 2 pinned cards?", "Remove all 2")],
+    [(1, "Remove the pin on “Opt”?", "Remove pin"), (2, "Remove all 2 pinned cards?", "Remove all 2")],
 )
 def test_removing_pins_counts_them(n: int, title: str, button: str) -> None:
-    html = lists_page.pins_remove_all_box("t", n, {})
+    html = lists_page.pins_remove_all_box("t", n, {}, "Opt")
     assert title in html and button in html and ("Keep it" in html) is (n == 1)
 
 

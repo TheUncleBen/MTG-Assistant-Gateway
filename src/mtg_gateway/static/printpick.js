@@ -610,10 +610,11 @@
       return byDate(a, b);
     });
   }
+  var IN_DECK = "In the deck now", SHOWN = "Shown now";
   function markOf(p) {
     var o = st.opts;
     if (samePrint(p, o.pending)) return "Picked";
-    if (samePrint(p, o.current)) return "Current";
+    if (samePrint(p, o.current)) return o.deck ? IN_DECK : SHOWN;
     return "";
   }
   function draw() {
@@ -637,7 +638,7 @@
       var li = el("li");
       var mark = markOf(p);
       var b = tile(p, { mark: mark, finish: effFinish(p) });
-      if (mark) b.classList.add(mark === "Current" ? "current" : "picked");
+      if (mark) b.classList.add(mark === "Picked" ? "picked" : "current");
       b.setAttribute("data-print", printKey(p));
       b.addEventListener("click", function () { pin(p, b); });
       b.addEventListener("mouseenter", function () {
@@ -906,7 +907,7 @@
     var fit = finishOn(p, st.finish);
     var pic = el("div", "ppbig");
     var src = p.image_normal || p.image_small;
-    if (src) { var i = el("img"); i.src = src; i.alt = shownName(p.name || o.name) + ", " + (p.set_name || "") + " printing"; pic.appendChild(i); }
+    if (src) { var i = el("img"); i.src = src; i.alt = shownName(p.name || o.name) + ", " + (p.set_name || "") + " printing"; i.setAttribute("data-no-name", ""); pic.appendChild(i); }
     else pic.appendChild(el("span", "ph", shownName(p.name || o.name)));
     pv.appendChild(pic);
     var info = el("div", "ppinfo");
@@ -916,7 +917,7 @@
     info.appendChild(el("p", "ppline", line));
     var cs = chips(p, "", (p.finishes || []).length < 2);
     var mark = markOf(p);
-    if (mark) cs.insertBefore(el("span", "pill ppchip ppmine", mark === "Current" ? (o.deck ? "In the deck now" : "Shown now") : "Picked, not saved yet"), cs.firstChild);
+    if (mark) cs.insertBefore(el("span", "pill ppchip ppmine", mark === "Picked" ? "Picked, not saved yet" : mark), cs.firstChild);
     if (cs.firstChild) info.appendChild(cs);
     var prices = el("dl", "ppprices");
     (p.finishes && p.finishes.length ? p.finishes : ["nonfoil"]).forEach(function (f) {
@@ -1006,6 +1007,7 @@
     if (use) acts.appendChild(use);
     pv.appendChild(info);
     pv.appendChild(acts);
+    if (window.MtgBox) window.MtgBox.keepOrder(acts);
     if (window.ResizeObserver) {
       if (st.actsSize) st.actsSize.disconnect();
       st.actsSize = new ResizeObserver(function () {

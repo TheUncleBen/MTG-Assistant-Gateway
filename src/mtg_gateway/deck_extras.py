@@ -62,7 +62,8 @@ PACKAGE_ROWS = "More rows than your low-risk limit also wait for you to confirm.
 LOCK_NOTE = "Only names that are category templates are kept; others are left out."
 CONTEST_WARN = "The review shows the old description and the new one; a snapshot of the deck is kept first."
 WITHDRAW_FIRST = "Your entry leaves the contest."
-WITHDRAW_TEXT = "You can enter again after withdrawing. The deck's description stays as it is now."
+WITHDRAW_REST = "You can enter again after withdrawing. The deck's description stays as it is now."
+WITHDRAW_TEXT = f"{WITHDRAW_FIRST} {WITHDRAW_REST}"
 DELIST_TEXT = "It stays saved, so you can list it again later with the same words."
 REPORT_PLACEHOLDER = "Say what the moderators should look at"
 OK_MESSAGES = {
@@ -165,10 +166,18 @@ def check_labels(deck: Deck) -> str:
     tags = ", ".join(deck.tags)
     size, low, high = _help_size(deck)
     size_ok = low <= size <= high
-    needs = f"needs {low} to {high}"
-    if not deck.format:
-        needs = "needs {} to {} in a Commander format, {} to {} in the others".format(
-            *actions.HELP_SIZE_COMMANDER, *actions.HELP_SIZE_OTHER
+    note = "" if size_ok else f" (needs {low} to {high})"
+    unset = ""
+    if not (deck.format or size_ok):
+        unset = ui.label("No format set", "red", "alert")
+        low, high = actions.HELP_SIZE_COMMANDER
+        size_ok = low <= size <= high
+        note = (
+            " (fits a Commander format)"
+            if size_ok
+            else " (needs {} to {} in a Commander format, {} to {} in the others)".format(
+                *actions.HELP_SIZE_COMMANDER, *actions.HELP_SIZE_OTHER
+            )
         )
     return (
         "<div class='dx-why' id='dx-help-why'>"
@@ -177,8 +186,9 @@ def check_labels(deck: Deck) -> str:
             "green" if tags else "red",
             "check" if tags else "alert",
         )
+        + unset
         + ui.label(
-            f"Size: {size} cards" + ("" if size_ok else f" ({needs})"),
+            f"Size: {size} cards{note}",
             "green" if size_ok else "red",
             "check" if size_ok else "alert",
         )
@@ -227,7 +237,7 @@ def help_box_html(
             public,
             f"<a class='btn btn-outline-danger dx-delist' href='/decks/{did}/delist' "
             f"{ui.box_open_attr('delist')}>"
-            f"{icon('x')} Delist</a>",
+            f"{icon('x')} Take it off</a>",
             "<span class='dx-gap'></span>",
             ui.box_button("Close", cancel=True),
             ui.box_button("Save changes", kind="primary", form="dx-help-f", icon_name="check"),
@@ -242,7 +252,7 @@ def help_box_html(
                 "Review the request",
                 kind="primary",
                 form="dx-help-f",
-                icon_name="eye",
+                icon_name="proposals",
                 disabled=not fits,
                 attrs="aria-describedby='dx-help-why'" + ("" if fits else " data-gate-off"),
             ),
@@ -274,7 +284,7 @@ def delist_box_html(deck: Deck, csrf: str, *, open: bool = False, error: str = "
         body,
         actions=[
             ui.box_button("Keep it", cancel=True),
-            ui.box_button("Delist", kind="danger-solid", form="dx-delist-f", icon_name="x"),
+            ui.box_button("Take it off", kind="danger-solid", form="dx-delist-f", icon_name="x"),
         ],
         open=open,
         close_href=f"/decks/{did}",
@@ -295,8 +305,8 @@ def help_strip_html(deck: Deck, help_req: dict[str, Any] | None) -> str:
     return (
         "<div class='dx-strip' id='dx-help-strip'><span class='t'>"
         f"<b>{icon('hand')} Listed for deck help on Archidekt</b>{when}</span>"
-        f"<a class='btn' href='/decks/{did}/help' {ui.box_open_attr('help')}>{icon('edit')} Edit or delist"
-        "</a>"
+        f"<a class='btn' href='/decks/{did}/help' {ui.box_open_attr('help')}>{icon('edit')} "
+        "Edit or take it off</a>"
         "</div>"
     )
 
@@ -634,7 +644,7 @@ def lock_box_html(
         why = esc(no_template(cats))
         sentence = (
             f"{why}, so there is nothing to lock. Make a template first on "
-            "<a class='tlink' href='/lists/templates'>Archidekt lists, Category templates</a>."
+            "Archidekt lists, Category templates."
         )
     else:
         sentence = (
@@ -729,7 +739,7 @@ def contest_box_html(
         body,
         actions=[
             ui.box_button("Cancel", cancel=True),
-            ui.box_button("Review the entry", kind="primary", form="dx-contest-f", icon_name="eye"),
+            ui.box_button("Review the entry", kind="primary", form="dx-contest-f", icon_name="proposals"),
         ],
         open=open,
         close_href=f"/decks/{did}",
@@ -760,7 +770,7 @@ def withdraw_box_html(
             placeholder="https://archidekt.com/contest/discussion/…|Contest link|Link",
             required=True,
         )
-        + f"<p>{esc(WITHDRAW_TEXT)}</p>"
+        + f"<p>{esc(WITHDRAW_REST)}</p>"
         + _pub("Withdrawing an entry")
         + "</form>"
         + _err(error)
@@ -950,6 +960,7 @@ PACKAGE_FIELDS_CSS = """
 
 CSS = """
 .mtgbox.dx-wide{width:min(100%,44rem)}
+.mtgbox.np-box .fmts-pick:not(.sheet) .pickm-pop{max-height:max(5.5 * var(--ctl),100vh - 43rem)}
 .dx-box .body .field > label{display:block;margin:0}
 .dx-box .body .field input[type=text],.dx-box .body .field select,.dx-box .body .field textarea{width:100%}
 .dx-box .body textarea.oneline{padding-inline:min(1rem,4vw)}

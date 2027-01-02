@@ -30,10 +30,10 @@
     add: "plus", create: "plus", make: "plus", "new": "plus", "import": "plus",
     apply: "check", save: "check", set: "check", use: "check", rename: "check", allow: "check", change: "check",
     ok: "check", done: "check", yes: "check",
-    move: "swap", swap: "swap", replace: "swap", compare: "swap",
+    move: "moveto", swap: "swap", replace: "swap", compare: "swap",
     "delete": "trash", remove: "trash", clear: "trash", forget: "trash",
-    stop: "x", withdraw: "x", delist: "x", reject: "x", disconnect: "x", unlink: "x", revoke: "x", disable: "x", leave: "x",
-    review: "eye", open: "eye", show: "eye", check: "eye", watch: "eye", "make it public": "eye",
+    stop: "x", "stop watching": "eye-off", withdraw: "x", delist: "x", reject: "x", disconnect: "x", unlink: "x", revoke: "x", disable: "x", leave: "x",
+    review: "proposals", open: "next", show: "next", check: "check", watch: "eye", "make it public": "user",
     post: "send", send: "send", report: "flag", next: "next", undo: "undo", put: "undo",
     bookmark: "bookmark", clone: "clone", copy: "copy", download: "download", "make the pdf": "download",
     lock: "lock", pin: "pin"
@@ -151,7 +151,76 @@
       acts.classList.toggle("lone", all.length > line && (line < 2 || all.length % line === 1));
     });
   }
-  function uncut(b) { b.panel.style.maxHeight = b.body.style.maxHeight = b.body.style.marginBottom = ""; }
+  function shown(row) {
+    return Array.prototype.filter.call(row.children, function (x) { return x.getClientRects().length; });
+  }
+  function places(row) {
+    var from = row.getBoundingClientRect();
+    return shown(row).map(function (x) {
+      var at = x.getBoundingClientRect();
+      return { at: x, top: at.top - from.top, left: at.left - from.left, mid: (at.top + at.bottom) / 2 - from.top };
+    });
+  }
+  function seenOrder(all) {
+    return all.slice().sort(function (a, b) {
+      if (a.at === b.at) return 0;
+      if (a.top < b.mid && b.top < a.mid) return a.left - b.left;
+      return a.top - b.top;
+    }).map(function (p) { return p.at; });
+  }
+  function putIn(row, order) {
+    var held = row.contains(document.activeElement) ? document.activeElement : null;
+    order.forEach(function (x) { row.appendChild(x); });
+    if (held && document.activeElement !== held) held.focus({ preventScroll: true });
+  }
+  function firstOrder(row) {
+    return Array.prototype.slice.call(row.children).sort(function (a, b) { return a.__place - b.__place; });
+  }
+  function names(x) {
+    return Array.prototype.filter.call(x.classList, function (c) { return c !== "turned"; }).sort().join(".");
+  }
+  var sorting = false;
+  function turn(row) {
+    if (!row || sorting || !row.getClientRects().length) return;
+    var kids = Array.prototype.slice.call(row.children), turned = row.classList.contains("turned");
+    if (kids.some(function (x) { return x.__place === undefined; })) {
+      if (turned) kids = kids.filter(function (x) { return x.__place !== undefined; }).sort(function (a, b) { return a.__place - b.__place; })
+        .concat(kids.filter(function (x) { return x.__place === undefined; }));
+      kids.forEach(function (x, i) { x.__place = i; });
+    }
+    var is = [row.clientWidth, row.style.cssText, names(row), names(row.parentNode), getComputedStyle(row).fontSize].concat(shown(row).map(function (x) {
+      return x.__place + ":" + x.textContent + ":" + names(x);
+    }).sort()).join("|");
+    if (row.__seen === is) return;
+    sorting = true;
+    if (turned) { row.classList.remove("turned"); putIn(row, firstOrder(row)); }
+    var was = places(row), order = seenOrder(was), dom = was.map(function (p) { return p.at; });
+    if (!row.matches(".rb") && order.some(function (x, i) { return x !== dom[i]; })) {
+      row.classList.add("turned");
+      putIn(row, order);
+      var same = was.every(function (p) {
+        var at = p.at.getBoundingClientRect(), from = row.getBoundingClientRect();
+        return Math.abs(at.top - from.top - p.top) < 2 && Math.abs(at.left - from.left - p.left) < 2;
+      });
+      if (!same) { row.classList.remove("turned"); putIn(row, firstOrder(row)); }
+    }
+    row.__seen = is;
+    sorting = false;
+  }
+  var turnSize = window.ResizeObserver ? new ResizeObserver(function (list) { list.forEach(function (e) { turn(e.target); }); }) : null;
+  function keepOrder(row) {
+    if (!row || row.__kept) return;
+    row.__kept = true;
+    new MutationObserver(function () { turn(row); }).observe(row, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class"] });
+    if (turnSize) turnSize.observe(row);
+    turn(row);
+  }
+  function uncut(b) {
+    b.panel.style.maxHeight = b.body.style.maxHeight = "";
+    if (b.under === undefined) return;
+    b.body.style.marginBottom = b.under;
+    b.under = undefined;
+  }
   function pin(b) {
     b.panel.style.removeProperty("--pin");
     var acts = b.panel.querySelector(".acts"), long = $$("textarea", b.body).some(function (x) { return x.offsetParent !== null; });
@@ -197,25 +266,29 @@
     if (waits) reveal(waits, b);
   }
   var PARTS = "input:not([type=hidden]), select, textarea, .msel-btn, .pickm-btn, summary, button, .btn, p, li, label, h3";
+  function overRow(body, end) {
+    var last = null, goesOn = false;
+    $$(PARTS, body).forEach(function (x) {
+      var q = x.getBoundingClientRect();
+      if (q.height < 8 || x.offsetParent === null) return;
+      if (q.top < end - 16 && q.bottom > end + 2) goesOn = true;
+      if (q.bottom <= end + 2 && (!last || q.bottom > last.bottom)) last = { at: x, top: q.top, bottom: q.bottom };
+    });
+    if (goesOn || !last || last.at === document.activeElement) return 0;
+    return end - (last.top + (last.bottom - last.top) * 0.6);
+  }
   function endInRow(b) {
     var s = scroller(b);
     if (!s) return;
     if (s.scrollHeight <= s.scrollTop + s.clientHeight + 1) return;
     var end = s.getBoundingClientRect().bottom, acts = s === b.panel && b.panel.querySelector(".acts");
     if (acts && acts.getBoundingClientRect().top < end - 16) return;
-    var last = null, goesOn = false, held = document.activeElement;
-    $$(PARTS, b.body).forEach(function (x) {
-      var q = x.getBoundingClientRect();
-      if (q.height < 8 || x.offsetParent === null) return;
-      if (q.top < end - 16 && q.bottom > end + 2) goesOn = true;
-      if (q.bottom <= end + 2 && (!last || q.bottom > last.bottom)) last = { at: x, top: q.top, bottom: q.bottom };
-    });
-    if (goesOn || !last || last.at === held) return;
-    var less = end - (last.top + (last.bottom - last.top) * 0.6);
-    if (s.clientHeight - less < LINES * line(b.body)) return;
+    var less = overRow(b.body, end);
+    if (!less || s.clientHeight - less < LINES * line(b.body)) return;
     var tall = b.panel.getBoundingClientRect().height;
     s.style.maxHeight = Math.floor(s.getBoundingClientRect().height - less) + "px";
     if (less <= 1 || b.panel.getBoundingClientRect().height <= tall - less / 2) return;
+    if (s === b.body && b.under === undefined) b.under = s.style.marginBottom;
     if (s === b.body) s.style.marginBottom = Math.ceil(parseFloat(getComputedStyle(s).marginBottom) + less) + "px";
     else s.style.maxHeight = "";
   }
@@ -226,13 +299,18 @@
     if (!b.used || b.size !== size) uncut(b);
     b.size = size;
     even(b);
+    $$(".acts", panel).forEach(turn);
     panel.classList.remove("flow", "pins");
     var body = panel.querySelector(".body");
     if (body && body.scrollHeight > body.clientHeight + 1 && body.clientHeight < LINES * line(body)) panel.classList.add("flow");
     pin(b);
     var list = body && !panel.classList.contains("one-scroll") && body.querySelector(".pickm[open] .pickm-pop");
     if (list && list.scrollHeight > list.clientHeight + 1 && body.scrollHeight > body.clientHeight + 1) panel.classList.add("one-scroll");
-    if (!b.used) { show(b); endInRow(b); show(b); }
+    if (!b.used) {
+      var top = scroller(b);
+      if (top) top.scrollTop = 0;
+      show(b); endInRow(b); show(b);
+    }
     fade(b);
   }
   function watchFit(b) {
@@ -261,6 +339,17 @@
     fit(b);
   }
 
+  var WRITES = "input:not([type]), input[type=text], input[type=url], input[type=email], input[type=number], input[type=password], input[type=search], textarea";
+  function pressMain(panel, e) {
+    var at = e.target;
+    if (e.defaultPrevented || e.isComposing || e.repeat || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!at.matches(WRITES) || at.matches("textarea, [type=search], [role=combobox]") || at.form) return;
+    if ($$(WRITES, panel).filter(function (x) { return x.getClientRects().length; }).length !== 1) return;
+    var main = $$(".acts .primary", panel).filter(function (x) { return x.getClientRects().length && !x.disabled; });
+    if (main.length !== 1) return;
+    e.preventDefault();
+    main[0].click();
+  }
   function mount(b, o) {
     closeBox(true, false);
     if (leaving) finish(leaving);
@@ -274,6 +363,7 @@
     });
     panel.addEventListener("keydown", function (e) {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeBox(); return; }
+      if (e.key === "Enter") pressMain(panel, e);
       if (e.key !== "Tab") return;
       var f = $$(FOCUSABLE, panel).filter(function (x) { return x.offsetParent !== null && !x.closest("[hidden]"); });
       if (!f.length) { e.preventDefault(); return; }
@@ -333,7 +423,9 @@
       dressAll(acts);
     };
     b.focusFirst = function () {
-      var f = $$(FIRST, panel).filter(function (x) { return x.offsetParent !== null && !x.closest("[hidden]"); })[0];
+      var f = $$(FIRST, panel).filter(function (x) { return x.offsetParent !== null && !x.closest("[hidden]"); });
+      var row = f[0] && f[0].closest(".acts.turned");
+      f = row ? f.filter(function (x) { return row.contains(x); }).sort(function (a, b) { return a.__place - b.__place; })[0] : f[0];
       if (!f) f = panel.querySelector(".bx");
       if (f) f.focus({ preventScroll: true });
     };
@@ -357,7 +449,7 @@
   function openBox(o) {
     o = o || {};
     var sc = el("div", "mtgbox-scrim");
-    var panel = el("div", "mtgbox" + (o.wide ? " wide" : "") + (o.wide === "brief" ? " brief" : ""));
+    var panel = el("div", "mtgbox" + (o.wide ? " wide" : ""));
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-modal", "true");
     var head = el("div", "bh");
@@ -489,6 +581,11 @@
     }
     openElement(node, { returnFocus: focusFor(opener) });
   });
+  var ROWS = ".ui-head > .acts, .rbar, .sp-sheet-foot, .gf-controls, [data-keep-order]";
+  function keepRows() { $$(ROWS).forEach(keepOrder); }
+  keepRows();
+  document.addEventListener("DOMContentLoaded", keepRows);
+  window.addEventListener("load", keepRows);
   function openAddressed() {
     var first = document.querySelector(".ui-box[data-open]");
     if (first) openElement(first, { fromAddress: true, returnFocus: focusFor(document.querySelector("[data-box-open='" + first.id + "']")) });
@@ -504,6 +601,6 @@
   window.MtgBox = {
     open: openBox, openElement: openElement, confirm: confirm, button: boxButton, setText: setText,
     close: function () { closeBox(true); }, isOpen: function () { return !!box; },
-    current: function () { return box; }, dress: dress, reload: reload
+    current: function () { return box; }, dress: dress, reload: reload, keepOrder: keepOrder, overRow: overRow
   };
 })();

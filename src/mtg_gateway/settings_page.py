@@ -117,9 +117,9 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "snapshots_per_deck": (
         "Restore points kept per deck",
-        "Kept on the gateway, newest first, for History, then Restore. Your own edits on the deck page count "
-        "apart, with the same number, so they never push out the one from before an assistant's change. "
-        "Restore points that record a backup copy the gateway may still delete are kept too.",
+        "Kept on the gateway, newest first, for History, then Restore. A member's own edits on the deck page "
+        "count apart, with the same number, so they never push out the one from before an assistant's "
+        "change. Restore points that record a backup copy the gateway may still delete are kept too.",
     ),
     "backup_hour_utc": ("Nightly backup hour (UTC)", "When the gateway backs up its own database."),
     "backup_keep_days": (
@@ -129,7 +129,7 @@ TEXT: dict[str, tuple[str, str]] = {
     "forge_games": (
         "Forge games per report",
         "How many games a new report plays in all. More games give steadier numbers and take longer. "
-        "\u201cPlay more games\u201d on a report adds this many again. "
+        "The button \u201cPlay more games\u201d on a report adds this many again. "
         "\u201cForge games played at once\u201d only sets how many of them play side by side.",
     ),
     "forge_parallel_games": (
@@ -251,7 +251,12 @@ def needs_confirm(key: str, before: Any, after: Any) -> bool:
 SETTINGS_CSS = """
 .set-page{max-width:none}
 .set-page .notice{margin:0 0 1rem}
-.set-nav{margin:0 0 1rem}
+.set-nav{margin:0 0 1rem;scroll-margin-top:4.5rem}
+.set-nav:focus{outline:none}
+.set-back{display:none;margin:0 0 .75rem}
+@media (max-width:599.98px){ .set-back{display:flex;justify-content:flex-end}
+  .set-back .ui-cap{font-size:min(.86rem,5.2vw)}
+  .set-back svg.i{transform:rotate(90deg)} }
 .set-group{padding:1rem 1rem .25rem;scroll-margin-top:4.5rem}
 .set-group .gh{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .15rem}
 .set-group .gh h2,.set-group .sum h2{margin:0}
@@ -340,6 +345,8 @@ p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
   body.app .set-save .save-what + .save-app{display:inline}
 }
 html body.app .save-head.save-head > .set-save > .primary{flex:0 1 auto}
+html body.app .save-head.save-head.save-under > .set-save,
+html body.app .save-head.save-head.save-under > .set-save > .primary{flex:1 1 100%}
 .set-group form{container-type:inline-size}
 @media (min-width:720px){ @container (max-width:40em){ .set-row{grid-template-columns:minmax(0,1fr)} } }
 @container (max-width:17em){ .set-row.sw,.set-row.sw.ui-row{display:flow-root}
@@ -365,7 +372,13 @@ html body.app .save-head.save-head > .set-save > .primary{flex:0 1 auto}
   .set-row.sw.locked:not(.wide-word) > .set-text > .sl > .set-label{order:1;flex:1 1 min-content;
     padding-top:var(--up)}
   .set-row.sw.locked:not(.wide-word) > .set-text > .sl > .set-badges{order:3;flex:0 0 100%}
-  .set-row.sw.locked:not(.wide-word) > .set-ctl.set-ctl{order:2;float:none;margin:0 0 0 auto} }
+  .set-row.sw.locked:not(.wide-word) > .set-ctl.set-ctl{order:2;float:none;margin:0 0 0 auto}
+  .set-row.sw.name-over:not(.locked) > .set-ctl.set-ctl{margin-top:calc(var(--name-h) + .3rem);
+    shape-outside:inset(calc(var(--name-h) + .3rem) 0 0 0)}
+  .set-row.sw.name-over .set-label{display:block;text-wrap:balance}
+  .set-row.sw.locked.name-over:not(.wide-word) > .set-text > .sl > .set-label{flex:0 0 100%}
+  .set-row.sw.locked.name-over:not(.wide-word) > .set-ctl.set-ctl{flex:0 0 100%;align-items:flex-start;
+    margin:0} }
 """
 
 
@@ -534,6 +547,12 @@ def unsaved_notice(keys: list[str], group: str) -> str:
     return ui.notice(text, "warn", role="status")
 
 
+SECTIONS = "sections"
+BACK_TO_SECTIONS = (
+    f"<p class='set-back'><a class='ui-cap' href='#{SECTIONS}'>{icon('back')}Back to the sections</a></p>"
+)
+
+
 def settings_body(
     live: LiveSettings,
     running: Any,
@@ -562,7 +581,8 @@ def settings_body(
         )
     parts = [
         notice,
-        f"<nav class='ui-chips set-nav' aria-label='Setting groups'>{''.join(jump)}</nav>",
+        f"<nav class='ui-chips set-nav' id='{SECTIONS}' tabindex='-1' aria-label='Setting groups'>"
+        f"{''.join(jump)}</nav>",
     ]
     for group, title, intro in GROUPS:
         keys = group_keys(group)
@@ -592,10 +612,11 @@ def settings_body(
                 f"<h2>{html.escape(title)}</h2>"
                 f"<span class='ui-sub'>{len(keys)} setting{'' if len(keys) == 1 else 's'}</span>"
                 f"{stack}</span>{icon('chev')}</summary>"
-                f"{intro_html}{form}</details>"
+                f"{intro_html}{form}{BACK_TO_SECTIONS}</details>"
             )
         else:
-            inner = f"<div class='gh'><h2>{html.escape(title)}</h2>{stack}</div>{intro_html}{form}"
+            inner = f"<div class='gh'><h2>{html.escape(title)}</h2>{stack}</div>"
+            inner += f"{intro_html}{form}{BACK_TO_SECTIONS}"
         parts.append(
             f"<section class='ui-card set-group{' has-locked' if n_locked else ''}' id='g-{group}' "
             f"aria-label='{html.escape(title)}'>{inner}</section>"

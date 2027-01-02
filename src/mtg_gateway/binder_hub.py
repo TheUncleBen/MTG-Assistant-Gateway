@@ -202,7 +202,7 @@ def library_html(
             "folder",
             "Archidekt lists",
             "",
-            "Category templates, color tags, pinned and custom cards, binder tags",
+            "Templates, tags, pinned and custom cards",
         )
     )
     return (
@@ -225,12 +225,14 @@ def library_html(
     )
 
 
-def _defaults_words(d: dict[str, float]) -> str:
+def _defaults_words(d: dict[str, float], of: str = "") -> str:
     parts = []
     if d.get("drop") is not None:
-        parts.append(f"{d['drop']:g}% under")
+        parts.append(f"{d['drop']:g}% below")
     if d.get("rise") is not None:
-        parts.append(f"{d['rise']:g}% over")
+        parts.append(f"{d['rise']:g}% above")
+    if parts:
+        parts[-1] += of
     if d.get("pct") is not None:
         parts.append(f"a day's move over {d['pct']:g}%")
     return "Alerts: " + (" · ".join(parts) if parts else "none")
@@ -314,7 +316,7 @@ def row_html(r: dict[str, Any]) -> str:
         "<label class='chk'><input type='checkbox' autocomplete='off' class='bn-tick' "
         f"aria-label='Select {label}'></label>"
         f"<button type='button' class='bn-open' aria-label='Open {label}'>{pic}"
-        f"<span class='nm'>{label}<small>{esc(printing)}</small></span>{_price(r)}</button>"
+        f"<span class='nm'>{label}</span><small class='pt'>{esc(printing)}</small>{_price(r)}</button>"
         f"<div class='meta'>{_chips(r)}</div></li>"
     )
 
@@ -332,7 +334,7 @@ NO_PRINTING = "Archidekt did not say which printing these cards are, so they can
 
 
 def num_field(name: str, label: str, unit: str, value: str = "", empty: str = "Off") -> str:
-    one = " sign" if len(unit) == 1 else ""
+    one = (" sign" if len(unit) == 1 else "") + (" lead" if unit == "$" else "")
     return (
         f"<label class='bn-num'><span>{label}</span><span class='ui-unit has-u{one}'>"
         f"<input name='{name}' inputmode='decimal' value='{esc(value)}' placeholder='{empty}' "
@@ -494,7 +496,7 @@ def boxes_html(
     view: View, lists: list[dict[str, Any]], defaults: dict[str, float], csrf: str, tags: list[str]
 ) -> str:
     back = view.href()
-    dwords = _defaults_words(defaults)[len("Alerts: ") :]
+    dwords = _defaults_words(defaults, " the price when added")[len("Alerts: ") :]
     list_opts = (
         "<option value=''>Choose a list</option>"
         + "".join(f"<option value='{esc(x['name'])}'>{esc(x['name'])}</option>" for x in lists)
@@ -623,11 +625,11 @@ def boxes_html(
             close_href=back,
         ) + ui.box(
             "bn-delete",
-            "Delete list",
+            f"Delete “{view.list}”?",
             _box_form(
                 "delete",
                 f"<input type='hidden' name='name' value='{esc(view.list)}'>"
-                f"<p>Delete “{esc(view.list)}”? Its cards stay in your binder and watchlist, in no list.</p>",
+                f"<p>Its cards stay in your binder and watchlist, in no list.</p>",
                 csrf,
                 PATH,
             ),
@@ -699,10 +701,14 @@ CSS = """
 .bn .bn-lib{max-width:none;margin:0}
 .bn-top{margin-bottom:-.5rem;min-width:0}
 .bn-find{display:block;margin:0 0 1rem}
+.bn-lib .ygrp .rows{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(51px,auto)}
 .bn-lib .yrow.wlrow{--yrow-end:.25rem;gap:.5rem}
 .bn-lib .yrow.wlrow a.lbl{display:flex;align-items:center;gap:.8rem;flex:1 1 auto;min-width:0;
   min-height:var(--ctl);
   color:inherit;text-decoration:none}
+@container (max-width:28em){
+  .bn-lib .yrow.wlrow > :is(a.lbl,.bn-dd){margin-block:-.45rem}
+  .bn-lib .yrow.wlrow > a.lbl > span{padding-block:.45rem} }
 .bn-lib .yrow.wlrow a.lbl svg.i{width:max(20px,1.4em);height:max(20px,1.4em);flex:none;
   color:var(--orange-text)}
 .bn-lib .yrow.wlrow a.lbl span{min-width:0;overflow-wrap:break-word}
@@ -736,36 +742,45 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn-row + .bn-row{border-top:1px solid var(--border-soft)}
 .bn-rows{container-type:inline-size}
 @container (max-width:22em){
-  .bn-open{grid-template-columns:auto minmax(0,1fr)}
-  .bn-rows .bn-open .pr{grid-column:2;flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:0 .5rem}
+  .bn-rows .bn-open{display:flex;flex-wrap:wrap;align-content:center;align-items:baseline;
+    padding-left:calc(36px + .4rem)}
+  .bn-rows .bn-open .nm{flex:1 1 100%}
+  .bn-rows .bn-open .pt{flex:1 1 auto}
+  .bn-rows .bn-open .pr{flex:0 1 auto;flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:0 .5rem}
   .bn-rows .bn-row{padding-inline:.4rem}
-  .bn-rows .bn-open{column-gap:.4rem}
   .bn-rows .bn-row .meta{padding-left:calc(36px + .4rem)}
 }
 .bn-row.sel{background:var(--orange-tint)}
-.bn-open.wide-word{grid-template-columns:auto minmax(0,1fr)}
-.bn-open.wide-word .pr{grid-column:2;order:3;flex-direction:row;flex-wrap:wrap;align-items:baseline;
-  gap:0 .5rem}
+.bn-open.wide-word{display:flex;flex-wrap:wrap;align-content:center;align-items:baseline}
+.bn-open.wide-word .nm{flex:1 1 100%}
+.bn-open.wide-word .pt{flex:1 1 auto}
+.bn-open.wide-word .pr{flex:0 1 auto;flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:0 .5rem}
 .bn:not(.selecting) .bn-row .chk{display:none}
 .bn-row .chk{margin:-.4rem 0 -.4rem -.6rem;
   grid-row:span 2}
 .bn:not(.selecting) .bn-row{grid-template-columns:minmax(0,1fr)}
-.bn-open{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.2rem .75rem;align-items:center;
+.bn-open{position:relative;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto;
+  gap:.1rem .75rem;align-items:center;align-content:center;
   width:100%;
-  min-height:var(--ctl);margin:0;padding:0;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+  min-height:var(--ctl);margin:0;padding:0 0 0 calc(36px + .75rem);border:0;background:none;
+  color:var(--text);font:inherit;text-align:left;cursor:pointer}
 .bn-open:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
-.bn-open .pic{width:36px;aspect-ratio:63/88;height:auto;border-radius:4px;object-fit:cover;
+.bn-row:has(> .meta:empty) > .bn-open{min-height:max(var(--ctl),calc(36px * 88 / 63))}
+.bn-open .pic{position:absolute;left:0;top:0;width:36px;aspect-ratio:63/88;height:auto;border-radius:4px;
+  object-fit:cover;
   background:var(--surface-2)}
 .bn-open .nm{font-weight:700;min-width:0;overflow-wrap:break-word}
-.bn-open .nm small{display:block;font-weight:400;color:var(--text-muted);font-size:.85rem;margin-top:.1rem}
-.bn-open .pr{display:flex;flex-direction:column;align-items:flex-end;font-variant-numeric:tabular-nums;
+.bn-open .pt{grid-column:1;font-weight:400;color:var(--text-muted);font-size:.85rem;min-width:0;
+  overflow-wrap:break-word}
+.bn-open .pr{grid-area:1 / 2 / span 2;display:flex;flex-direction:column;align-items:flex-end;
+  font-variant-numeric:tabular-nums;
   white-space:nowrap}
 .bn-open .pr small{font-size:.8rem;font-weight:700}
 .bn-open .pr.none{color:var(--text-muted);font-size:.85rem;white-space:normal;text-align:right}
   .bn-open .dn{color:var(--green-text)} .bn-open .up{color:var(--red-text)}
   .bn-open .flat{color:var(--text-muted);font-weight:400}
 .bn-row .meta{display:flex;flex-wrap:wrap;gap:.3rem .4rem;align-items:center;margin:0;
-  padding:.5rem 0 0 calc(36px + .75rem);
+  padding:.3rem 0 0 calc(36px + .75rem);
   font-size:.85rem;color:var(--text-muted)}
 .bn-row .meta:empty{display:none}
 .bn-row .meta .ui-lbl{white-space:normal;max-width:100%;overflow-wrap:break-word}
@@ -778,14 +793,19 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn-num > span:first-child{flex:1 1 11rem;min-width:0}
 .bn-num .ui-unit{flex:0 0 auto;width:max(10rem,9.5em);max-width:100%}
 .bn-num .ui-unit .unit{font-weight:700}
+.bn-num .ui-unit.lead .unit{right:auto;left:.75rem}
 .bn-num .ui-unit input{width:100%;margin:0;text-align:right}
-.bn-choice{border:0;margin:0 0 .5rem;padding:0;display:flex;flex-direction:column;gap:.25rem}
+.bn-choice{border:0;margin:.5rem 0;padding:0;display:flex;flex-direction:column;gap:.25rem}
 .bn-choice label{display:flex;gap:.6rem;align-items:flex-start;min-height:var(--ctl);padding:.35rem 0}
+.bn-choice.bn-choice > label{margin:0}
+.bn-choice label:has(small){min-height:44px}
+.bn-choice:has(+ .bn-own[hidden]){margin-bottom:0}
 .bn-choice small{display:block;color:var(--text-muted)}
 .bn-own{display:flex;flex-direction:column;gap:.5rem}
 .bn-own[hidden]{display:none}
 .bn-example{background:var(--surface-2);border-radius:10px;padding:.65rem .85rem;margin:.5rem 0 0;
   font-variant-numeric:tabular-nums}
+.bn-form .bn-own:not([hidden]) + .bn-example:not(:empty){margin-top:.75rem}
 .bn-form p:empty,.bn-example:empty{position:absolute;margin:0;padding:0}
 .yhub.bn-set{max-width:none}
 .bn-set .ui-head{margin-bottom:1rem}
@@ -807,6 +827,7 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 @container bn (max-width:63.99em){
   .bn.picked > .bn-lib{order:3}
   .bn-both,.bn-here.bn-here{display:none}
+  .bn-one .ui-back-line{display:block}
   .bn-wrap > .bn{max-width:44rem;margin-inline:auto}
 }
 @container bn (min-width:64em){
@@ -821,8 +842,7 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
   .bn.selecting .bn-row{grid-template-columns:auto minmax(0,1fr) minmax(0,.9fr)}
   .bn-row .chk{grid-row:auto}
   .bn.selecting .bn-row .meta{padding:0}
-  .bn-open{grid-template-columns:auto minmax(0,1fr) auto}
-  .bn-open .pr{order:3}
+  .bn-row > .bn-open{min-height:max(var(--ctl),calc(36px * 88 / 63))}
 }
 """
 

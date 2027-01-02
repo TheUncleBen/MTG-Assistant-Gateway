@@ -181,6 +181,28 @@ security updates.
   custom card stands under the type line and stays inside the card at large text.
 - A summary's title names its day ("Daily, Nov 22") instead of "Today" on every one, older ones
   too, and its text leaves out what is zero.
+- **A deck version with up to 150 changed printings can be restored in one go** (was 75). Archidekt's
+  pace sets the time, about 8 minutes for 100 cards; you can leave the page. If it stops halfway,
+  Propose the rest goes on from there, without a card lost or doubled.
+- **A new deck from the gateway's own .json file keeps the description and the bracket,** after you
+  have seen the plan.
+- **One picture has one meaning everywhere,** in menus, boxes, pages and the in-chat cards. Nine new
+  pictures were drawn for that, for example for Move to, opening a new tab and signing out.
+- In chat, tapping a card opens the same view in every card of the gateway.
+- Moving several decks shows the folder tree, as moving one deck does.
+- On a phone, long guide pages have "Back to top", and each section of Admin settings ends with a way
+  back to the sections.
+- On a phone with large text, card results and the Binder's tiles stand in one column with the words
+  beside the picture, and folder tiles of a page all stand the same way.
+- Compare shows one long list in two columns, each export says what it leaves out, and a long list in
+  the Export box uses the height of the window.
+- Deck reports count 7 and 30 days as calendar days, as History does.
+- Each card keeps its own note in the Binder's messages; the note of a second card no longer takes the
+  place of the first.
+- Boxes that scroll keep their buttons in view, open at their title, and answer Tab in the order you
+  see.
+- The daily or weekly summary is tried again the same day when your phone could not be reached.
+- Your assistant is told when a category is left out because the card is already in the deck.
 
 ### Fixed
 - **A lost connection no longer doubles or hides a change.** When Archidekt or the gateway saved

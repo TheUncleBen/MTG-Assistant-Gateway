@@ -233,7 +233,8 @@ def put_back(
     for was, made in (*receipt.watch.values(), *receipt.owned.values()):
         if was is not None and was.get("list_name") and was != made:
             back.add(was["list_name"])
-    new = sorted(back - set(lists_now), key=natural_key)
+    standing = {n.casefold(): n for n in lists_now}
+    new = sorted((n for n in back if n.casefold() not in standing), key=natural_key)
     full = set(new[max(0, most_lists - len(lists_now)) :])
     used: set[str] = set()
 
@@ -243,6 +244,8 @@ def put_back(
         if name in full:
             out.lists_left_out.add(name)
             return ""
+        if name not in lists_now:
+            name = standing.get(name.casefold(), name)
         if name not in lists_now and name not in used:
             _insert(c, "watch_lists", {"sub": sub, "name": name, "created_at": t}, sub)
         used.add(name)

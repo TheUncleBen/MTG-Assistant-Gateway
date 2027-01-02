@@ -919,7 +919,7 @@ def run_again_html(r: dict[str, Any], csrf: str, *, main: bool = True) -> str:
         f"<form method='post' action='/decks/{_esc(deck_id)}/report' class='rv-again'>"
         f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
         f"<button type='submit' class='{'btn-primary' if main else 'btn'}' data-busy-label='Starting…'>"
-        f"{icon('stats')} Run again"
+        f"{icon('play')} Run again"
         "</button></form>"
     )
 
@@ -1896,13 +1896,13 @@ REPORT_PAGE_CSS = (
   background:var(--surface-2)}
 .rv-page .ci-w i{position:absolute;top:0;bottom:0;border-radius:4px;background:var(--orange)}
 .rv-page .wdg .det .bar-split{width:100%}
+.rv-page .wdg .det .bar-split ~ .ui-dots{row-gap:0}
 .rv-page .bar-split .m,.rv-page .dot.m{background:var(--green)}
 .rv-page .bar-split .o,.rv-page .dot.o{background:var(--control-border)}
 .rv-page .bar-split .u,.rv-page .dot.u{background:var(--orange)}
 .rv-page .bar-split.big{height:14px}
 .rv-page .rv-jump{position:sticky;top:calc(var(--bar-room,66px) - 10px);z-index:5;
-  background:var(--bg);padding:.5rem 0;margin:0 0 .75rem;
-  border-bottom:1px solid var(--border-soft)}
+  background:var(--bg);padding:.5rem 0;margin:0 0 .75rem}
 .rv-page .rv-jump .ui-chips{margin:0}
 .rv-page .rv-sec{scroll-margin-top:4rem;margin:0 0 1rem}
 .rv-page .rv-sh{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .25rem}

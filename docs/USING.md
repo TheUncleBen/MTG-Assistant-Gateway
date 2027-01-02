@@ -134,7 +134,7 @@ One deck:
   type as Archidekt does, any of the deck's categories, the maybeboard, or
   **New category…**), **Printing** (the set used last on this deck first)
   and **Finish**. **Add to deck** saves it to Archidekt at once, with
-  **Undo** on the message. "3 sol ring" starts at three copies. A
+  **Undo** on the message. `3 sol ring` starts at three copies. A
   category's own menu has **Add a card here**, which files the next cards
   there until you clear its chip.
 - **More ways to add** beside the box (in the ⋮ menu on a phone): **Paste a
@@ -153,7 +153,7 @@ One deck:
   **Goldfish**.
 - **Play on EDHPlay** (under **Test and play**) takes the deck to [EDHPlay](https://edhplay.com/), the
   free online table for Commander. The button opens a short box; its **Copy
-  and Open EDHPlay.com** copies the deck in EDHPlay's import format and opens
+  and open EDHPlay.com** copies the deck in EDHPlay's import format and opens
   EDHPlay's My Decks (in the app, in your phone's browser). The list has the
   commander first (marked as the commander, partners too), the rest of the
   deck with each card's printing, then a **Sideboard** section with your
@@ -268,11 +268,12 @@ One deck:
   Compare with…, Watch deck price) and **Community** (Deck help…, Contests…,
   Report deck…), then **Delete deck…**. **Test and play** in the banner holds
   **Goldfish**, **Run test** and **Solo test only** (when the gateway runs Forge: the
-  same run without the Forge games), then **Playtest on Archidekt** and **Play on EDHPlay**. Deleting asks you to type the deck's name; a snapshot is
-  kept under History, but no copy is made on Archidekt, and a snapshot can't be
-  restored onto a deleted deck; History's **Make a new deck from this** proposes
-  a new deck from it, with its name, format, cards and categories, which you
-  review and apply like any new deck. Archidekt itself has no undo for a deleted deck.
+  same run without the Forge games), then **Playtest on Archidekt** and **Play on EDHPlay**. Deleting asks you to type the deck's name. Archidekt
+  has no undo for a deleted deck. A snapshot stays under History, and
+  History's **Make a new deck from this** proposes a new deck from it, with
+  its name, format, cards, categories, description and bracket, which you
+  review and apply like any new deck. No copy is made on Archidekt, and a snapshot can't be restored
+  onto a deleted deck.
 - **Deck settings** holds the name, format, bracket, description and
   privacy, and also the **cover image** (any card of the deck, or Archidekt's
   automatic pick), the deck's **tags** (Archidekt's public deck tags) and the
@@ -533,9 +534,9 @@ Claude on the web, desktop and phone counts as one assistant, and so does ChatGP
   while you or your assistant are working.
 - **History** is your decks' timeline: the changes applied to them (restores
   among them), their snapshots and their tests, with chips for each. Your own
-  edits on the deck page, each within 10 minutes of the last with nothing else
-  changing the deck, share the snapshot taken before the first and are one
-  entry; their snapshots count apart from the others, so they never push out
+  edits on the deck page made less than 10 minutes apart, with nothing else
+  changing the deck in between, share one snapshot, taken before the first,
+  and are one entry; their snapshots count apart from the others, so they never push out
   the one from before an assistant's change. A test
   opens its report page, its one home; **Reports** is the list of every test
   run. A snapshot's details have **Test this version**, which tests the deck
@@ -585,8 +586,9 @@ and Watchlist) keeps the price of cards and decks you choose, once a day:
 - Each card and deck shows today's price, how much it moved over 1, 7 and
   30 days, a small chart of its price over time, and the same numbers as a
   table under **Price history table**.
-- **Price alert**: a move of more than a percentage from one day to the
-  next, or a price it rises above or falls below. Price alerts reach you through
+- **Price alert**: a move in one day of more than a percentage, a percentage
+  below or above the price when added, or a price it rises above or falls
+  below. Price alerts reach you through
   the Alerts page (the bell at the top) and push notifications (below).
 - **Stop watching**, from a row's menu or from the bar after ticking several
   cards, goes at once; the message offers **Undo** for a while, which brings

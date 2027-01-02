@@ -1,0 +1,266 @@
+from __future__ import annotations
+
+import re
+from typing import Any
+
+import pytest
+
+from mtg_gateway.forum_page import crumbs_html
+
+from .test_look_points_browser import site, visit
+from .waits import redrawn, resize, settled
+
+__all__ = ["site", "visit"]
+
+
+@pytest.mark.parametrize(("width", "touch"), [(600, False), (1280, False), (412, True), (360, True)])
+def test_a_long_name_in_the_binder_keeps_one_line_as_on_cards(visit: Any, width: int, touch: bool) -> None:
+    page = visit("/collection?view=grid", width, touch=touch)
+    settled(page)
+    got = page.evaluate(
+        """() => { const at = t => { const li = [...document.querySelectorAll('.collgrid > li')]
+            .find(l => l.textContent.includes(t)), g = document.createRange();
+          g.selectNodeContents(li.querySelector('.nm > .name'));
+          const r = [...g.getClientRects()].filter(q => q.width > 0);
+          const k = li.querySelector('.kebab').getBoundingClientRect();
+          return [new Set(r.map(q => Math.round(q.top))).size, r[r.length - 1].bottom,
+            (k.top + k.bottom) / 2]; };
+          return [at('Aesi, Tyrant'), at('Sol Ring')]; }"""
+    )
+    (lines, low, dots), (short, end, beside) = got
+    assert lines == 1 and dots > low, got
+    assert short == 1 and beside < end, got
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_the_assistant_panel_of_home_starts_where_the_deck_tiles_start(visit: Any, text: int) -> None:
+    page = visit("/", 360, text)
+    got = page.evaluate(
+        "() => { const s = getComputedStyle(document.querySelector('.home .connect .wdg'));"
+        " return [s.paddingLeft, s.paddingRight]; }"
+    )
+    assert got == ["14px", "14px"]
+
+
+@pytest.mark.parametrize("path", ["/lists/templates", "/lists/defaults"])
+@pytest.mark.parametrize("width", [360, 412])
+def test_the_part_switch_shows_two_letters_of_the_next_part(visit: Any, path: str, width: int) -> None:
+    page = visit(path, width, 2)
+    settled(page)
+    got = page.evaluate(
+        """() => { const n = document.querySelector('.hubseg'), r = n.getBoundingClientRect(),
+          c = n.querySelector('[aria-current=page]'), words = e => { const g = document.createRange();
+            g.selectNodeContents(e.firstChild.nodeType === 3 ? e.firstChild : e); return g; };
+          const next = document.createTreeWalker(c.nextElementSibling, NodeFilter.SHOW_TEXT).nextNode();
+          const g = document.createRange(); g.setStart(next, 0); g.setEnd(next, 2);
+          return [r.right - g.getBoundingClientRect().right,
+            words(c).getBoundingClientRect().left - r.left]; }"""
+    )
+    assert got[0] >= -4 and got[1] >= 0, got
+
+
+def test_a_stack_alone_in_its_row_has_cards_of_the_usual_size(visit: Any) -> None:
+    page = visit("/decks/42?view=stacks", 360)
+    settled(page)
+    wide = "() => document.querySelector('.stack .c').getBoundingClientRect().width"
+    assert page.evaluate(wide) < 165
+    page.evaluate(
+        "() => { document.querySelector('.stackhead .title').textContent = 'Planeswalkerenchantment'; }"
+    )
+    resize(page, {"width": 361, "height": 800})
+    resize(page, {"width": 360, "height": 800})
+    redrawn(page)
+    settled(page)
+    lefts = "() => new Set([...document.querySelectorAll('.stack')].filter(s => s.offsetWidth)"
+    assert page.evaluate(lefts + ".map(s => Math.round(s.getBoundingClientRect().left))).size") == 1
+    assert 180 < page.evaluate(wide) <= 188
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_two_stacks_side_by_side_keep_their_size_at_large_text(visit: Any, text: int) -> None:
+    page = visit("/decks/42?view=stacks", 360, text)
+    settled(page)
+    wide = page.evaluate("() => document.querySelector('.stack .c').getBoundingClientRect().width")
+    assert 155 < wide < 165
+
+
+@pytest.mark.parametrize(("width", "side"), [(360, 14), (599, 14), (600, 28), (1280, 28)])
+def test_a_panels_side_room_grows_with_the_text_from_600_px(visit: Any, width: int, side: int) -> None:
+    page = visit("/decks", width, 2, touch=width < 600)
+    got = page.evaluate(
+        """() => ['panel', 'card'].map(c => { const e = document.createElement('div'); e.className = c;
+          document.querySelector('main').append(e); const s = getComputedStyle(e);
+          return [s.paddingLeft, s.paddingRight]; })"""
+    )
+    assert got == [[f"{side}px"] * 2] * 2
+
+
+@pytest.mark.parametrize(
+    ("sel", "words", "kept"),
+    [
+        ("<p style='width:9em'>Your deck is in bracket 3 now</p>", "bracket 3", "bracket"),
+        ("<p class='ww' style='width:7.5em'>Archidekt lists › Tags</p>", "lists ›", "lists"),
+    ],
+    ids=["bracket", "path-mark"],
+)
+def test_a_number_and_a_path_mark_stay_with_the_word_before(
+    visit: Any, sel: str, words: str, kept: str
+) -> None:
+    page = visit("/decks", 412)
+    page.evaluate(
+        "(h) => { const d = document.createElement('div'); d.id = 'x'; d.innerHTML = h;"
+        " document.querySelector('main').prepend(d); }",
+        sel,
+    )
+    redrawn(page)
+    settled(page)
+    text = """([a, widths]) => { const p = document.querySelector('#x > p'), bad = [];
+      for (const w of widths) { p.style.width = w + 'px';
+        const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), all = []; let n;
+        while ((n = walk.nextNode())) for (const m of n.data.matchAll(/[^\\s\\u00a0]+/g)) {
+          const g = document.createRange(); g.setStart(n, m.index); g.setEnd(n, m.index + m[0].length);
+          all.push([m[0], Math.round(g.getBoundingClientRect().top)]); }
+        const i = all.findIndex(x => x[0] === a);
+        if (i < 0 || Math.abs(all[i][1] - all[i + 1][1]) > 2) bad.push(w); }
+      return bad; }"""
+    assert page.evaluate(text, [kept, list(range(70, 240, 6))]) == [], words
+
+
+@pytest.mark.parametrize("width", [320, 360, 393])
+def test_the_short_text_of_the_plugin_button(visit: Any, width: int) -> None:
+    page = visit("/install?for=claude", width, 2)
+    settled(page)
+    got = page.evaluate(
+        "() => [...document.querySelectorAll('main a, main button')].filter(a => a.getClientRects().length)"
+        ".map(a => a.innerText.trim()).filter(t => /plugin.*ZIP/.test(t))"
+    )
+    assert len(got) == 1 and got[0].startswith("Download plugin (ZIP)"), got
+
+
+def test_the_heading_of_a_pick_list_leaves_out_required(visit: Any) -> None:
+    page = visit("/cards", 412)
+    page.evaluate(
+        """() => { const d = document.createElement('div'); d.innerHTML =
+          "<label for='pk'>Deck (required)</label><select id='pk'><option>A<option>B</select>";
+          document.querySelector('main').prepend(d); }"""
+    )
+    page.locator("main .msel-btn").first.click()
+    assert page.locator(".sheet > .head.title").first.text_content() == "Deck"
+
+
+@pytest.mark.parametrize("size", [("laptop", 1280), ("desktop", 1920)], ids=["laptop", "desktop"])
+def test_a_proposal_beside_the_list_keeps_a_way_to_its_buttons(visit: Any, size: tuple[str, int]) -> None:
+    page = visit("/proposals?show=waiting", size[1], 1, touch=False)
+    path = page.locator("main a[href*='/proposals/p']").first.get_attribute("href")
+    page = visit(path, size[1], 1, touch=False)
+    settled(page)
+    assert page.locator(".choice-go").count() == 0
+    page = visit(path, size[1], 2, touch=False)
+    settled(page)
+    bar = page.locator(".choice-go button")
+    seen = """(s) => { const r = document.querySelector(s).getBoundingClientRect(),
+      d = document.querySelector('.ui-drawer').getBoundingClientRect();
+      return r.top >= d.top && r.bottom <= Math.min(d.bottom, innerHeight) + 1; }"""
+    assert bar.inner_text() == "Review and apply"
+    assert page.evaluate(seen, ".choice-go button")
+    assert not page.evaluate(seen, ".choice [data-guard]")
+    bar.click()
+    page.wait_for_function(seen, arg=".choice [data-guard]")
+    page.wait_for_function("() => document.querySelector('.choice-go').hidden")
+    assert page.evaluate("() => document.activeElement.className") == "choice"
+
+
+@pytest.mark.parametrize("path", ["/collection", "/decks/42", "/history/reports/r1"])
+@pytest.mark.parametrize("width", [360, 1280])
+def test_more_stands_last_for_the_eye_and_the_tab_key(visit: Any, path: str, width: int) -> None:
+    page = visit(path, width, touch=width < 600)
+    settled(page)
+    got = page.evaluate(
+        """() => { const m = [...document.querySelectorAll('main summary, main button')]
+            .find(s => /^\\s*More$/.test(s.textContent.trimEnd()) && s.getClientRects().length)
+            .closest('details, button');
+          const all = [...m.parentElement.children].filter(x => x.getClientRects().length
+            && !x.matches('.sr-only'));
+          const last = all.slice().sort((a, b) => { const p = a.getBoundingClientRect(),
+            q = b.getBoundingClientRect();
+            return Math.abs(p.top - q.top) > 9 ? p.top - q.top : p.left - q.left; }).pop();
+          return [all.length, all[all.length - 1] === m, last === m]; }"""
+    )
+    assert got[0] > 1 and got[1:] == [True, True], got
+
+
+def test_a_long_list_in_the_export_box_uses_the_height_of_the_window(visit: Any) -> None:
+    page = visit("/decks/42/export", 1280, touch=False)
+    area = page.locator("#export .xpane:visible textarea").first
+    area.evaluate("(e) => { e.value = 'Sol Ring\\n'; }")
+    redrawn(page)
+    low = area.bounding_box()["height"]
+    area.evaluate("(e) => { e.value = Array(100).fill('1 Sol Ring').join('\\n'); }")
+    redrawn(page)
+    high = area.bounding_box()["height"]
+    assert 120 < low < 230
+    assert 440 <= high <= 451
+
+
+def test_a_long_pick_list_on_a_phone_keeps_its_heading_in_sight(visit: Any) -> None:
+    page = visit("/collection?view=grid", 360)
+    page.locator("main .msel-btn:visible").first.click()
+    got = page.evaluate(
+        """async () => { const l = document.querySelector('.msel-list.sheet'); l.style.maxHeight = '200px';
+          const h = l.querySelector('.head.title'), first = l.querySelector('[role=option]');
+          l.scrollTop = 70; await new Promise(r => setTimeout(r, 200));
+          const a = l.getBoundingClientRect(), b = h.getBoundingClientRect();
+          return [l.scrollTop, Math.abs(b.top - a.top) < 2, first.getBoundingClientRect().top < b.bottom,
+            document.elementFromPoint(b.left + 30, b.bottom - 4) === h]; }"""
+    )
+    assert got[0] > 40 and got[1:] == [True, True, True], got
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_tick_boxes_of_a_pick_list_start_under_its_heading(visit: Any, text: int) -> None:
+    page = visit("/cards", 360, text)
+    page.locator("button:has-text('Filters'):visible").first.click()
+    page.locator(".pickm > summary:visible").first.click()
+    page.locator(".pickm-pop > .head.title:visible").wait_for()
+    got = page.evaluate(
+        """() => { const p = [...document.querySelectorAll('.pickm-pop')].find(x => x.offsetWidth),
+          g = document.createRange(); g.selectNodeContents(p.querySelector('.head.title'));
+          return [g.getBoundingClientRect().left, p.querySelector('input').getBoundingClientRect().left]; }"""
+    )
+    assert abs(got[0] - got[1]) < 1, got
+
+
+def test_the_side_room_of_the_filter_panel_is_that_of_the_other_panels(visit: Any) -> None:
+    for width, side in ((1280, "28px"), (360, "14px")):
+        page = visit("/collection", width, 2, touch=width < 600)
+        assert page.evaluate("() => getComputedStyle(document.querySelector('.spanel')).paddingLeft") == side
+
+
+def test_a_path_of_the_forum_never_starts_a_line_with_its_mark() -> None:
+    steps = re.findall(
+        r"<span class='step'>(.*?)</span>(?=<span class='step'>|</nav>)",
+        crumbs_html(("General", "/forum/g"), ("A thread", "")),
+    )
+    plain = [re.sub("<[^>]+>", "", s) for s in steps]
+    assert plain == ["Forum›", "General›", "A thread"]
+
+
+def test_a_part_switch_scrolled_by_hand_stays_when_only_the_height_changes(visit: Any) -> None:
+    page = visit("/lists/defaults", 360)
+    settled(page)
+    at = page.evaluate(
+        "() => { const n = document.querySelector('.hubseg'); n.scrollLeft = 999; return n.scrollLeft; }"
+    )
+    page.set_viewport_size({"width": 360, "height": 700})
+    redrawn(page)
+    settled(page)
+    assert at > 150 and page.evaluate("() => document.querySelector('.hubseg').scrollLeft") == at
+
+
+def test_cards_of_the_binder_use_their_whole_tile_on_a_phone(visit: Any) -> None:
+    page = visit("/collection?view=grid", 360)
+    got = page.evaluate(
+        "() => [...document.querySelectorAll('.collgrid > li')].map(l => l.clientWidth"
+        " - l.querySelector('.meta').getBoundingClientRect().width)"
+    )
+    assert got and max(got) < 2

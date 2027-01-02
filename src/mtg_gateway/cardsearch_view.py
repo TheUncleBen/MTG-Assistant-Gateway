@@ -262,7 +262,7 @@ html[data-card-size=s] .cardgrid .wbtn{width:var(--ctl)}
     html:not([data-card-size=l]) .cardgrid:not(.collgrid) .nm > .mana{flex:0 1 auto;flex-wrap:wrap;
       height:auto;min-height:1.4em;overflow:visible;row-gap:.15rem}
     html:not([data-card-size=l]) .cardgrid:not(.collgrid) .nm > .kebab{
-      margin:calc((1.4em - var(--ctl)) / 2) 0 calc((1.4em - var(--ctl)) / 2) auto}
+      width:44px;min-width:44px;margin:calc((1.4em - var(--ctl)) / 2) 0 calc((1.4em - var(--ctl)) / 2) auto}
     html:not([data-card-size=l]) .cardgrid:not(.collgrid) .meta:has(.mana:empty) > .nm{display:contents}
     html:not([data-card-size=l]) .cardgrid:not(.collgrid) .cc > .side > .meta:has(.mana:empty){display:grid;
       grid-template:auto auto / minmax(min-content,1fr) auto}

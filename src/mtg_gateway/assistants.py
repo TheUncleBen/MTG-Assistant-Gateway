@@ -360,7 +360,7 @@ def confirm_box(a: Assistant, mode: str, waiting: int, csrf_in: str, *, open: bo
     where = f" ({html.escape(a.identified_by)})"
     body = f"<p>“{name}”{where} could then apply {what}.</p>"
     if waiting:
-        body += f"<p>Its {waiting} waiting change{'s' if waiting != 1 else ''} may then be applied by it.</p>"
+        body += f"<p>The same goes for its {waiting} waiting change{'s' if waiting != 1 else ''}.</p>"
     if a.local:
         body += (
             "<p>It runs on this computer, and anyone can give an app a well-known name that way. "
@@ -512,6 +512,8 @@ LOGO_CSS = """
 CSS = (
     LOGO_CSS
     + """
+.ygrp > .ui-empty{border:1px solid var(--border-soft);border-radius:var(--radius-lg);
+  background:var(--group-bg)}
 .ygrp .yfoot{margin:.45rem .9rem 0;font-size:.86rem;color:var(--text-muted);line-height:1.4}
 .ygrp .yrow.app .lbl{display:flex;flex-direction:column;gap:.15rem;min-width:0}
 .ygrp .yrow.app .lbl .nm{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;font-weight:600;

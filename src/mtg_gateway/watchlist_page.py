@@ -93,9 +93,9 @@ DECK_HINT = (
     "Scryfall's prices, so it can differ from the deck page's estimated cost, which uses Archidekt's."
 )
 ALERT_FIELDS = (
-    ("drop", "alert_drop", "Drops below the price when added by", "%"),
-    ("rise", "alert_rise", "Rises above the price when added by", "%"),
-    ("pct", "alert_pct", "Moves in a day by more than", "%"),
+    ("drop", "alert_drop", "Below the price when added", "%"),
+    ("rise", "alert_rise", "Above the price when added", "%"),
+    ("pct", "alert_pct", "A move in one day of more than", "%"),
     ("above", "alert_above", "Price rises above", "$ or €"),
     ("below", "alert_below", "Price falls below", "$ or €"),
 )
@@ -343,7 +343,7 @@ def table_html(hist: list[dict[str, Any]], currency: str, what: str) -> str:
     return (
         "<details class='rv-det wx-tbl'><summary class='fold-btn'>Price history table</summary>"
         f"<div class='tbl' role='region' aria-label='{esc(what)}, newest first' tabindex='0'>"
-        "<table><thead><tr><th scope='col'>Day</th><th scope='col'>Price</th></tr></thead>"
+        "<table><thead><tr><th scope='col'>Day (UTC)</th><th scope='col'>Price</th></tr></thead>"
         f"<tbody>{rows}</tbody></table></div></details>"
     )
 
@@ -521,7 +521,8 @@ def alert_fields_html(
     sign = {"usd": "$", "eur": "€"}.get(currency, "")
     return "".join(
         f"<div class='field'><label for='{key}-{esc(suffix)}'>{label}</label>"
-        f"<span class='ui-unit has-u'><input id='{key}-{esc(suffix)}' name='{name}' inputmode='decimal' "
+        f"<span class='ui-unit has-u{' lead' if unit == '$' else ''}'>"
+        f"<input id='{key}-{esc(suffix)}' name='{name}' inputmode='decimal' "
         f"maxlength='10' "
         f"value='{esc(number_text(values.get(key)))}' aria-describedby='{key}-{esc(suffix)}-u'{f}>"
         f"<span class='unit' id='{key}-{esc(suffix)}-u'>{unit if unit in ('%', '$') else sign or unit}</span>"
@@ -995,10 +996,10 @@ def boxes_html(
             for k, w in FINISH_WORDS.items()
         )
         + "</select></div>"
-        + list_select_html(lists, query.list if query.list != "-" else "", id_="w-list")
-        + "<label class='check'><input type='checkbox' name='remember' value='1' checked>"
+        "<label class='check'><input type='checkbox' name='remember' value='1' checked>"
         "<span>Use this finish next time, here and in card menus</span></label>"
-        f"<p class='ui-hint'>Price alert: {esc(default_words)} (your defaults). {CARD_HINT} "
+        + list_select_html(lists, query.list if query.list != "-" else "", id_="w-list")
+        + f"<p class='ui-hint'>Price alert: {esc(default_words)} (your defaults). {CARD_HINT} "
         f"{search_hint(in_app())} "
         + (
             f"You may watch up to {lim['cards']:,} cards and {lim['decks']:,} decks."
@@ -1018,7 +1019,7 @@ def boxes_html(
         "Watch a deck",
         f"<form method='post' id='w-deck-f' aria-label='Watch a deck'>{csrf_in}"
         "<input type='hidden' name='action' value='add_deck'>"
-        "<div class='field'><label for='w-deckref'>Archidekt deck link or ID</label>"
+        "<div class='field'><label for='w-deckref'>Archidekt link or deck ID</label>"
         "<input id='w-deckref' name='deck' maxlength='200' autocomplete='off' required></div>"
         f"<p class='ui-hint'>{DECK_HINT}</p></form>",
         actions=[
@@ -1074,12 +1075,11 @@ def boxes_html(
     )
     delete = _box(
         "w-delete",
-        "Delete this list?",
+        f"Delete “{which}”?",
         f"<form method='post' id='w-delete-f'>{csrf_in}"
         "<input type='hidden' name='action' value='list_delete'>"
         f"<input type='hidden' name='name' value='{esc(which)}' data-list-name>"
-        f"<p>Delete <b data-list-word>“{esc(which)}”</b>? Its cards stay on your watchlist, "
-        "in no list.</p></form>",
+        "<p>Its cards stay on your watchlist, in no list.</p></form>",
         actions=[
             ui.box_button("Keep it", cancel=True),
             ui.box_button("Delete list", kind="danger-solid", form="w-delete-f"),
@@ -1118,7 +1118,14 @@ def boxes_html(
         "history. Your Binder and your decks are not touched.</p>",
         actions=[
             ui.box_button("Keep them", cancel=True),
-            ui.box_button("Stop watching", kind="danger-solid", name="do", value="remove", form=BULK_FORM),
+            ui.box_button(
+                "Stop watching",
+                kind="danger-solid",
+                name="do",
+                value="remove",
+                form=BULK_FORM,
+                icon_name="eye-off",
+            ),
         ],
         query=query,
         key="stop",
@@ -1263,7 +1270,7 @@ def watchlist_page_html(
         cancel_cls="w-clear",
         more=[
             ui.menu_opener("Price alert…", query.href(box="alerts"), "w-alerts", icon_name="tag"),
-            ui.menu_opener("Move to list…", query.href(box="move"), "w-move", icon_name="folder"),
+            ui.menu_opener("Move to list…", query.href(box="move"), "w-move", icon_name="moveto"),
         ],
         end=[
             f"<a class='btn btn-outline-danger' href='{esc(query.href(box='stop'))}' "
@@ -1484,6 +1491,9 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .watch-page .w-secacts > .w-size{flex:1 1 auto;justify-content:flex-end}
 .watch-page .w-secacts > .w-size .sizeseg{display:flex;flex:1 1 auto}
 .watch-page .w-secacts > .w-size .sizeseg > button{flex:1 1 0;justify-content:center}
+@container (max-width:37.4em){
+  .watch-page .w-secacts > .w-size > .sizeseg{flex:1 1 auto !important;width:auto !important}
+  .watch-page .w-secacts > .w-size > .sizeseg > button{flex:1 1 0 !important} }
 .watch-page .w-size .lbl{color:var(--text-muted);font-size:.9rem}
 .watch-page .w-bulkform{display:none}
 .watch-page .w-t .sub .ui-lbl{flex:none}
@@ -1514,6 +1524,7 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .watch-page .wx th,.watch-page .wx td{padding:.25rem .6rem;border-bottom:1px solid var(--border-soft);
   text-align:right}
 .watch-page .wx th[scope=row],.watch-page .wx thead th:first-child{text-align:left}
+.watch-page .w-t .thumb > .ph.tiny{visibility:hidden}
 .watch-page .wx-alert{margin:0;min-width:0}
 .watch-page .wx-alert h3{display:flex;align-items:center;gap:.5rem;margin:0 0 .4rem}
 .watch-page .wx-alert .af{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));

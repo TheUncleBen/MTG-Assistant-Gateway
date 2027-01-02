@@ -250,7 +250,7 @@ async def test_waiting_dashboard(stack: Stack) -> None:
         )
         assert "All <span class='n'>60</span>" in body
         assert "placeholder='Search'" in body
-        assert "<option value='admin'>The administrator</option>" in body
+        assert "<option value='admin'>Administrator</option>" in body
         assert (
             "<select name='risk' aria-label='Risk'>" in body
             and "<select name='when' aria-label='When'>" in body

@@ -244,7 +244,12 @@ KIND_WORDS = {
     "byadmin": "By an administrator",
 }
 TIMES = (("", "Any time"), ("24h", "Last 24 hours"), ("7d", "Last 7 days"), ("30d", "Last 30 days"))
-TIME_SECONDS = {"24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}
+TIME_DAYS = {"7d": 7, "30d": 30}
+
+
+def time_since(value: str, now: float) -> int:
+    days = TIME_DAYS.get(value)
+    return localday.day_start(now, days - 1) if days else int(now) - 86400
 
 
 @dataclass
@@ -275,7 +280,7 @@ class Query:
             member=str(params.get("sub", ""))[:200],
             app=str(params.get("app", ""))[:120],
             event=str(params.get("event", ""))[:80],
-            time=params.get("time", "") if params.get("time", "") in TIME_SECONDS else "",
+            time=params.get("time", "") if params.get("time", "") in {t for t, _words in TIMES} else "",
             q=" ".join(str(params.get("q", "")).split())[:100],
             old=params.get("order") == "old",
             offset=offset,
@@ -438,7 +443,7 @@ class Log:
             args += list(QUIET_EVENTS)
         if query.time:
             where.append("at >= ?")
-            args.append(int((time.time() if now is None else now) - TIME_SECONDS[query.time]))
+            args.append(time_since(query.time, time.time() if now is None else now))
         if kind and query.kind != "all":
             sql, a = _kind_sql(query.kind)
             if sql:
@@ -468,12 +473,12 @@ class Log:
             self._events = [r[0] for r in self._rows(sql, args)]
         return self._events
 
-    def since(self, seconds: int, now: float, extra: str = "", extra_args: Iterable[Any] = ()) -> list[Any]:
+    def since(self, start: int, extra: str = "", extra_args: Iterable[Any] = ()) -> list[Any]:
         where, args = self._scope_sql()
         where.append(f"event NOT IN ({_marks(QUIET_EVENTS)})")
         args += list(QUIET_EVENTS)
         where.append("at >= ?")
-        args.append(int(now - seconds))
+        args.append(start)
         if extra:
             where.append(extra)
             args += list(extra_args)
@@ -1088,7 +1093,7 @@ def admin_body(state: Any, params: Mapping[str, str], *, head: str, now: float |
     for p in people:
         names._members[str(p["sub"])] = str(p["preferred_username"] or p["email"] or "") or NO_NAME
 
-    week = log.since(7 * 86400, now)
+    week = log.since(time_since("7d", now))
     day = [r for r in week if r["at"] >= now - 86400]
     admin_rows = [r for r in week if r["event"] in ADMIN_ACTIONS or r["event"] in ADMIN_ONCE]
     by_kind: dict[str, int] = {}
@@ -1114,7 +1119,7 @@ def admin_body(state: Any, params: Mapping[str, str], *, head: str, now: float |
     ]
     top = max(members.items(), key=lambda kv: kv[1]) if members else None
     top_name = names.member(top[0]) if top else None
-    fortnight = log.since(15 * 86400, now)
+    fortnight = log.since(localday.day_start(now, 14))
     starts = [localday.day_start(now, back) for back in range(13, -1, -1)]
     per_day = [0] * 14
     for r in fortnight:
@@ -1290,7 +1295,7 @@ def member_body(state: Any, sub: str, params: Mapping[str, str], *, now: float |
     scope.names = db.client_names(c for c in log.clients() if c not in (BROWSER_CLIENT, ADMIN_CLIENT))
     names = Names(db, getattr(state, "decks", None))
 
-    week = log.since(7 * 86400, now)
+    week = log.since(time_since("7d", now))
     applied = [r for r in week if r["event"] == "proposal_applied"]
     last_applied = ""
     if applied:

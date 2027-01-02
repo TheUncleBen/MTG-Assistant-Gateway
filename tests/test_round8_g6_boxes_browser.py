@@ -134,7 +134,7 @@ def test_deleting_a_category_says_and_offers_the_same_as_on_the_deck_page(browse
         why = button.get_attribute("aria-describedby")
         expect(page.locator(f"#{why}")).to_contain_text("Pick where")
         pickers = ask.locator("select")
-        assert "Without this category" in pickers.locator("option").all_inner_texts()
+        assert "Stay, without a category" in pickers.locator("option").all_inner_texts()
         sent: list[str] = []
         page.route(
             re.compile(r".*/decks/42/.*"),
@@ -144,9 +144,11 @@ def test_deleting_a_category_says_and_offers_the_same_as_on_the_deck_page(browse
                 else r.continue_()
             ),
         )
-        pickers.select_option(label="Without this category")
+        pickers.select_option(label="Stay, without a category")
         expect(button).to_be_enabled()
-        expect(ask.locator("[data-move-warn]")).to_contain_text("without this category")
+        expect(ask.locator("[data-move-warn]")).to_contain_text(
+            "listed by their type or their other category"
+        )
         button.click()
         poll(page, lambda: bool(sent))
         assert "no_category=1" in sent[0] and "move_cards_to" not in sent[0]
@@ -220,7 +222,7 @@ def test_a_box_from_the_page_listens_once_however_often_it_opens(browser, rows) 
         assert counts[0] > 0 and counts[-1] == counts[1], counts
 
 
-def test_open_all_alerts_carries_an_eye_and_no_tick(browser, rows) -> None:
+def test_open_all_alerts_carries_an_arrow_and_no_tick(browser, rows) -> None:
     with at(browser, rows, "/decks") as page:
         got = page.evaluate(
             """() => { const draw = (n) => { const d = document.createElement('i');
@@ -228,7 +230,7 @@ def test_open_all_alerts_carries_an_eye_and_no_tick(browser, rows) -> None:
               const b = window.MtgBox.button('Open all alerts', 'primary', null);
               window.MtgBox.dress(b);
               const s = b.querySelector('svg');
-              return [s && s.innerHTML, draw('eye'), draw('check')]; }"""
+              return [s && s.innerHTML, draw('next'), draw('check')]; }"""
         )
         assert got[0] == got[1] != got[2]
 

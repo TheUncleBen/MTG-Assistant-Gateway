@@ -77,7 +77,7 @@ def _fill(s: Server) -> None:
         s.db.metrics_increment(day, "user-1", kind, name, n)
 
 
-SAME = {"NO APPS": "NONE", "–": ""}
+SAME = {"NO APPS": "NONE", "NOT CHANGED": "NEVER", "–": ""}
 
 
 def _words(said: str) -> set[str]:

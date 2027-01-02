@@ -33,10 +33,10 @@ RISKS = (
     ("", "Any risk"),
     ("low", "Low"),
     ("high", "High"),
-    ("your_press", "Your press"),
-    ("delete", "Delete"),
+    ("your_press", "Needs your press"),
+    ("delete", "Deletes a deck"),
 )
-PRESS_FILTER = ("press", "Your press or Delete")
+PRESS_FILTER = ("press", "Needs your press or deletes a deck")
 RISK_CODES = {
     "low": ("low",),
     "high": ("high",),
@@ -46,7 +46,7 @@ RISK_CODES = {
 }
 WHENS = (("", "Any time"), ("today", "Today"), ("7d", "Last 7 days"), ("30d", "Last 30 days"))
 YOU, ADMIN = "you", "admin"
-FROM_YOU, FROM_ADMIN = "You", "The administrator"
+FROM_YOU, FROM_ADMIN, ADMIN_ROW = "You", "The administrator", "Administrator"
 NO_APP_NAME = "An assistant"
 OTHER_APP = "Other"
 _MID = {
@@ -418,7 +418,7 @@ def widgets_html(data: dict[str, Any], query: dict[str, Any], csrf: str | None, 
         else []
     )
     w3 = ui.widget(PRESS_TITLE, "hand", press + delete, detail_html=det3, actions=acts3)
-    week = now - 7 * 86400
+    week = when_since("7d", now=int(now)) or 0
 
     def closed_at(it: dict[str, Any]) -> int:
         return it["applied_at"] or it["status_at"] or it["created_at"]
@@ -687,7 +687,7 @@ def _toolbar(data: dict[str, Any], query: dict[str, Any]) -> str:
     apps = sorted(
         {it["app"] for it in items if it["app"] and it["app"] not in (FROM_YOU, FROM_ADMIN)}, key=str.casefold
     )
-    froms = [("", "Any app"), *((a, a) for a in apps), (YOU, FROM_YOU), (ADMIN, FROM_ADMIN)]
+    froms = [("", "Any app"), *((a, a) for a in apps), (YOU, FROM_YOU), (ADMIN, ADMIN_ROW)]
     chosen_from = next((v for v, _t in froms if v and v.casefold() == query["from"].casefold()), "")
     return ui.toolbar(
         "/proposals",
@@ -997,6 +997,8 @@ PROPOSALS_CSS = (
 .pr-table label{margin:0;font-weight:inherit;cursor:pointer}
 .pr-table{container-type:inline-size}
 .ui-table.pr-table .tr > .chk{align-self:start;margin-top:calc((1lh - var(--ctl)) / 2)}
+@media (min-width:600px){ .ui-table.ui-rows.pr-table .tr:not(.th){align-items:center}
+  .ui-table.ui-rows.pr-table .tr:not(.th) > :is(.chk,.act){align-self:center;margin-block:0} }
 @container (max-width:14em){
   .ui-table.ui-rows.pr-table .tr{grid-template-columns:var(--chk-col) minmax(0,1fr)}
   .ui-table.ui-rows.pr-table .tr > .act{grid-column:2;justify-self:end}

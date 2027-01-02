@@ -32,8 +32,8 @@ def _deck(fmt: str | None, size: int) -> Any:
 
 
 def test_the_size_of_a_deck_without_a_format_names_both_ranges() -> None:
-    text = re.sub("<[^>]+>", "", deck_extras.check_labels(_deck(None, 99)))
-    assert "Size: 99 cards (needs 80 to 120 in a Commander format, 50 to 85 in the others)" in text
+    text = re.sub("<[^>]+>", "", deck_extras.check_labels(_deck(None, 10)))
+    assert "Size: 10 cards (needs 80 to 120 in a Commander format, 50 to 85 in the others)" in text
     for fmt, needs in (("commander", "needs 80 to 120)"), ("standard", "needs 50 to 85)")):
         assert needs in re.sub("<[^>]+>", "", deck_extras.check_labels(_deck(fmt, 10)))
 

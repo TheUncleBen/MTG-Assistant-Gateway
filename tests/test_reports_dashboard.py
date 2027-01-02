@@ -88,7 +88,7 @@ def test_reports_dashboard_widgets_chips_filters_and_rows(server: Server) -> Non
     assert "aria-current='true'>All <span class='n'>3</span>" in page
     assert "Partial or failed <span class='n'>1</span>" in page
     assert "With Forge games <span class='n'>1</span>" in page
-    assert _rows(page) == 3 and "All 3 reports shown." in page and "data-load-more" not in page
+    assert _rows(page) == 3 and "reports shown." not in page and "data-load-more" not in page
     assert "class='ui-lbl orange stin'" in page and ">Partial</span>" in page
     assert "95% interval" in page and "damage <b>T10</b>" in page
     table = page.split("class='ui-table rp-t ui-rows'")[1]

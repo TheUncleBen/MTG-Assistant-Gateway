@@ -251,8 +251,8 @@ var Bridge = (function () {
     var tail = tag && words[end] && wide(rects(tag));
     if (tail) {
       tail += sum(tag, "fontSize") / 2;
-      var last = words[end].slice(-1)[0], from = Math.min.apply(null, rects(el).filter(function (q) { return q.bottom > last.top + 2; }).map(function (q) { return q.left; }));
-      var apart = !fits(last.right - from + tail, room);
+      var last = words[end].slice(-1)[0], start = Math.min.apply(null, rects(el).filter(function (q) { return q.bottom > last.top + 2; }).map(function (q) { return q.left; }));
+      var apart = !fits(last.right - start + tail, room);
       if (apart !== tag.classList.contains("apart")) out.push(function () { tag.classList.toggle("apart"); });
     }
     var facts = {}, from = 0;

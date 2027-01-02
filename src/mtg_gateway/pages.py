@@ -303,9 +303,9 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
                 "<form method='post' action='/logout'>"
                 f"{csrf_in}<p class='muted small'>{SIGN_OUT_ALL}</p>"
                 "<div class='ui-actions'>"
-                + ui.box_opener("Sign out on all my devices…", "/logout?all=1", "signout", icon_name="x")
+                + ui.box_opener("Sign out on all my devices…", "/logout?all=1", "signout", icon_name="logout")
                 + "<button class='primary' data-busy-text='Signing out…'>"
-                f"{icon('x')}<span>Sign out</span></button></div></form>"
+                f"{icon('logout')}<span>Sign out</span></button></div></form>"
                 + _signout_box(csrf_in, open=request.query_params.get("all") == "1", close_href="/logout"),
             ),
             sub=sub,
@@ -1159,6 +1159,8 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
                         heading=False,
                         head_extra=smallpage.HEAD,
                     )
+                if done.get("state") == "applying":
+                    return RedirectResponse(f"/proposals/{done['proposal_id']}?ok=applying", status_code=303)
                 made = state.db.get_proposal(done["proposal_id"], sub) or {}
                 back = undo_back(data.get("back"), str(made.get("deck_id") or ""))
                 if back and done.get("state") == "applied" and not kept_out:
@@ -1753,7 +1755,7 @@ KEPT: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("deck values", ("deck_values", "owned_decks")),
     ("{your} card models", ("card_models",)),
     ("{your} approval choices", ("assistant_modes",)),
-    ("{your} push notification and view choices", ("notify_prefs", "account_prefs")),
+    ("{your} notification and view settings", ("notify_prefs", "account_prefs")),
     ("usage numbers", ("metrics",)),
     ("{your} Archidekt link", ("archidekt_links",)),
     ("connected assistants", ("tokens",)),
@@ -1783,7 +1785,7 @@ GROUP_NAMES = ("Archidekt", "Assistant", "This gateway", "Your data")
 SECTIONS: dict[str, tuple[str, str]] = {
     "archidekt": ("Archidekt account", "link"),
     "profile": ("Archidekt profile", "account"),
-    "email": ("Email and alerts on Archidekt", "bell"),
+    "email": ("Email and alerts on\u00a0Archidekt", "bell"),
     "defaults": ("New device defaults", "settings"),
     "backups": ("Backup folder", "folder"),
     "notifications": ("Push notifications", "bell"),
@@ -1973,7 +1975,7 @@ async def details_html(
     data = [
         _yrow(
             "Sign out on all my devices…",
-            "x",
+            "logout",
             href=f"{DETAILS}?signout=1",
             attrs=ui.box_open_attr("signout"),
             chev=False,
@@ -2323,7 +2325,7 @@ def _forget_choices_card(csrf_in: str, *, open: bool = False) -> str:
         + "</div></div>"
         + ui.box(
             "forget-choices",
-            "Forget your view choices?",
+            "Forget my view choices?",
             f"<form id='forgetf' method='post'>{csrf_in}"
             "<input type='hidden' name='action' value='forget_choices'>"
             "<input type='hidden' name='confirm' value='yes'>"
@@ -2354,9 +2356,9 @@ def _signout_box(csrf_in: str, *, open: bool = False, close_href: str = DETAILS)
         f"<p>{account_hub.DRAFTS_CLEARED}</p>"
         "</form>",
         actions=[
-            ui.box_button("Keep them", cancel=True),
+            ui.box_button("Stay signed in", cancel=True),
             "<button type='submit' class='danger' form='signoutf' name='everywhere' value='1' "
-            f"data-busy-text='Signing out…'>{icon('x')}Sign out on all my devices</button>",
+            f"data-busy-text='Signing out…'>{icon('logout')}Sign out on all my devices</button>",
         ],
         open=open,
         close_href=close_href,
@@ -2648,7 +2650,9 @@ def _change_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, dic
             )
         else:
             counts["chg"] += 1
-            out.append(_li("chg", "Change", html.escape(row_line(r))))
+            line = row_line(r)
+            more = _description_full(r) if kind == "description" and line.endswith("…”") else ""
+            out.append(_li("chg", "Change", html.escape(line) + more))
     return "".join(out), counts, net
 
 
@@ -2662,6 +2666,18 @@ def _category_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, i
     return "".join(items), len(items)
 
 
+def _description_full(r: dict[str, Any]) -> str:
+    after, before = str(r.get("after_text") or ""), str(r.get("before_text") or "")
+    return (
+        "<div class='description-change'>"
+        "<p><strong>New description</strong></p>"
+        f"<pre class='diff'>{html.escape(after) if after else '(empty)'}</pre>"
+        + _formatted_preview(r)
+        + "<details><summary class='fold-btn'>Current description</summary>"
+        f"<pre class='diff'>{html.escape(before) if before else '(empty)'}</pre></details></div>"
+    )
+
+
 def _detail_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, int]:
     items: list[str] = []
     if rows is None:
@@ -2671,16 +2687,8 @@ def _detail_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, int
     for r in rows:
         if r.get("kind") == "description":
             after = str(r.get("after_text") or "")
-            before = str(r.get("before_text") or "")
             summary = f"changed, {len(after)} chars" if after else "cleared"
-            full = (
-                "<div class='description-change'>"
-                "<p><strong>New description</strong></p>"
-                f"<pre class='diff'>{html.escape(after) if after else '(empty)'}</pre>"
-                + _formatted_preview(r)
-                + "<details><summary class='fold-btn'>Current description</summary>"
-                f"<pre class='diff'>{html.escape(before) if before else '(empty)'}</pre></details></div>"
-            )
+            full = _description_full(r)
             items.append(_li("chg", "description", html.escape(summary) + full))
         elif r.get("kind") == "detail":
             said = tag_change_text(r)
@@ -2762,6 +2770,13 @@ def _deck_after_html(p: dict[str, Any]) -> str:
     return f"<p class='ui-why pr-after'>{html.escape(line)}</p>"
 
 
+def _sent_so_far(result: dict[str, Any]) -> str:
+    sent, of = result.get("sent_entries"), result.get("of_entries")
+    if not isinstance(sent, int) or not isinstance(of, int) or not 0 < sent <= of:
+        return ""
+    return f" {sent} of {of} changes had been sent."
+
+
 def _cut_off_step(p: dict[str, Any], result: dict[str, Any], outcome: str) -> str:
     again = FAILED_PLAIN_STEP_OWN if _made_by_member(p) else FAILED_PLAIN_STEP
     if outcome == "all":
@@ -2780,9 +2795,9 @@ def _cut_off_step(p: dict[str, Any], result: dict[str, Any], outcome: str) -> st
             else "so part or all of it may be on the deck"
         )
         return (
-            f"Applying was cut off while this change was being sent to Archidekt, {found}. Propose "
-            "the rest reads the deck and makes a new proposal of only what is still missing, for you "
-            "to review."
+            f"Applying was cut off while this change was being sent to Archidekt, {found}."
+            f"{_sent_so_far(result)} Propose the rest reads the deck and makes a new proposal of only "
+            "what is still missing, for you to review."
         )
     undo = (
         "; the snapshot taken just before it can be restored from History."
@@ -2875,9 +2890,10 @@ def _page_step(p: dict[str, Any]) -> str:
         return _cut_off_step(p, result, cut_off)
     if state == "failed" and p.get("rest_offered"):
         return (
-            "Part of this change reached Archidekt before it stopped. Propose the rest makes a new "
-            "proposal of what is still missing, for you to review."
-        )
+            f"Part of this change reached Archidekt before it stopped.{_sent_so_far(result)}"
+            if result.get("sent_entries") or result.get("categories_saved")
+            else "This change may have reached Archidekt before it stopped answering."
+        ) + " Propose the rest makes a new proposal of what is still missing, for you to review."
     if state == "failed" and (result.get("deck_written") or may_have_changed(result)):
         kind = p.get("kind")
         where = (
@@ -3515,7 +3531,7 @@ def _proposal_body(
             ask = (
                 "<div class='apply'><h3 class='ui-section'>Apply to your Archidekt lists?</h3>"
                 "<p>Applying writes these changes to your lists on Archidekt. The gateway reads the list "
-                "again first and keeps a copy of the entries it changes from just before, then reads "
+                "again first and keeps a copy of the entries it changes as they were before, then reads "
                 "the list back. Nothing happens until you tap Apply.</p>"
                 + (
                     "<p class='small'><strong>This deletes from your lists.</strong> Only you can "

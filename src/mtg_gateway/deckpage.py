@@ -492,9 +492,9 @@ EXPORT_FILES = (
 
 
 EXPORT_LOSES = {
-    "exp-arch": "Without the companion mark and notes.",
-    "exp-main": "Names and counts only.",
-    "exp-side": "Without tags, the companion mark and notes.",
+    "exp-arch": "Without the companion mark, notes, own mana values and chosen back faces.",
+    "exp-main": "Names and counts only, without the maybeboard.",
+    "exp-side": "Without tags, the companion mark, notes, own mana values and chosen back faces.",
 }
 
 
@@ -503,8 +503,9 @@ def _export_pane(key: str, short: str, title: str, text: str, *, current: bool) 
         f"<div class='xpane ui-tafade' data-pane='{key}'{'' if current else ' hidden'}>"
         f"<noscript><h3>{esc(short)}</h3></noscript>"
         f"<span class='sr-only' id='{key}-status' role='status' aria-live='polite'></span>"
+        f"<p class='muted small xlost'>{EXPORT_LOSES[key]}</p>"
         f"<textarea id='{key}' rows='{min(18, text.count(chr(10)) + 2)}' readonly aria-label='{title}'>"
-        f"{esc(text)}</textarea><p class='muted small xlost'>{EXPORT_LOSES[key]}</p></div>"
+        f"{esc(text)}</textarea></div>"
     )
 
 
@@ -552,8 +553,10 @@ def export_box_html(deck: Deck, *, open: bool = False, pdf: bool = False) -> str
     panes += (
         "<div class='xpane ui-tafade' data-pane='exp-files' hidden><noscript><h3>Files</h3></noscript>"
         "<p class='muted small'>Each file holds the deck as read now.</p>"
-        "<p class='muted small xlost'>Plain .txt and MTGO .dek: names and counts only.</p>"
-        "<p class='muted small xlost'>Arena .txt: without finishes, tags and notes.</p>"
+        "<p class='muted small xlost'>Plain .txt and MTGO .dek: names and counts only, without the "
+        "maybeboard.</p>"
+        "<p class='muted small xlost'>Arena .txt: without categories, finishes, tags, notes, own "
+        "mana values, chosen back faces and the maybeboard (a companion stays).</p>"
         f"<p class='muted small xlost'>Archidekt .txt: {EXPORT_LOSES['exp-arch'].lower()}</p>"
         f"<div class='files'>{files}</div></div>"
     )
@@ -896,7 +899,6 @@ DECK_CSS_A = (
   color:var(--text-muted);grid-column:auto}
 .toolbar .views .hint svg{width:max(20px, 1.4286em);height:max(20px, 1.4286em)}
 
-.mtgbox .body .fold textarea{margin-top:.5rem}
 .mtgbox .body .field + p{margin-top:.75rem}
 .mtgbox .body .field label{display:block;margin:0}
 .mtgbox .body .field input:not([type=file],[type=checkbox],[type=radio]),
@@ -2368,10 +2370,11 @@ def compare_page_html(
     ]
     lists = "".join(f"<section class='cmp-none'>{body}</section>" for rows, body in sides if not rows)
     one_list = bool(removed) != bool(added)
+    long = " cmp-long" if one_list and len(removed_rows or added_rows) > 1 else ""
     if one_list:
         sides = [sides[2], *sides[:2]]
     filled = "".join(
-        f"<section class='cmp-col{' cmp-long' if one_list and i else ''}'>{body}</section>"
+        f"<section class='cmp-col{long if i else ''}'>{body}</section>"
         for i, (rows, body) in enumerate(sides)
         if rows
     )
@@ -2854,6 +2857,8 @@ GOLDFISH_CSS = """
   .gf-controls > button{flex:0 1 7.4em;min-width:max-content;justify-content:center}
   .gf-controls > .btn-primary{order:1}
   .gf-controls .gf-size .cardsize{justify-content:flex-end}
+  .gf-controls .gf-size.even-span{margin-left:0}
+  .gf-controls .gf-size.even-span .cardsize{justify-content:space-between}
   @container gfhead (27em < width <= 37.5em){
     .gf-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))} }
   @container gfhead (27em < width <= 46em){
@@ -3493,15 +3498,15 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   .toolbar .views > .field.cardsize .sizeseg button{flex:none} }
 @container (min-width:520px) and (max-width:31em){
   .toolbar .views,.toolbar .views:has(> .field.cardsize){
-    grid-template-columns:repeat(2,minmax(0,1fr));column-gap:.5rem}
-  .toolbar .views > .field,.toolbar .views:has(> .field.cardsize) > .field:has([name=sort]){grid-column:auto}
-  .toolbar .views > .field:has([name=view]),.toolbar .views > .field:has([name=group]){grid-row:1}
-  .toolbar .views > .field:has([name=sort]){grid-row:2}
-  .toolbar .views > .field.filter,.toolbar .views:has(> .field.cardsize) > .field.filter{
-    grid-column:2;grid-row:2}
-  .toolbar .views > .field.cardsize,.toolbar .views:has(> .field.cardsize) > .field.cardsize{
-    grid-column:1 / -1;grid-row:3;justify-self:end} }
-@container (min-width:520px) and (max-width:33em){
+    grid-template-columns:calc(50% - .25rem) minmax(0,1fr) auto;column-gap:.5rem}
+  .toolbar .views > .field:has([name=view]){grid-column:1;grid-row:1}
+  .toolbar .views > .field:has([name=group]){grid-column:2 / -1;grid-row:1}
+  .toolbar .views > .field:has([name=sort]){grid-column:1;grid-row:2}
+  .toolbar .views > .field.filter{grid-column:2 / -1;grid-row:2}
+  .toolbar .views:has(> .field.cardsize) > .field:has([name=sort]){grid-column:1 / -1}
+  .toolbar .views:has(> .field.cardsize) > .field.filter{grid-column:1 / 3;grid-row:3}
+  .toolbar .views > .field.cardsize{grid-column:3;grid-row:3} }
+@container (min-width:520px) and (max-width:31em){
   .toolbar .quickrow > :is(.suggest,input){flex-basis:100%} }
 @container (max-width:380px){
   .toolbar .views > .field.cardsize .sizeseg button{padding-inline:0;min-width:max(44px,1.6em)} }
@@ -3618,7 +3623,9 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   margin:0 0 .7rem;white-space:normal;
   overflow:visible;max-width:100%;line-height:1.25}
 .stackhead .meta{font-size:.857rem;color:var(--text-muted);display:block}
-.stackhead .meta:has(+ .outtag){display:inline-block;margin:0 .6rem .7rem 0;vertical-align:middle}
+.stackhead .meta:has(+ .outtag){margin-bottom:.7rem}
+.stackhead .meta:not(.ww-room):has(+ .outtag){display:inline-block;width:max-content;max-width:100%;
+  margin:0 .6rem .7rem 0;vertical-align:middle}
 .stackhead summary.icon-only{min-width:28px;min-height:28px;width:auto;height:auto;border:0;
   background:transparent;
   color:var(--text-muted)}
@@ -3802,6 +3809,7 @@ ul.rows{container-type:inline-size}
   .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto auto;row-gap:0}
   .deckview.table ul.rows > :is(.row,.th) .mc{grid-column:2;grid-row:2;justify-self:start}
   .deckview.table ul.rows > :is(.row,.th) .price{grid-column:3;grid-row:2}
+  .deckview.table ul.rows > .th .price{width:min-content;justify-self:end}
   .deckview.table ul.rows > :is(.row,.th) .ty{grid-column:2;grid-row:3}
   .deckview.table ul.rows > :is(.row,.th) .set{grid-column:3;grid-row:3;text-align:right}
   .deckview.table ul.rows > :is(.row,.th) .mv{text-align:right}
@@ -4091,7 +4099,8 @@ html.cardview-open{overflow:hidden}
 .deck-toast .acts a:not(.btn){color:var(--orange-text);font-weight:700;text-decoration:underline}
 .edhplay-toast .msg > span{display:block} .edhplay-toast .msg > span+span{margin-top:.3rem}
 .xcustom,.mtgbox .body .xcustom{margin:0 0 .5rem}
-.mtgbox .body .xlost{margin:.35rem 0 0}
+.mtgbox .body .xlost{margin:0 0 .5rem}
+.mtgbox .body .xpane > .small:has(+ .xlost){margin-bottom:.35rem}
 .xtabs.hubseg.seg-col{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
 .xtabs.hubseg.seg-col > *{justify-content:center !important;text-align:center;white-space:normal !important;
   padding-inline:.25rem}
@@ -4113,7 +4122,9 @@ html.cardview-open{overflow:hidden}
 .stats .grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(16rem,1fr);gap:1.5rem}
 @container stats (max-width:16em){
   .stats .side table.qty td{padding-left:0;padding-right:0} .stats .side .rowbtn{margin-left:0}
-  .stats .side table.qty td:last-child{padding-left:.5rem;padding-right:.25rem} }
+  .stats .side table.qty td:last-child{padding-left:.5rem;padding-right:.25rem}
+  .stats table.oddstable :is(td,th):is(:is(td,th)){padding-inline:0}
+  .stats table.oddstable :is(td,th):not(:first-child){padding-left:.4rem} }
 .stats .lbl{font-weight:700;margin:.75rem 0 .25rem}
 .cbar{display:flex;height:36px;border-radius:3px;overflow:hidden;background:var(--surface-2);gap:2px}
 .cbar .seg{display:block;height:100%;clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%);min-width:6px}
@@ -4694,6 +4705,7 @@ html.printpick-open{overflow:hidden}
 .deckview.grid{container-type:inline-size}
 .cardview .info > .acts{order:1}.cardview .info > .more,.cardview .info > .rulings,
 .cardview .info > .prices{order:2}
+@container (min-width:900px) and (max-width:61em){ .cardview .info > .facts{order:2} }
 .cardview .acts .btn-outline-danger{order:99;color:var(--danger-text)}
 .cardview .acts .btn-outline-danger:hover,.cardview .acts .btn-outline-danger:focus-visible{
   color:var(--danger-text);background:var(--surface)}

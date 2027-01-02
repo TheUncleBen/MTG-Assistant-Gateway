@@ -67,7 +67,7 @@ def test_text_view_price_stays_beside_its_set_and_cost_keeps_room(site):
 
 def test_compare_names_start_at_one_place_for_one_and_two_digits(site):
     js = """
-    const r = all(".cmp-t .tr").filter((x) => one(".kebab", x) && one(".q", x));
+    const r = all(".cmp-long .cmp-t .tr").filter((x) => one(".kebab", x) && one(".q", x));
     one(".q", r[1]).textContent = "12";
     const at = r.slice(0, 4).map((x) => box(one(".cardlink", x)).l);
     at.forEach((x) => ask(near(x, at[0]), "start of the name", x, at[0]));

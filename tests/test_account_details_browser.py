@@ -188,7 +188,7 @@ def test_the_rows_open_their_pages_and_the_boxes_ask_first(server: Server) -> No
         box.wait_for(state="visible")
         assert "this one too" in box.inner_text()
         assert page.evaluate(MEASURE) == []
-        box.locator("button", has_text="Keep them").click()
+        box.locator("button", has_text="Stay signed in").click()
         box.wait_for(state="hidden")
         row = page.locator("#delete-data")
         assert "ydanger" in (row.get_attribute("class") or "")

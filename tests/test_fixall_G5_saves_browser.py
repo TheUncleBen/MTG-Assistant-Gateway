@@ -390,8 +390,8 @@ def test_the_line_under_a_name_is_the_same_after_its_details_are_saved(opened, s
     open_page(page, f"{server.base}/collection?view=grid")
     line = page.locator(f"li[data-id='{rid}'] .ty")
     was = line.inner_html()
-    assert "&nbsp;·</span> <span" in was
-    line.evaluate("(e) => { e.dataset.old = '1'; e.firstChild.dataset.old = '1'; }")
+    assert "&nbsp;· <span" in was
+    line.evaluate("(e) => { e.dataset.old = '1'; e.firstElementChild.dataset.old = '1'; }")
     page.locator(f"li[data-id='{rid}'] .kebab").click()
     page.locator("[role=menuitem]:visible", has_text="Details").first.click()
     page.locator("button[form=col-detailsform]:visible:not([value=remove])").last.click()

@@ -91,6 +91,8 @@ CSS = """
 .fm .fm-why > span{flex:1 1 14rem;color:var(--text-muted);font-size:.9rem}
 .fm .ui-head.phead .acts .btn{margin:0}
 .fm .list-head{margin-top:1rem}
+@container (min-width:38.01em){ .fm .ui-table .fm-n{padding-right:14px} }
+.fm .ui-head.phead .acts .btn{padding-inline:min(.875rem,5.5vw)}
 .fm .ui-table a.tr:hover .t,.fm .ui-table a.tr:focus-visible .t{text-decoration:underline}
 .fm .ui-table a.tr:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .fm .ui-table .t{font-weight:700}
@@ -107,6 +109,7 @@ CSS = """
 .fm .ui-table .fm-last .fm-by{color:var(--text-muted)}
 .fm .fm-post{border:1px solid var(--card-border);border-radius:var(--radius-panel);background:var(--surface);
   padding:1rem var(--gutter);margin:0 0 .75rem}
+@media (min-width:600px){ .fm .fm-post{padding-inline:1rem} }
 .fm .fm-post .ph{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0 0 .35rem;
   color:var(--text-muted);font-size:.9rem}
 .fm :is(.ui-sub,.phead h1){overflow-wrap:anywhere}
@@ -216,10 +219,11 @@ def crumbs_html(*parts: tuple[str, str]) -> str:
     if not parts:
         back = ui.back_link("Forum", PAGE, line=False)
         return f"<nav class='crumbs' aria-label='You are in'>{back}</nav>"
-    out = [ui.cap_link("Forum", PAGE)]
-    for text, href in parts:
-        here = ui.cap_link(text, href) if href else f"<span>{esc(text)}</span>"
-        out.append(f"<span class='step'><span aria-hidden='true'>›</span>{here}</span>")
+    steps = [ui.cap_link("Forum", PAGE)]
+    steps += [ui.cap_link(text, href) if href else f"<span>{esc(text)}</span>" for text, href in parts]
+    mark = "<span aria-hidden='true'>›</span>"
+    out = [f"<span class='step'>{s}{mark}</span>" for s in steps[:-1]]
+    out.append(f"<span class='step'>{steps[-1]}</span>")
     return f"<nav class='crumbs' aria-label='You are in'>{''.join(out)}</nav>"
 
 
@@ -351,7 +355,7 @@ def threads_html(got: dict[str, Any], *, strip: str = "") -> str:
     )
     table = (
         ui.table_open(
-            "minmax(0,2.6fr) 9rem 5rem 11rem",
+            "minmax(0,2.6fr) 9rem calc(5rem + 14px) 11rem",
             "minmax(0,1fr) 11rem",
             "minmax(0,1fr)",
             cls="fm-threads stk",
@@ -553,7 +557,7 @@ def enter_box_html(
         body,
         actions=[
             ui.box_button("Cancel", cancel=True),
-            ui.box_button("Review the entry", kind="primary", form="fm-enter-f", icon_name="eye"),
+            ui.box_button("Review the entry", kind="primary", form="fm-enter-f", icon_name="proposals"),
         ],
         open=open,
         close_href=thread_href(tid),

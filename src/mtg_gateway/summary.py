@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+SENT = "-sent"
 PERIODS = {"day": 1, "week": 7}
 
 
@@ -32,6 +33,8 @@ class Summaries:
         self.prices = prices
         self.notifier = notifier
         self.public_url = public_url.rstrip("/")
+        self.unsent = 0
+        self._round_day = ""
 
     def build(self, sub: str, period: str = "week") -> dict[str, Any]:
         if period not in PERIODS:
@@ -124,19 +127,70 @@ class Summaries:
         out["text"] = text(out)
         return out
 
-    async def send(self, sub: str, period: str) -> bool:
+    async def send(self, sub: str, period: str, *, ukey: str | None = None) -> bool:
         if self.notifier is None or not self.notifier.enabled:
             return False
+        today = day_of(_prices.now())
+        if ukey is None and self._round_day == today and self._alert(sub, [today]) is None:
+            ukey = _ukey(today)
         summary = self.build(sub, period)
-        return await self.notifier.send(
+        ok = await self.notifier.send(
             sub,
             "summary",
             push_title(summary),
             short_text(summary),
             "/account/details/notifications#summary",
+            ukey=ukey,
         )
+        if ok:
+            self._through(sub, ukey or _ukey(today))
+        return ok
+
+    def _through(self, sub: str, ukey: str) -> None:
+        with self.db.tx() as c:
+            c.execute(
+                "UPDATE gateway_alerts SET ukey = ? WHERE sub = ? AND ukey = ?", (ukey + SENT, sub, ukey)
+            )
+
+    def _alert(self, sub: str, days: list[str]) -> dict[str, Any] | None:
+        keys = [_ukey(d) + end for d in days for end in ("", SENT)]
+        with self.db._lock:
+            row = self.db._conn.execute(
+                "SELECT id, title, message, ukey, read_at, dismissed_at FROM gateway_alerts WHERE sub = ? "
+                f"AND ukey IN ({','.join('?' * len(keys))}) ORDER BY id DESC LIMIT 1",
+                (sub, *keys),
+            ).fetchone()
+        return None if row is None else dict(row)
+
+    async def _delivered(self, sub: str, period: str, day: str) -> bool | None:
+        prefs = notify.prefs(self.db, sub)
+        made = self._alert(sub, [day])
+        if made is None:
+            ok = await self.send(sub, period, ukey=_ukey(day))
+            return True if ok else None if prefs["deliver"].get("summary", "push") != "push" else False
+        done = str(made["ukey"]).endswith(SENT)
+        if (
+            done
+            or made["read_at"]
+            or made["dismissed_at"]
+            or prefs["deliver"].get("summary", "push") != "push"
+        ):
+            return None
+        ok = await self.notifier.publish(
+            prefs["ntfy_topic"],
+            made["title"],
+            made["message"],
+            f"/notifications/open/{made['id']}",
+            tags=notify.TAGS.get("summary", ""),
+            group=f"a-{made['id']}",
+        )
+        if ok:
+            self._through(sub, made["ukey"])
+        return ok
 
     async def send_due(self, day: str) -> int:
+        self.unsent = 0
+        self._round_day = day
         if self.notifier is None or not self.notifier.enabled:
             return 0
         today = _dt.date.fromisoformat(day)
@@ -154,16 +208,27 @@ class Summaries:
                 last = r["summary_sent_day"]
                 if (last is None and today.weekday() != 0) or (last is not None and last >= monday):
                     continue
+                earlier = [(today - _dt.timedelta(days=n + 1)).isoformat() for n in range(today.weekday())]
+                if earlier and self._alert(r["sub"], earlier) is not None:
+                    continue
             period = "day" if r["summary_every"] == "daily" else "week"
             try:
-                ok = await self.send(r["sub"], period)
+                ok = await self._delivered(r["sub"], period, day)
             except Exception:
                 logger.exception("summary failed for one member")
+                self.unsent += 1
+                continue
+            if ok is False:
+                self.unsent += 1
                 continue
             with self.db.tx() as c:
                 c.execute("UPDATE notify_prefs SET summary_sent_day = ? WHERE sub = ?", (day, r["sub"]))
-            sent += ok
+            sent += bool(ok)
         return sent
+
+
+def _ukey(day: str) -> str:
+    return f"summary-{day}"
 
 
 def _day(day: str, today: str) -> str:

@@ -1469,7 +1469,8 @@
       var acts = [];
       var wanted = (plan.changes || []).filter(function (ch) { return ch.action === "add"; })[0];
       if (wanted && (err.code === "not_found" || err.code === "unknown_cards")) {
-        var find = el("a", "btn", "Search cards");
+        var find = el("a", "btn");
+        find.append(window.MtgMenu.icon("search"), " Search cards");
         find.href = "/cards?q=" + enc(wanted.card_name);
         acts.push(find);
       }
@@ -1914,7 +1915,8 @@
       if (stale()) return;
       if (!card && !parts.qty) { badCopies(); return; }
       if (!card) {
-        var find = el("a", "btn", "Search cards");
+        var find = el("a", "btn");
+        find.append(window.MtgMenu.icon("search"), " Search cards");
         find.href = "/cards?q=" + enc(parts.name);
         toast("No card is named “" + parts.name + "”. Pick one from the list, or search for it.", { error: true, actions: [find] });
         return;
@@ -5565,11 +5567,12 @@
       var one = n === 1, cards = one ? "card" : "cards", stay = one ? "stays" : "stay", move = one ? "moves" : "move", join = one ? "joins" : "join";
       var out = !!(c && c.not_in_deck), cmdr = !!(c && (c.premier || c.commander)) && !out;
       var its = "Its " + n + " " + cards + " ", commanders = one ? "a commander" : "commanders", become = one ? "becomes" : "become";
-      var typed = one ? "; with no other category it is listed by type" : "; those with no other category are listed by type";
+      var listed = one ? ", listed by its type or its other category." : ", listed by their type or their other category.";
       var ends = cmdr ? (one ? " and is no longer a commander." : " and are no longer commanders.") : ".";
       if (!t) {
-        if (out) return { label: "Without this category (joins the deck)", sentence: its + join + " the deck without this category" + typed + "." };
-        return { label: "Without this category", sentence: its + stay + " in the deck without this category" + typed + (cmdr ? "," : "") + ends };
+        if (out) return { label: (one ? "Joins" : "Join") + " the deck, without a category", sentence: its + join + " the deck" + listed };
+        return { label: (one ? "Stays" : "Stay") + ", without a category", sentence: its + stay + " in the deck" + listed +
+          (!cmdr ? "" : one ? " It is no longer a commander, unless its other category makes it one." : " They are no longer commanders, unless their other category makes them one.") };
       }
       if (t.premier || t.commander) {
         if (cmdr) return { label: t.name + " (" + (one ? "stays a commander" : "stay commanders") + ")", sentence: its + move + " to " + q(t.name) + " and " + stay + " " + commanders + "." };
@@ -5607,7 +5610,7 @@
         var say = function () { sentence.textContent = deleteWords(catNamed(select.value), n, c); };
         select.addEventListener("change", say);
         say();
-        body.appendChild(field("Move " + (n === 1 ? "it" : "them") + " to", select, "catmove"));
+        body.appendChild(field(n === 1 ? "Its card" : "Its cards", select, "catmove"));
       }
       body.appendChild(el("p", "muted small", "Saved to Archidekt at once; a snapshot from just before is kept under History."));
       var ok = Box.button("Delete category", "danger", null, { icon: "trash" });
@@ -5897,7 +5900,14 @@
   }
   function go(href) { Menu.whenClosed(function () { location.assign(href); }); }
   function cancelButton(text) { return Box.button(text || "Cancel", "btn", null, { cancel: true }); }
-  function failed(box, r) { box.busy(false); box.note((r && r.message) || "The gateway could not be reached. Check your connection and try again.", true); }
+  function failed(box, r, what) {
+    var words = (r && r.message) || "The gateway could not be reached. Check your connection and try again.";
+    if (!box.isOpen()) { if (what) window.MtgMenu.toast(what + ": " + words, { error: true }); return; }
+    box.busy(false); box.note(words, true);
+  }
+  function done(box, said, notice) {
+    if (!box.isOpen() && Box.isOpen()) Box.reload(said); else go("/decks/" + enc(d.id) + "?ok=" + notice);
+  }
 
   function renameDeck() {
     var input = el("input");
@@ -5908,11 +5918,12 @@
     var ok = Box.button("Rename", "primary", function () {
       var name = input.value.trim();
       if (!name) { box.fieldError(input, "Give the deck a name."); return; }
+      var what = "“" + d.name + "” was not renamed";
       box.busy(true);
       Menu.post("/decks/api/decks/" + enc(d.id) + "/rename", { name: name }).then(function (r) {
-        if (!r.ok) return failed(box, r);
-        go("/decks/" + enc(d.id) + "?ok=saved");
-      }, function () { failed(box); });
+        if (!r.ok) return failed(box, r, what);
+        done(box, "Renamed to “" + name + "”. Reload the page to see it.", "saved");
+      }, function () { failed(box, null, what); });
     }, { icon: "check" });
     var box = Box.open({ title: "Rename deck", body: wrap, actions: [cancelButton(), ok], returnFocus: btn });
     input.select();
@@ -5933,11 +5944,12 @@
       var lab = el("label", null, "Folder"); lab.htmlFor = "dk-folder";
       wrap.appendChild(lab); wrap.appendChild(sel);
       var ok = Box.button("Move", "primary", function () {
+        var what = "“" + d.name + "” was not moved";
         box.busy(true);
         Menu.post("/decks/api/decks/" + enc(d.id) + "/move", { folder_id: sel.value }).then(function (r) {
-          if (!r.ok) return failed(box, r);
-          go("/decks/" + enc(d.id) + "?ok=moved");
-        }, function () { failed(box); });
+          if (!r.ok) return failed(box, r, what);
+          done(box, "Moved “" + d.name + "”. Reload the page to see it.", "moved");
+        }, function () { failed(box, null, what); });
       }, { icon: "folder" });
       box.setBody(wrap);
       box.setActions([cancelButton(), ok]);
@@ -5963,7 +5975,7 @@
     shareItems.push(link("Open on Archidekt", "external", "https://archidekt.com/decks/" + id, { ext: true }));
     var look = [head("Look into it"), link("Deck stats", "stats", "/decks/" + id + "#stats"), link("Deck reports", "report", "/reports?deck_id=" + id)];
     look.push(link("History", "history", "/history?deck_id=" + id));
-    if (d.can) look.push(item("Compare with…", "layers", function () { window.MtgDeckCompare({ id: d.id, name: d.name, focus: btn }); }));
+    if (d.can) look.push(item("Compare with…", "swap", function () { window.MtgDeckCompare({ id: d.id, name: d.name, focus: btn }); }));
     if (Menu.enabled && Menu.enabled() && window.MtgDeckWatch) look.push(item("Watch deck price", "eye", function () { window.MtgDeckWatch(d.id); }));
     if (SHARE_SECOND) out = out.concat(shareItems, [sep()], look);
     else out = out.concat(look, [sep()], shareItems);
