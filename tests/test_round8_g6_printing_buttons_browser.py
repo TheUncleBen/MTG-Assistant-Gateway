@@ -98,3 +98,20 @@ def test_a_new_window_size_leaves_the_pane_where_the_reader_scrolled_it(browser,
         resize(page, {"width": 360 + change[0], "height": 780 + change[1]})
         redrawn(page)
         assert page.evaluate(f"() => {pane}.scrollTop") == 0
+
+
+@pytest.mark.parametrize("width", [900, 1280])
+def test_a_finish_stays_in_sight_when_the_buttons_are_pinned_again(browser, site, width) -> None:
+    with at(browser, site, "/decks/42", width, 600) as page:
+        picker(page, ", deck: true, onWatch: () => Promise.resolve()")
+        page.locator(".pptile").first.wait_for()
+        page.locator(".pptile").nth(2).evaluate("(e) => e.click()")
+        redrawn(page)
+        page.locator(".printpick .ppwatch").click()
+        page.locator(".printpick .ppwatched").first.wait_for()
+        page.locator(".printpick .ppfin input").first.focus()
+        page.keyboard.press("ArrowDown")
+        redrawn(page)
+        redrawn(page)
+        kind, seen, *where = page.evaluate(BEHIND)
+        assert kind == "radio" and seen, where
