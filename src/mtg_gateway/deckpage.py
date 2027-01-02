@@ -3636,6 +3636,9 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 html[data-card-size=s] .deckview.stacks .stackhead .kebab{margin-bottom:0}
 .stackhead .kebab.ww-trail{top:calc(var(--ww-t,0px) + max(8px,.28rem))!important;padding-block:0 16px}
 .stackhead:has(.ww-trail){padding-bottom:5px}
+.stackhead:has(> h2.wide-word + .meta:not(.ww-room,.ww-below,.ww-last)) .ww-trail{
+  height:max(44px,1.6rem)}
+.stackhead > h2.wide-word:has(.ww-trail) + .meta:not(.ww-room,.ww-below,.ww-last){padding-top:12px}
 .deckview.stacks .stackhead .kebab{width:44px}
 
 .deckview[data-catinfo] .stackhead h2{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
