@@ -91,7 +91,7 @@ def test_undo_wrapped_under_the_name_box_shares_out_its_whole_line(visit) -> Non
     assert taken["y"] >= name["b"], (name, taken)
     ends = undo.evaluate(
         "u => { const q = u.closest('.quickrow').getBoundingClientRect(), own = u.getBoundingClientRect();"
-        " const line = [...u.closest('.quickrow').querySelectorAll('button')]"
+        " const line = [...u.closest('.quickrow').querySelectorAll('button, .btn')]"
         ".map(b => b.getBoundingClientRect())"
         ".filter(r => r.width && r.top < own.bottom && r.bottom > own.top);"
         " return [Math.min(...line.map(r => r.left)) - q.left,"
