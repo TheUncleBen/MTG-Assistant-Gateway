@@ -255,7 +255,7 @@ SETTINGS_CSS = """
 .set-nav:focus{outline:none}
 .set-back{display:none;margin:0 0 .75rem}
 @media (max-width:599.98px){ .set-back{display:flex;justify-content:flex-end}
-  .set-back .ui-cap{padding-inline:min(.86rem,4.6vw - .2rem);gap:min(6px,3vw - .25rem)}
+  .set-back .ui-cap{padding-inline:min(.86rem,5.2vw - .35rem);gap:min(6px,3vw - .25rem)}
   .set-back svg.i{transform:rotate(90deg)} }
 .set-group{padding:1rem 1rem .25rem;scroll-margin-top:4.5rem}
 .set-group .gh{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .15rem}
@@ -374,12 +374,13 @@ html body.app .save-head.save-head.save-under > .set-save > .primary{flex:1 1 10
     padding-top:var(--up)}
   .set-row.sw.locked:not(.wide-word) > .set-text > .sl > .set-badges{order:3;flex:0 0 100%}
   .set-row.sw.locked:not(.wide-word) > .set-ctl.set-ctl{order:2;float:none;margin:0 0 0 auto}
-  .set-row.sw.name-over:not(.locked) > .set-ctl.set-ctl{margin-top:calc(var(--name-h) + .3rem);
-    shape-outside:inset(calc(var(--name-h) + .3rem) 0 0 0)}
-  .set-row.sw.name-over .set-label{display:block;text-wrap:balance}
-  .set-row.sw.locked.name-over:not(.wide-word) > .set-text > .sl > .set-label{flex:0 0 100%}
-  .set-row.sw.locked.name-over:not(.wide-word) > .set-ctl.set-ctl{flex:0 0 100%;align-items:flex-start;
-    margin:0} }
+  .set-row.sw.name-over.name-over:not(.wide-word){display:flow-root;padding-top:.85rem}
+  .set-row.sw.name-over:not(.wide-word) > .set-text,
+  .set-row.sw.name-over:not(.wide-word) > .set-text > .sl{display:block}
+  .set-row.sw.name-over:not(.wide-word) > .set-text > .sl > .set-label{padding-top:0}
+  .set-row.sw.name-over:not(.wide-word) > .set-ctl.set-ctl.set-ctl{float:right;
+    margin:calc((1.2em - var(--ctl)) / 2) 0 0 .5rem;
+    shape-outside:inset(0 0 calc((var(--ctl) - 1.2em) / 2 + 3px) 0)} }
 """
 
 

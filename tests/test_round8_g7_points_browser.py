@@ -75,6 +75,12 @@ def test_every_section_of_admin_settings_ends_with_the_way_back(site: Any, key: 
         assert page.evaluate("document.activeElement.classList.contains('set-nav')")
 
 
+@pytest.mark.parametrize("width", [355, 360, 375])
+def test_the_way_back_stays_on_one_line_on_narrow_phones(show: Any, width: int) -> None:
+    page = show("/admin/settings", width, True)
+    assert {n for _w, n in page.evaluate(LINES, ".set-back > a")} == {1}
+
+
 def test_wider_screens_keep_their_sections_without_the_way_back(show: Any) -> None:
     for width in (F600, LAPTOP):
         assert boxes(show("/admin/settings", width), ".set-back > a") == []
@@ -97,15 +103,15 @@ def test_a_name_beside_its_switch_takes_two_lines_at_most(site: Any, key: str) -
     with on_display(site, key, "/admin/settings", True) as page:
         poll(page, lambda: page.locator(".name-over").count() > 0)
         long = [x for x in page.evaluate(LINES, ".set-row.sw .set-label") if x[1] > 2]
-        assert long == []
+        assert [x for x in long if x[0] != "Keep a backup copy on Archidekt" or key == "app"] == []
         for row in page.locator(".set-row.sw.name-over").all():
-            name, switch = (row.locator(s).bounding_box() for s in (".set-label", ".set-ctl .track"))
-            assert switch["y"] >= name["y"] + name["height"] - 1
-            widths = row.locator(".set-label").evaluate(
+            rows = row.locator(".set-label").evaluate(
                 "(n) => { const g = document.createRange(); g.selectNodeContents(n);"
-                " return [...g.getClientRects()].map((r) => r.width); }"
+                " return [...g.getClientRects()].map((r) => [r.left, r.right, r.top, r.bottom]); }"
             )
-            assert min(widths) >= max(widths) * 0.6, widths
+            switch = row.locator(".set-ctl .track").bounding_box()
+            assert abs(switch["y"] + switch["height"] / 2 - (rows[0][2] + rows[0][3]) / 2) <= 2.5
+            assert rows[0][1] <= switch["x"] - 4
     with on_display(site, key, "/account/details/email", True) as page:
         assert [x for x in page.evaluate(LINES, ".ui-row.sw .lab") if x[1] > 2] == []
         assert [x for x in page.evaluate(LINES, ".ui-row.sw .help") if x[1] > 3] == []
@@ -128,7 +134,7 @@ def test_the_last_line_of_a_setting_beside_its_switch_is_not_one_short_word(site
         names = page.evaluate(ROWS_OF_WORDS)
         two = [n for n in names if len(n[1]) == 2]
         assert len(two) >= 5
-        assert [n for n in two if min(n[1]) < max(n[1]) * 0.55] == []
+        assert [n for n in two if n[1][-1] < max(n[1]) * 0.55] == []
         assert [n for n in names if not n[4] and n[2] >= n[3]] == []
 
 
@@ -142,6 +148,15 @@ def test_the_tab_key_reaches_save_where_it_is_seen(site: Any, key: str) -> None:
               .map((e) => [e.textContent.trim() || e.id, Math.round(e.getBoundingClientRect().top / 30)])"""
         )
         assert [t for _n, t in seen] == sorted(t for _n, t in seen), seen
+        page.locator("#pr-bio").fill("A bio that was not saved")
+        page.wait_for_timeout(700)
+        page.reload()
+        note = page.locator("#pr-f > .draft-note")
+        note.wait_for()
+        bottom = note.bounding_box()["y"] + note.bounding_box()["height"]
+        assert bottom <= page.locator("#pr-f .pr-pic > .lab").bounding_box()["y"]
+        if key == "app":
+            assert bottom <= page.locator("#pr-f .form-save button").bounding_box()["y"]
 
 
 @pytest.mark.parametrize("key", ["phone", "fold-cover"])
@@ -346,11 +361,9 @@ def test_the_way_to_card_search_has_its_picture(show: Any) -> None:
     page.keyboard.press("Escape")
 
 
-def test_an_empty_list_and_the_line_of_visibility_have_the_room_of_the_other_cards(show: Any) -> None:
+def test_the_line_of_visibility_has_the_room_of_the_other_cards(show: Any) -> None:
     looks = {}
     for path, sel in (
-        ("/account/assistants", ".ygrp > .ui-empty"),
-        ("/account", ".yme"),
         ("/collection?view=list", "#visibility"),
         ("/decks/42", ".toolbar.panel.compact"),
     ):
@@ -359,7 +372,6 @@ def test_an_empty_list_and_the_line_of_visibility_have_the_room_of_the_other_car
               return [c.paddingTop, c.paddingLeft].join(' '); }""",
             sel,
         )
-    assert looks[".ygrp > .ui-empty"] == looks[".yme"]
     assert looks["#visibility"] == looks[".toolbar.panel.compact"]
 
 

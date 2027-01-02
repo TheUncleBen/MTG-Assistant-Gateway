@@ -123,6 +123,8 @@ html body.app .acc #pr-f > .pr-pic{display:contents}
 html body.app .acc #pr-f > .pr-pic > .ctl{padding-bottom:.6rem}
 html body.app .acc #pr-f > .pr-pic > .lab{grid-area:1 / 1;align-self:center;margin:0}
 html body.app .acc #pr-f > .form-save{grid-area:1 / 2;margin:0;min-width:min-content}
+html body.app .acc #pr-f:has(> .draft-note) > .form-save{grid-row:2}
+html body.app .acc #pr-f:has(> .draft-note) > .pr-pic > .lab{grid-row:2}
 @media (max-width:599.98px){html body.app .acc #pr-f .save-rest{position:absolute;width:1px;height:1px;
   overflow:hidden;clip-path:inset(50%)}}
 html body.app .acc #pr-f > .form-save > button{position:relative;flex:0 1 auto;min-width:0;white-space:normal}

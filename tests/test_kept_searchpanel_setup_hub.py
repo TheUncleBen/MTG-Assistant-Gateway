@@ -160,25 +160,14 @@ def test_a_narrow_settings_switch_floats_beside_the_first_line_of_its_name(serve
             """() => [...document.querySelectorAll('.set-row.sw')]
               .filter(r => r.getBoundingClientRect().height && !r.classList.contains('wide-word'))
               .map(r => {
-                const sw = () => r.querySelector('.set-sw').getBoundingClientRect().top;
-                const label = r.querySelector('.set-label'), over = r.classList.contains('name-over');
-                const lines = () => { const g = document.createRange(); g.selectNodeContents(label);
-                  return new Set([...g.getClientRects()].map(q => Math.round(q.top))).size; };
-                const now = label.getBoundingClientRect(), at = sw(), under = lines();
-                const width = label.style.maxWidth;
-                label.style.maxWidth = ''; r.classList.remove('name-over');
-                const beside = lines();
-                if (over) r.classList.add('name-over');
-                label.style.maxWidth = width;
-                return [r.id, over, at, now.top, now.bottom, label.getClientRects()[0].bottom, beside, under];
+                const sw = r.querySelector('.set-sw').getBoundingClientRect();
+                const name = r.querySelector('.set-label').getClientRects()[0];
+                return [r.id, Math.round(sw.top), Math.round(name.top), Math.round(name.bottom)];
               })"""
         )
         b.close()
     assert rows and errors == []
-    beside = [r for r in rows if not r[1]]
-    assert beside and [r for r in beside if r[2] >= r[5]] == [], beside
-    over = [r for r in rows if r[1]]
-    assert [r for r in over if r[2] < r[4] - 1 or r[6] <= 2 or r[7] >= r[6]] == [], over
+    assert [r for r in rows if r[1] >= r[3]] == [], rows
 
 
 def test_a_long_text_setting_wraps_so_the_whole_value_shows(server) -> None:
