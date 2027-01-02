@@ -30,9 +30,9 @@ def test_export_switch_keeps_its_own_width_and_even_gaps(site):
     js = """
     const t = one("#export [role=tablist]"), a = all("[role=tab]", t).map(box);
     ask(Math.max(...a.map((x) => x.w)) < 200, "width of a tab", ...a.map((x) => x.w));
-    const s = box(t), x = box(one("#export textarea")), b = Math.min(...all("#export .acts button").map((y) =>
+    const s = box(t), x = box(one("#export .xlost")), b = Math.min(...all("#export .acts button").map((y) =>
       box(y).t));
-    ask(near(x.t - s.b, 14, 4), "room over the list", x.t - s.b);
+    ask(near(x.t - s.b, 14, 4), "room over the sentence", x.t - s.b);
     """
     assert faults(site, "/decks/42", [(884, 100), (1280, 100)], js, before=box_of("export")) == []
 
