@@ -586,7 +586,7 @@
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Enter") return;
     if (!e.repeat) pressed = e.target;
-    else if (e.target !== pressed && e.target.closest("button, a, summary")) { e.preventDefault(); e.stopPropagation(); }
+    else if (e.target !== pressed && !e.target.matches("textarea") && !e.target.isContentEditable) { e.preventDefault(); e.stopPropagation(); }
   }, true);
   document.addEventListener("keydown", function (e) {
     var form = e.key === "Enter" && !e.isComposing && e.target.matches("input:not([type=button]):not([type=submit]):not([type=reset]):not([type=file])") && e.target.form;
