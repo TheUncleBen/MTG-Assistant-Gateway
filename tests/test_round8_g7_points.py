@@ -26,6 +26,7 @@ from mtg_gateway import (
     reports_page,
     settings_page,
     theme,
+    timing,
 )
 from mtg_gateway import report_page as rp
 from mtg_gateway import report_view as rv
@@ -107,6 +108,16 @@ def test_the_largest_part_of_a_slow_page_is_really_the_largest() -> None:
     assert "The largest part: Archidekt answering slowly." in said
     said = text_of(admin._speed_card(speed(mean=3.0, pacer=0.6, archidekt=0.5)))
     assert "The largest part: the gateway itself." in said
+
+
+@pytest.mark.parametrize("n", [1, 20, 21, 32, 100, 101])
+def test_95_of_100_views_are_really_as_fast_as_said(n: int) -> None:
+    log, now = timing.SpeedLog(), time.time()
+    for i in range(n):
+        log.add(timing.PageTime(now - 1, "/admin", float(i), 0.0, 0.0, 0, 200, 0.0))
+    said = log.summary(now)["routes"][0]["p95"]
+    assert sum(i <= said for i in range(n)) * 100 >= 95 * n
+    assert sum(i <= said - 1 for i in range(n)) * 100 < 95 * n
 
 
 @pytest.mark.parametrize("value, days", [("7d", 7), ("30d", 30)])

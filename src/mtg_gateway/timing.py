@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import re
 import time
 from collections import deque
@@ -90,7 +91,7 @@ class SpeedLog:
         routes = []
         for route, rs in by_route.items():
             times = sorted(r.seconds for r in rs)
-            p95 = times[min(len(times) - 1, int(round(0.95 * (len(times) - 1))))]
+            p95 = times[math.ceil(len(times) * 95 / 100) - 1]
             routes.append(
                 {
                     "route": route,
