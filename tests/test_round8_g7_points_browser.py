@@ -302,7 +302,7 @@ def test_an_opened_card_model_has_filled_dots(show: Any) -> None:
 
 @pytest.mark.parametrize("large", [False, True])
 @pytest.mark.parametrize("width", [F600, LAPTOP])
-def test_tick_box_button_and_menu_of_a_proposal_stand_in_the_middle_or_at_the_first_line(
+def test_tick_box_button_and_menu_of_a_proposal_stand_in_the_middle(
     show: Any, width: int, large: bool
 ) -> None:
     page = show("/proposals", width, large)
@@ -313,14 +313,11 @@ def test_tick_box_button_and_menu_of_a_proposal_stand_in_the_middle_or_at_the_fi
             return (r.top + r.bottom) / 2; };
           const a = t.querySelector('.act').getBoundingClientRect(),
             w = t.querySelector('.title, .m').getBoundingClientRect();
-          const g = document.createRange(); g.selectNodeContents(t.querySelector('.title .t, .m'));
-          const f = [...g.getClientRects()].find((q) => q.height > 8);
-          return [m('.chk'), m('.act > :first-child'), (w.top + w.bottom) / 2, a.top >= w.bottom - 1,
-            (f.top + f.bottom) / 2]; })"""
+          return [m('.chk'), m('.act > :first-child'), (w.top + w.bottom) / 2, a.top >= w.bottom - 1]; })"""
     )
     assert len(rows) >= 2
-    for tick, button, middle, under, first in rows:
-        assert abs(tick - (first if under else middle)) <= 3, rows
+    for tick, button, middle, under in rows:
+        assert abs(tick - middle) <= 3, rows
         assert under or abs(button - tick) <= 1.5, rows
 
 
