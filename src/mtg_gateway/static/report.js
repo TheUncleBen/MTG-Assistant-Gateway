@@ -13,6 +13,33 @@
   }
 })();
 (function () {
+  var page = document.querySelector(".rv-page");
+  var heads = page ? page.querySelectorAll(".ig-info > summary") : [];
+  if (!heads.length || !window.ResizeObserver) return;
+  var seen = "", due = false;
+  function place() {
+    due = false;
+    var open = Array.prototype.filter.call(heads, function (h) { return h.getClientRects().length; });
+    var now = open.map(function (h) { return h.clientWidth + " " + getComputedStyle(h).fontSize; }).join();
+    if (now === seen) return;
+    seen = now;
+    page.classList.remove("meta-below");
+    var below = open.some(function (h) {
+      var count = h.querySelector(".n").getBoundingClientRect(), more = h.querySelector(".disc").getBoundingClientRect();
+      return more.top >= count.bottom - 3;
+    });
+    if (below) page.classList.add("meta-below");
+  }
+  function later() {
+    if (due) return;
+    due = true;
+    requestAnimationFrame(place);
+  }
+  var sizes = new ResizeObserver(later);
+  Array.prototype.forEach.call(heads, function (h) { sizes.observe(h); });
+  if (document.fonts) document.fonts.ready.then(function () { seen = ""; later(); });
+})();
+(function () {
   var Menu = window.MtgMenu, Card = window.MtgCardMenu;
   if (!Menu || !Card) return;
   var enc = encodeURIComponent;
@@ -28,7 +55,7 @@
       var search = document.createElement("a");
       search.className = "btn";
       search.href = "/cards?q=" + enc(name);
-      search.textContent = "Search cards";
+      search.append(Card.icon("search"), " Search cards");
       View.openRead({ name: name, img: "", type: sub ? sub.textContent : "" }, [search]);
       return;
     }

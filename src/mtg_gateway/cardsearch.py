@@ -332,7 +332,7 @@ def add_cardsearch_routes(server: MCPServer, state: AppState) -> None:
             heading=False,
             current="/search",
             head_extra=(
-                f"{stylesheet_link('deck.css')}<style>{cv.CARDS_CSS}</style>"
+                f"{stylesheet_link('deck.css')}<style>{cv.CROSS_CSS}{cv.CARDS_CSS}</style>"
                 "<script src='/static/cardview.js' defer></script>"
                 + ("<script src='/static/printpick.js' defer></script>" if state.prices is not None else "")
                 + "<script src='/static/searchpanel.js' defer></script>"

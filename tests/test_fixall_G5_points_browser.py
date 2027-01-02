@@ -127,13 +127,16 @@ def test_the_picture_stands_beside_the_name_in_the_binder_list(visit, text):
     assert over and max(over) < 0, over
 
 
-def test_the_way_back_is_hidden_where_the_lists_already_show(visit):
+def test_the_way_back_is_hidden_where_the_lists_stand_beside_the_cards(visit):
     page = visit("/binder?show=want", 884, 2)
     both = page.evaluate(
-        "() => [...document.querySelectorAll('.bn-one .ui-back-line, .bn-side')].filter(e => e.offsetHeight)"
+        "() => [...document.querySelectorAll('.bn-one .ui-back-line, .bn-lib')].filter(e => e.offsetHeight)"
         ".map(e => e.className)"
     )
-    assert not any("ui-back-line" in c for c in both), both
+    assert any("ui-back-line" in c for c in both) and any("bn-lib" in c for c in both), both
+    page = visit("/binder?show=want", 1280)
+    expect(page.locator(".bn-lib")).to_be_visible()
+    expect(page.locator(".bn-one .ui-back-line")).to_be_hidden()
     page = visit("/binder?show=want", 360)
     expect(page.locator(".bn-one .ui-back-line")).to_be_visible()
 

@@ -143,7 +143,7 @@ def _item(m: dict[str, Any]) -> str:
     actions = (
         "<div class='mm-acts'>"
         f"<button type='button' class='btn btn-plain cardlink' data-card='{esc(name)}'>"
-        f"{icon('eye')} Open card</button>"
+        f"{icon('card')} Open card</button>"
         f"<button type='button' class='btn btn-plain copybtn' data-copy='{ask_id}'>{icon('copy')}"
         f"<span class='label'>{esc(CHANGE_LABEL)}</span></button>"
         f"<a class='btn btn-outline-danger mm-rm' href='{PAGE}?remove={quote(name)}' "
@@ -261,6 +261,7 @@ CSS = """
 .mm-sum{padding:8px 0 8px min(1rem,5vw)}
 .mm-t{display:flex;flex-direction:column;min-width:0;flex:1 1 auto}
 .mm-sum .nm{overflow-wrap:break-word;font-size:var(--size-sub);font-weight:700}
+.mm-item:not(.wide-word) .mm-when{margin-right:calc(-1 * (1.1em + 8px))}
 .mm-when{color:var(--text-muted);font-weight:400;font-size:.85rem;overflow-wrap:break-word}
 .mm-item>.kebab{margin:2px 4px 0 0}
 .mm-item>.kebab.ww-trail{margin-right:4px!important}
@@ -278,7 +279,7 @@ CSS = """
 @media (scripting:none){ :is(.mm-item > .kebab,.mm-acts > button){display:none} .mm-body{margin-right:0} }
 .mm-body h3{margin-top:.25rem}
 .mm-body textarea.sr-only{left:0;min-width:0;max-width:1px}
-.mm-does{margin:0 0 .75rem;padding-left:1.1em;line-height:1.5;overflow-wrap:break-word}
+.mm-does{list-style:disc;margin:0 0 .75rem;padding-left:1.1em;line-height:1.5;overflow-wrap:break-word}
 .mm-does li+li{margin-top:.25rem}
 .mm-older{margin:0 0 .75rem}
 .mm-raw{margin:0 0 .75rem}

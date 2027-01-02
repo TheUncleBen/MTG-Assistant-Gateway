@@ -193,7 +193,7 @@ def test_a_card_with_a_price_is_not_called_unpriced(browser, site, answer: dict)
     with at(browser, site, "/decks/42") as page:
         answers(page, HISTORY, {"json": answer})
         box = history(page, PRICED)
-        expect(box).to_contain_text("No price history yet · starts with the next daily check")
+        expect(box).to_contain_text("No price history yet. It starts with the next daily check")
         seen = page.locator(".cardview.open").inner_text()
         assert "Not priced yet" not in seen and "$3.99" in seen
 
@@ -202,7 +202,7 @@ def test_a_card_without_a_price_is_still_called_unpriced(browser, site) -> None:
     with at(browser, site, "/decks/42") as page:
         answers(page, HISTORY, {"json": {"ok": True, "watches": [], "owned": OWNED}})
         box = history(page, {**PRICED, "price": ""})
-        expect(box).to_contain_text("Not priced yet · comes with the next daily check")
+        expect(box).to_contain_text("Not priced yet. The price comes with the next daily check")
 
 
 def test_one_press_after_the_error_reads_the_prices_again(browser, site) -> None:

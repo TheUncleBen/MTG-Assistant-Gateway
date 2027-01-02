@@ -3624,7 +3624,9 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   margin:0 0 .7rem;white-space:normal;
   overflow:visible;max-width:100%;line-height:1.25}
 .stackhead .meta{font-size:.857rem;color:var(--text-muted);display:block}
-.stackhead .meta:has(+ .outtag){display:inline-block;margin:0 .6rem .7rem 0;vertical-align:middle}
+.stackhead .meta:has(+ .outtag){margin-bottom:.7rem}
+.stackhead .meta:not(.ww-room):has(+ .outtag){display:inline-block;width:max-content;max-width:100%;
+  margin:0 .6rem .7rem 0;vertical-align:middle}
 .stackhead summary.icon-only{min-width:28px;min-height:28px;width:auto;height:auto;border:0;
   background:transparent;
   color:var(--text-muted)}
@@ -4365,7 +4367,7 @@ ul.decklist .tags{display:flex;flex-wrap:wrap;gap:.35rem;padding:.4rem .75rem;mi
   font-size:.86rem;color:var(--text-muted);min-height:2rem;align-items:center}
 ul.decklist .tags .pill{max-width:100%;white-space:normal;overflow-wrap:break-word;
   display:inline-block;vertical-align:middle}
-ul.decklist.list .deck a{flex-direction:row;align-items:center}
+ul.decklist.list .deck a{flex-direction:row;align-items:center;padding-left:.85rem}
 ul.decklist.list .thumb{width:90px;height:60px;flex:none}
 ul.decklist.list .thumb .ini{top:0;font-size:min(1.3rem,55cqb);bottom:15px}
 ul.decklist.list .thumb .views{display:none}
@@ -4526,6 +4528,13 @@ html.printpick-open{overflow:hidden}
 .pppreview{scroll-padding-bottom:var(--pinned,0px)}
 .pppreview .ppacts > *{scroll-margin-bottom:calc(-1 * var(--pinned,0px))}
 .pppreview .ppback{display:none}
+.pppreview.low .ppinfo > :is(.ppprices,.ppnote){order:1}
+.pppreview.low .ppfin{min-height:44px}
+.pppreview.low .ppacts > *{min-height:44px;padding-block:0}
+.pppreview.low .ppacts:has(.ppwatched){grid-template-columns:repeat(2,minmax(0,1fr))}
+.pppreview.low .ppacts:has(.ppwatched) > *{padding-inline:.3rem}
+.pppreview.low .ppacts:has(.ppwatched) > .ppuse{order:-1;grid-column:1 / -1}
+.pppreview.low .ppacts:has(.ppwatched) > .ppwatch svg{display:none}
 .pppreview .ppacts .btn-primary{order:-1}
 @container ppside (min-width:22.5em){
   .pppreview .ppacts{grid-template-columns:repeat(2,minmax(0,1fr))}

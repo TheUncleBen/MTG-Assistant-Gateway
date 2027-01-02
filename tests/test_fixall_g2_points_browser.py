@@ -51,7 +51,7 @@ def test_a_partly_saved_bulk_change_links_to_the_history(lost: Lost) -> None:
     expect(link).to_have_count(1)
     assert "history" in link.get_attribute("href")
     right = "(n) => n.getBoundingClientRect().right"
-    assert status.evaluate(right) - link.evaluate(right) <= 20
+    assert status.evaluate(right) - status.locator("a, button").last.evaluate(right) <= 20
 
 
 def test_a_partly_saved_change_links_to_the_history_after_a_new_selection(lost: Lost) -> None:
@@ -190,10 +190,10 @@ def test_deleting_a_category_does_not_say_the_cards_have_none(lost: Lost) -> Non
     _category_menu(lost, "Artifact", "Delete")
     box = lost.page.locator(".mtgbox:visible")
     box.locator("button.danger").wait_for()
-    box.locator("select").select_option(label="Without this category")
+    box.locator("select").select_option(label="Stay, without a category")
     text = box.locator("p").first.inner_text()
     options = box.locator("select option").all_inner_texts()
-    assert "stay in the deck without this category; those with no other category are listed by type." in text
+    assert "stay in the deck, listed by their type or their other category." in text
     assert not [o for o in options if o.startswith("No category")], options
 
 

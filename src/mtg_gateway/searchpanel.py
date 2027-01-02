@@ -242,8 +242,8 @@ def results_bar(
     extra = f" {esc(cls)}" if cls else ""
     size = card_size_control().replace("class='field cardsize'", "class='g size cardsize'")
     return (
-        f"<div class='rbar{extra}'>{more_html}{count_html}<span class='brka'></span>{sort_html}"
-        f"<span class='brk'></span>{view_html}{size}{clear_html}</div>"
+        f"<div class='rbar{extra}'>{more_html}{count_html}<span class='brka'></span>{view_html}{size}"
+        f"<span class='brk'></span>{sort_html}{clear_html}</div>"
     )
 
 

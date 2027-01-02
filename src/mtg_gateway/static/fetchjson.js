@@ -343,7 +343,7 @@
       throw err;
     });
   }
-  var ONCE = /^\/(collection\/api\/|scan\/api\/sessions(\/|$))/, ANSWERED = "X-MTG-Answered", AGAIN_MS = [1000, 2500];
+  var ONCE = /^\/(collection\/api\/|scan\/api\/sessions(\/|$)|decks\/api\/(folders|(folders|decks)\/[^/]+\/(rename|move|delete)|folders\/backup\/[^/]+\/top)$)/, ANSWERED = "X-MTG-Answered", AGAIN_MS = [1000, 2500];
   var unanswered = [];
   function onceKey(input, init) {
     if (["POST", "DELETE"].indexOf(methodOf(input, init)) < 0 || !init || init.headers instanceof window.Headers || !sameOrigin(input)) return "";

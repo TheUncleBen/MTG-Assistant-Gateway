@@ -276,7 +276,7 @@ async def test_loosening_asks_first_and_names_the_app(stack: Stack) -> None:
     box = page[page.index("id='pmode'") :]
     assert "Let “ChatGPT” apply changes without asking?" in box
     assert "“ChatGPT” (chatgpt.com) could then apply the changes it proposes" in box
-    assert "Its 1 waiting change may then be applied by it." in box
+    assert "It may then also apply its 1 waiting change." in box
     assert "Allow for “ChatGPT”" in box and "Cancel" in box
     assert (await set_app_mode(b, "chatgpt", "auto")).status_code == 303
     assert h.db.assistant_mode("user-1", "openai") == "auto"

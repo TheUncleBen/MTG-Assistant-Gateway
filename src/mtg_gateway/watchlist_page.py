@@ -68,7 +68,10 @@ CARD_HINT = (
     "A name alone follows the cheapest printing of the card, checked daily; add a set code and number "
     "to follow one printing."
 )
-SEARCH_HINT = "You can also watch a card from Card search: press and hold it, or right-click it."
+SEARCH_HINT = (
+    "You can also watch a card from Card search: <span class='h-touch'>press and hold it</span>"
+    "<span class='h-mouse'>right-click it</span>."
+)
 
 
 def search_hint(app: bool) -> str:
@@ -90,9 +93,9 @@ DECK_HINT = (
     "Scryfall's prices, so it can differ from the deck page's estimated cost, which uses Archidekt's."
 )
 ALERT_FIELDS = (
-    ("drop", "alert_drop", "Drops below the price when added by", "%"),
-    ("rise", "alert_rise", "Rises above the price when added by", "%"),
-    ("pct", "alert_pct", "Moves in a day by more than", "%"),
+    ("drop", "alert_drop", "Below the price when added", "%"),
+    ("rise", "alert_rise", "Above the price when added", "%"),
+    ("pct", "alert_pct", "A move in one day of more than", "%"),
     ("above", "alert_above", "Price rises above", "$ or €"),
     ("below", "alert_below", "Price falls below", "$ or €"),
 )
@@ -518,7 +521,8 @@ def alert_fields_html(
     sign = {"usd": "$", "eur": "€"}.get(currency, "")
     return "".join(
         f"<div class='field'><label for='{key}-{esc(suffix)}'>{label}</label>"
-        f"<span class='ui-unit has-u'><input id='{key}-{esc(suffix)}' name='{name}' inputmode='decimal' "
+        f"<span class='ui-unit has-u{' lead' if unit == '$' else ''}'>"
+        f"<input id='{key}-{esc(suffix)}' name='{name}' inputmode='decimal' "
         f"maxlength='10' "
         f"value='{esc(number_text(values.get(key)))}' aria-describedby='{key}-{esc(suffix)}-u'{f}>"
         f"<span class='unit' id='{key}-{esc(suffix)}-u'>{unit if unit in ('%', '$') else sign or unit}</span>"
@@ -1015,7 +1019,7 @@ def boxes_html(
         "Watch a deck",
         f"<form method='post' id='w-deck-f' aria-label='Watch a deck'>{csrf_in}"
         "<input type='hidden' name='action' value='add_deck'>"
-        "<div class='field'><label for='w-deckref'>Archidekt deck link or ID</label>"
+        "<div class='field'><label for='w-deckref'>Archidekt link or deck ID</label>"
         "<input id='w-deckref' name='deck' maxlength='200' autocomplete='off' required></div>"
         f"<p class='ui-hint'>{DECK_HINT}</p></form>",
         actions=[
@@ -1481,6 +1485,7 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .watch-page .w-secacts > .w-size{flex:1 1 auto;justify-content:flex-end}
 .watch-page .w-secacts > .w-size .sizeseg{display:flex;flex:1 1 auto}
 .watch-page .w-secacts > .w-size .sizeseg > button{flex:1 1 0;justify-content:center}
+@container (max-width:37.4em){ .watch-page .w-secacts > .w-size{justify-content:space-between} }
 .watch-page .w-size .lbl{color:var(--text-muted);font-size:.9rem}
 .watch-page .w-bulkform{display:none}
 .watch-page .w-t .sub .ui-lbl{flex:none}
@@ -1511,6 +1516,7 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .watch-page .wx th,.watch-page .wx td{padding:.25rem .6rem;border-bottom:1px solid var(--border-soft);
   text-align:right}
 .watch-page .wx th[scope=row],.watch-page .wx thead th:first-child{text-align:left}
+.watch-page .w-t .thumb > .ph.tiny{visibility:hidden}
 .watch-page .wx-alert{margin:0;min-width:0}
 .watch-page .wx-alert h3{display:flex;align-items:center;gap:.5rem;margin:0 0 .4rem}
 .watch-page .wx-alert .af{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));
@@ -1523,6 +1529,8 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .watch-page .wx form.rm{margin:0;display:contents}
 .watch-page .ui-box .ui-hint{margin:.5rem 0 0}
 .mtgbox .body .af + p{margin-top:.75rem}
+.h-mouse{display:none}
+@media (hover:hover) and (pointer:fine){.h-mouse{display:inline}.h-touch{display:none}}
 .w-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:0 12px;
   align-items:end}
 .mtgbox .body .w-two .field + .field{margin-top:0}

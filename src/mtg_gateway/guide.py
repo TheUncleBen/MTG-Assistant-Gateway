@@ -41,13 +41,15 @@ GUIDE_CSS = """
 .guide h2{overflow-wrap:break-word}
 .guide .gside{min-width:0}
 .gsearch{margin:0 0 .75rem}
-.gsearch label{display:block;font-weight:700;margin-bottom:.25rem}
+.ui-head + .gsearch{margin-top:.5rem}
+.gsearch label:not(.sr-only){display:block;font-weight:700;margin-bottom:.25rem}
 .gsearch .status{min-height:1.2em;margin:.35rem 0 0}
 .gsearch .status:empty{display:none}
 .gcontents{display:block;columns:2 26em;column-gap:1rem;margin-top:1rem}
 .gcontents .gpart{margin:0 0 1rem;break-inside:avoid;page-break-inside:avoid;container-type:inline-size}
 @container (min-width:27em){ .gcontents .gtoc{columns:2;column-gap:1rem}
-  .gcontents .gtoc li{break-inside:avoid} }
+  .gcontents .gtoc li{break-inside:avoid}
+  .gcontents .gtoc .half{break-after:column} }
 .gnotice{margin:2rem 0 0;color:var(--text-muted);font-size:.86rem;max-width:60rem}
 .gnotice p{margin:.4rem 0}
 .gtoc{list-style:none;margin:0;padding:0;container-type:inline-size}
@@ -65,9 +67,10 @@ GUIDE_CSS = """
 .gturn{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.75rem;margin:1.5rem 0 0;
   padding-top:1rem;
   border-top:1px solid var(--border-soft)}
-.gturn .btn{margin:0;flex:1 1 14em;max-width:100%;display:inline-flex;align-items:center;gap:.4rem;
+.gturn .btn{margin:0;flex:1 1 11em;max-width:100%;display:inline-flex;align-items:center;gap:.4rem;
   min-width:0;justify-content:center;text-align:center}
 .gturn .btn span{min-width:0;overflow-wrap:break-word}
+@media (max-width:599.98px){.gturn .btn{flex-basis:100%}}
 .gturn{container-type:inline-size}
 @container (max-width:10em){ .gturn .btn{flex-wrap:wrap} }
 .gturn .btn svg{flex:none}
@@ -139,6 +142,7 @@ details.gnav > summary::-webkit-details-marker{display:none}
   line-height:1.3}
 .guide kbd{border:1px solid var(--border);font-weight:700;white-space:nowrap}
 .guide .gadv code{white-space:nowrap}
+@container (max-width:14em){.guide .gadv code{padding-inline:.1rem}}
 #adv-tools th:last-child{width:15rem}
 .guide :is(p,li) code{margin-block:-.2em}
 .guide .glue{white-space:nowrap}
@@ -149,6 +153,17 @@ details.gnav > summary::-webkit-details-marker{display:none}
 @media screen{ body main.wrap.wrap:has(> .gtop){padding-bottom:var(--foot-room,5.5rem)} }
 .gtop svg{transform:rotate(180deg)}
 @media (max-width:599px){.gtop{bottom:calc(4.5rem + env(safe-area-inset-bottom))}}
+@container (max-width:20em){
+  .guide:has(details.gnav) .gside{position:relative}
+  .guide:has(details.gnav) .gsearch label{display:flex;align-items:center;min-height:var(--ctl);margin-top:0;
+    padding-right:calc(var(--ctl) + .5rem)}
+  details.gnav,.guide:has(details.gnav) .gsearch{margin:0}
+  .guide:has(details.gnav){gap:.25rem}
+  details.gnav > summary{position:absolute;top:0;right:0;width:var(--ctl);height:var(--ctl);
+    min-height:0;padding:0;justify-content:center}
+  details.gnav > summary span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
+    white-space:nowrap}
+}
 @media (min-width:900px){ @container (min-width:52em){
   .guide{grid-template-columns:minmax(9rem,min(16rem,30%)) minmax(0,44rem);gap:1.5rem;justify-content:center}
   .guide .gside{position:sticky;top:4rem;display:flex;flex-direction:column;
@@ -188,6 +203,14 @@ for _mark, _table in (
 ):
     GUIDE_CSS = GUIDE_CSS.replace(_mark, _STACKED.replace("@T", _table))
 
+HELD_CASES = (
+    "a held change",
+    "a change waiting for another change first",
+    "a change another app had a hand in",
+    "a change that replaces another app's change",
+    "a change that another app's waiting change would replace",
+)
+PLAYTEST_TITLE = "Why Playtest opens Archidekt"
 ADVANCED_TITLE = "Advanced: tool names"
 PARTS: list[tuple[str, str, str, str, list[tuple[str, str, str]]]] = [
     (
@@ -198,7 +221,7 @@ PARTS: list[tuple[str, str, str, str, list[tuple[str, str, str]]]] = [
         [
             ("tut-start", "home", "Start here"),
             ("tut-link", "link", "Link Archidekt"),
-            ("tut-connect", "report", "Connect your assistant"),
+            ("tut-connect", "comment", "Connect your assistant"),
             ("tut-first-edit", "edit", "Your first deck edit"),
             ("tut-first-sim", "stats", "Your first solo test"),
         ],
@@ -222,7 +245,7 @@ PARTS: list[tuple[str, str, str, str, list[tuple[str, str, str]]]] = [
             ("how-playtest", "play", "Playtest a deck"),
             ("how-layout", "sun", "Change the theme or layout"),
             ("how-app", "download", "Use the Android app"),
-            ("how-signout", "x", "Sign out everywhere"),
+            ("how-signout", "logout", "Sign out everywhere"),
         ],
     ),
     (
@@ -231,10 +254,10 @@ PARTS: list[tuple[str, str, str, str, list[tuple[str, str, str]]]] = [
         "Reference",
         "The facts, laid out to look things up.",
         [
-            ("ref-assistant", "report", "What the assistant can do"),
-            ("ref-pages", "layers", "Pages and addresses"),
+            ("ref-assistant", "comment", "What the assistant can do"),
+            ("ref-pages", "link", "Pages and addresses"),
             ("ref-approval", "proposals", "Approval modes and risk levels"),
-            ("ref-keys", "menu", "Keyboard shortcuts"),
+            ("ref-keys", "keyboard", "Keyboard shortcuts"),
             ("ref-syntax", "edit", "Add a card and list syntax"),
             ("ref-formats", "download", "Export formats"),
             ("ref-tools", "list", ADVANCED_TITLE),
@@ -248,9 +271,9 @@ PARTS: list[tuple[str, str, str, str, list[tuple[str, str, str]]]] = [
         [
             ("exp-approvals", "proposals", "Approvals, snapshots and backups"),
             ("exp-fresh", "refresh", "How lists stay fresh"),
-            ("exp-assistant", "report", "How the assistant works with you"),
+            ("exp-assistant", "comment", "How the assistant works with you"),
             ("exp-privacy", "account", "Privacy and what is stored"),
-            ("exp-playtest", "play", "Why Playtest opens Archidekt in a new tab"),
+            ("exp-playtest", "play", PLAYTEST_TITLE),
         ],
     ),
 ]
@@ -439,12 +462,6 @@ def nav_description(*, html_out: bool = True, app: bool = False) -> str:
     return text
 
 
-PLAYTEST_TITLES = {
-    False: "Why Playtest opens Archidekt in a new tab",
-    True: "Why Playtest opens Archidekt in your browser",
-}
-
-
 def build(
     *,
     site: str,
@@ -582,7 +599,7 @@ def build(
         "<li><span>Type a name in <strong>Add a card</strong> above the cards. Suggestions appear as you "
         "type, with the card's picture, mana cost and type line: tap one, or move with "
         "<kbd>↑</kbd>\u00a0<kbd>↓</kbd> and press <kbd>Enter</kbd>. "
-        "“3 sol ring” asks for three.</span></li>"
+        "<code>3 sol ring</code> asks for three.</span></li>"
         "<li><span>The card opens in a preview: its picture and rules text, how many copies are already in "
         "the deck, and what to add. Pick the <strong>Copies</strong>, the <strong>Category</strong> "
         "(<strong>Auto</strong> files it by its type, as Archidekt does; <strong>New category…</strong> "
@@ -656,9 +673,9 @@ def build(
         "above the cards suggests names as you type; a pick or <kbd>Enter</kbd> opens the card's preview "
         "(picture, rules text, the copies already in the deck), where you choose the copies, the category "
         "(Auto by type, any of the deck's, the maybeboard, or a new one), the printing (the set used last "
-        "on this deck first) and the finish, then <strong>Add to deck</strong>. “3 sol ring” asks for three. "
-        "A category's own menu has <strong>Add a card here</strong>, which files the next cards there until "
-        "you clear its chip.</p>"
+        "on this deck first) and the finish, then <strong>Add to deck</strong>. "
+        "<code>3 sol ring</code> asks for three. A category's own menu has "
+        "<strong>Add a card here</strong>, which files the next cards there until you clear its chip.</p>"
         "<p><strong>More ways to add</strong> beside the box (in the\u00a0⋮\u00a0menu on a phone): "
         "<strong>Paste a list</strong> (one card per line), <strong>Add from a scan</strong> and "
         "<strong>Add a package</strong>. A list or a scan is checked first: every card found, each with "
@@ -671,7 +688,7 @@ def build(
         "printing or finish, or remove it. The card viewer has the same quantity buttons and Remove. Each "
         "change is saved at once as one proposal (with an “are you sure” for a big removal or a "
         "commander change), and the page redraws in place with a toast offering <strong>Undo</strong>. Edits "
-        "each within 10 minutes of the last share the snapshot taken before the first and are one entry "
+        "made less than 10 minutes apart share one snapshot, taken before the first, and are one entry "
         "in History. These quick edits keep the gateway snapshot only, without the backup copy on "
         "Archidekt. On someone "
         "else's deck the menu offers Open card and Open on Scryfall.</li>"
@@ -684,7 +701,8 @@ def build(
         "<kbd>Ctrl</kbd>\u202f+\u202f<kbd>Shift</kbd>\u202f+\u202f<kbd>Z</kbd> or "
         "<kbd>Ctrl</kbd>\u202f+\u202f<kbd>Y</kbd>. Removing a card that has notes asks first: Archidekt "
         "gives the gateway no way to "
-        "write notes, so they do not come back. Stacks come in the order Archidekt's own deck page "
+        "write notes, so they do not come back.</li>"
+        "<li>Stacks come in the order Archidekt's own deck page "
         "shows them.</li>"
         "</ul>"
         f"<p class='tip'>{_esc(writes)}</p>"
@@ -705,7 +723,7 @@ def build(
         "(a settings change, under your approval mode like any other). It can also propose deleting a deck "
         "or "
         "creating a folder, but only your own press applies either one (a deletion on its review page "
-        "only). Renaming folders has no assistant tool.</li></ul>"
+        "only). Your assistant can't rename a folder.</li></ul>"
     )
     how_approve = (
         "<p>What you save here yourself goes to Archidekt at once: pressing Save is your approval. An "
@@ -731,9 +749,9 @@ def build(
         )
         + ". It sends the edit, then reads the deck back to confirm.</span></li>"
         "<li><span>If Archidekt doesn't answer and nothing reached it, the change waits again: press "
-        "<strong>Try again</strong> on its card, its review page or Proposals. If part of an edit reached "
-        "Archidekt before it stopped, <strong>Propose the rest</strong> makes a new proposal of what is "
-        "still missing.</span></li>"
+        "<strong>Try again</strong> on its card, its review page or Proposals. If part of an edit or a "
+        "restore reached Archidekt before it stopped, "
+        "<strong>Propose the rest</strong> makes a new proposal of what is still missing.</span></li>"
         "<li><span>After an apply, <strong>Undo</strong> puts the deck back as it was just before; it "
         "says first if it would also take back later changes.</span></li>"
         "<li><span>Your own saves appear under Proposals too, already applied, so every change has a "
@@ -751,19 +769,22 @@ def build(
         "already applied. The check never changes a deck, a snapshot or your undo "
         "history.</p>"
         "<p>On <a href='/account/assistants'>Assistants</a> (Account) you can pick an approval mode for "
-        "each assistant: Manual, shown as "
-        f"<strong>{_esc(modes.MODE_LABELS['manual'])}</strong> (every change asks you), Semi-auto, shown "
-        f"as <strong>{_esc(modes.MODE_LABELS['semi'])}</strong> (the assistant applies low-risk changes "
-        "itself, such as a small edit or a private copy of a deck, and asks about the rest) or Full auto, "
-        f"shown as <strong>{_esc(modes.MODE_LABELS['auto'])}</strong> (it "
-        "also applies bigger deck, binder and list changes and changes to a deck's details and "
-        f"categories, except {_esc(modes.auto_waits_line(big_rows))}; "
-        "what assistants applied to the same deck, binder or lists in the last 24 hours counts too). "
-        "Actions on your Archidekt account (likes, follows, comments and the like) and deleting a deck "
-        "always wait for your press, and so does a held change, a change waiting for another change "
-        "first, one another app had a hand in, one that replaces another app's change, or one that "
-        "another app's waiting change would replace. "
-        "When a change waits for your press, its card and "
+        "each assistant:</p>"
+        "<ul>"
+        f"<li><strong>{_esc(modes.MODE_LABELS['manual'])}</strong> (Manual): every change asks you.</li>"
+        f"<li><strong>{_esc(modes.MODE_LABELS['semi'])}</strong> (Semi-auto): the assistant applies "
+        "low-risk changes itself, such as a small edit or a private copy of a deck, and asks about the "
+        "rest.</li>"
+        f"<li><strong>{_esc(modes.MODE_LABELS['auto'])}</strong> (Full auto): it also applies bigger deck, "
+        "binder and list changes and changes to a deck's details and categories, except "
+        f"{_esc(modes.auto_waits_line(big_rows))}. What assistants applied to the same deck, binder or "
+        "lists in the last 24 hours counts too.</li>"
+        "<li><strong>Always waits for your press</strong>, in every mode: actions on your Archidekt account "
+        "(likes, follows, comments and the like), deleting a deck, clearing your binder, "
+        f"{modes.LISTS_DELETE_TEXT}, {modes.LISTS_PREMIER_TEXT}, {modes.CUSTOM_OUT_TEXT}, "
+        f"{', '.join(HELD_CASES[:-1])} and {HELD_CASES[-1]}.</li>"
+        "</ul>"
+        "<p>When a change waits for your press, its card and "
         "review page say why. "
         "Every deck change keeps a snapshot either way; <a href='#ref-approval'>Approval modes and risk "
         "levels</a> has the exact rules.</p>"
@@ -779,8 +800,9 @@ def build(
         "(today, the last 7, 30 or 90 days or this year, counted in your own local days), and "
         "<strong>Load more</strong> adds the next 25 under the list. Changes waiting for you, and every "
         "change your assistants proposed, are on <a href='/proposals?show=all'>Proposals</a>.</span></li>"
-        "<li><span>A snapshot row links to the change it was taken before and has <strong>Restore (review "
-        "first)</strong> (on a phone, under <strong>Details</strong>). Press it to see what would "
+        "<li><span>A snapshot row has <strong>Restore (review first)</strong> (on a phone, "
+        "under <strong>Details</strong>), and its Details have the link <strong>Open the change after "
+        "it</strong>. Press Restore to see what would "
         "change.</span></li>"
         "<li><span>Confirm. <strong>Restore</strong> puts the deck back exactly as the snapshot had it, "
         "cards and the deck's own name, description, format, bracket and privacy alike.</span></li></ol>"
@@ -848,7 +870,7 @@ def build(
         "is found by its picture and added at once. The bar under the camera shows the card added; "
         "<strong>Change</strong> fixes its printing, finish, count or the card itself, and "
         "<strong>Undo</strong> takes it back. Until then the page reads the title on the phone and "
-        "matches it on Scryfall through the gateway, as below.</p>"
+        "matches it on Scryfall through the gateway.</p>"
         "<ol class='ui-steps'>"
         "<li><span><strong>Camera.</strong> Hold a card in the frame with its title in the dashed box and "
         "tap the shutter, or switch on <strong>Auto</strong> and show cards one after another: sure "
@@ -910,7 +932,7 @@ def build(
         "<p><strong>Playtest on Archidekt</strong> opens the deck in Archidekt's own playtester "
         f"(opening hand, mulligans, turns played by hand) {where_playtest}. "
         "A private deck shows there when that browser is signed in to Archidekt, so sign in on "
-        f"archidekt.com once in the browser you use. <a href='#exp-playtest'>{PLAYTEST_TITLES[app]}</a> "
+        f"archidekt.com once in the browser you use. <a href='#exp-playtest'>{PLAYTEST_TITLE}</a> "
         "explains.</p>"
         "<p><strong>Play on EDHPlay</strong> takes the deck to EDHPlay, the free online table for "
         "Commander. A short box asks first; its <strong>Copy and open EDHPlay.com</strong> copies the "
@@ -1019,8 +1041,8 @@ def build(
         "<strong>The assistant cannot:</strong> rename "
         "folders, link or unlink Archidekt, change your approval mode, or do anything an admin does.</p>"
         "<p><strong>Only the assistant does:</strong> research lookups (EDHREC, combos, rules), "
-        "reading photos you put in the chat, proposing changes it worked out itself. <strong>Both "
-        "reach:</strong> reading decks and the binder, "
+        "reading card names from photos you send in the chat, proposing changes it worked out itself. "
+        "<strong>Both reach:</strong> reading decks and the binder, "
         "statistics, creating and editing decks, deck settings (folder, tags and cover included), "
         "cloning, restoring snapshots, binder changes, scan drafts. Your path applies at once (a restore "
         "opens its review page first); the "
@@ -1198,11 +1220,11 @@ def build(
         "<td>the assistant applies it</td><td>you press Apply</td>"
         f"{own_press}</tr>"
         f"<tr><td><strong>Full auto</strong>:<br>{_esc(modes.MODE_LABELS['auto'])}</td>"
-        "<td>the assistant applies it</td><td>the assistant applies it, with exceptions (below)</td>"
+        "<td>the assistant applies it</td><td>the assistant applies it, with exceptions</td>"
         f"{own_press}</tr>"
         "</tbody></table></div>"
         "<p>You press Apply on the card in the chat or on the review page; a few things, such as deleting a "
-        "deck, only on the review page (see “Always your own press” below).</p>"
+        "deck, only on the review page (see “Always your own press”).</p>"
         "<p><strong>Exceptions in Full auto:</strong> you press Apply for "
         f"{_esc(modes.auto_waits_line(big_rows))}.</p>"
         f"<p><strong>Low risk:</strong> {_esc(modes.low_risk_text(max_rows))}</p>"
@@ -1313,6 +1335,7 @@ def build(
         "categories in its review before anything is added.</p>"
     )
     ref_formats = (
+        "<p>What you can download, and what can be imported again.</p>"
         "<div class='tbl'><table><thead><tr><th>What</th><th>Formats</th><th>Comes back in?</th></tr></thead>"
         "<tbody>"
         "<tr><td>A deck (Export in the More menu)</td><td>Archidekt import text, plain deck list and the "
@@ -1339,10 +1362,9 @@ def build(
         "would change, stored on the gateway with a review page and, in a chat that shows cards, a card "
         "with Apply and Reject. Whether the assistant may then apply the proposal itself depends only on "
         "your approval mode and the proposal's risk level (<a href='#ref-approval'>the reference</a> has "
-        "the rules), except that a held change, a change waiting for another change first, one another "
-        "app had a hand in, one that replaces another app's change, or one that another app's waiting "
-        "change would replace always waits for your press; your own saves count as approved by "
-        "the press. Before anything is applied the "
+        "the rules). In these cases it waits for your press in every mode, whatever its risk level:</p>"
+        f"<ul>{''.join(f'<li>{held}</li>' for held in HELD_CASES)}</ul>"
+        "<p>Your own saves count as approved by the press. Before anything is applied the "
         "gateway checks the change still fits the deck as it is now, and after the write it reads the deck "
         "back to confirm what landed.</p>"
         f"{_sec('exp-approvals-snapshot', 'Snapshots and the backup copy')}"
@@ -1452,12 +1474,10 @@ def build(
     exp_playtest = (
         "<p>There are two places to draw and play a deck by hand: the gateway's own <strong>Goldfish"
         f"</strong> page, which plays the deck {by_hand}, and Archidekt's playtester, which only "
-        "shows a private deck to a browser signed in to Archidekt. The gateway used to frame "
-        "Archidekt's playtester on a page of its own, but a frame cannot carry your Archidekt sign-in, "
-        "so private decks came up empty and the "
-        "page was a step for nothing. <strong>Playtest on Archidekt</strong> therefore opens the playtester "
-        f"{opens_playtest} "
-        "Old links to the framed page are sent on to Archidekt.</p>"
+        "shows a private deck to a browser signed in to Archidekt. A "
+        "frame on a page of the gateway can't carry your Archidekt sign-in, so "
+        "<strong>Playtest on Archidekt</strong> opens the playtester "
+        f"{opens_playtest}</p>"
     )
 
     bodies: dict[str, str] = {
@@ -1493,7 +1513,7 @@ def build(
         "exp-privacy": exp_privacy,
         "exp-playtest": exp_playtest,
     }
-    titles = {"exp-playtest": PLAYTEST_TITLES[True], "how-app": "Use this app"} if app else {}
+    titles = {"how-app": "Use this app"} if app else {}
     parts = [
         (
             pid,
@@ -1536,10 +1556,11 @@ def relink(g: Guide, body: str, sid: str) -> str:
     return ui.glue_boxes(_INNER_LINK.sub(one, body))
 
 
-def search_form_html(q: str = "") -> str:
+def search_form_html(q: str = "", *, titled: bool = False) -> str:
+    quiet = " class='sr-only'" if titled else ""
     return (
         f"<form class='gsearch' method='get' action='{PAGE}/search' role='search'>"
-        "<label for='guide-q'>Search the guide</label>"
+        f"<label for='guide-q'{quiet}>Search the guide</label>"
         + ui.search_field(
             "q",
             value=q,
@@ -1564,7 +1585,7 @@ def contents_nav(g: Guide, current: str = "") -> str:
         )
         items.append(f"<li><span class='part'>{icon(ic)}{_esc(title)}</span><ul>{subs}</ul></li>")
     return (
-        f"<details class='gnav' open><summary class='btn'>{icon('menu')} Contents</summary>"
+        f"<details class='gnav' open><summary class='btn'>{icon('menu')} <span>Contents</span></summary>"
         f"<nav aria-label='Guide contents'><ul>{''.join(items)}</ul></nav></details>"
     )
 
@@ -1585,7 +1606,9 @@ def contents_body(g: Guide, *, anchors_json: str, site: str = "MTG Assistant Gat
     cards = []
     for pid, ic, title, lead, sections in g.parts:
         links = "".join(
-            f"<li><a href='{topic_href(sid)}'>{icon(i)}{_esc(label)}</a></li>" for sid, i, label in sections
+            f"<li{' class=half' if at * 2 in (len(sections), len(sections) + 1) else ''}>"
+            f"<a href='{topic_href(sid)}'>{icon(i)}{_esc(label)}</a></li>"
+            for at, (sid, i, label) in enumerate(sections, 1)
         )
         cards.append(
             f"<section class='panel gpart' id='{pid}' aria-labelledby='{pid}-h'><header>"
@@ -1710,6 +1733,9 @@ def _snippet(passages: list[tuple[str, str, str]], word: str) -> str:
     )
 
 
+OPENING, EARLY = 3, 8
+
+
 def search(g: Guide, q: str) -> list[dict[str, str]]:
     words = [w for w in q.casefold().split() if w]
     if not words:
@@ -1722,8 +1748,7 @@ def search(g: Guide, q: str) -> list[dict[str, str]]:
         if not all(w in hay for w in words):
             continue
         in_title = all(w in label.casefold() for w in words)
-        at = text.casefold().find(words[0])
-        early = at / max(1, len(text)) if at >= 0 else 1.0
+        at = next((n for n, row in enumerate(passages) if words[0] in row[1].casefold()), len(passages))
         part = next(p[2] for p in g.parts if p[0] == pid)
         hits.append(
             {
@@ -1733,7 +1758,7 @@ def search(g: Guide, q: str) -> list[dict[str, str]]:
                 "part": part,
                 "snippet": _snippet(passages, words[0]),
                 "word": words[0],
-                "_rank": (not in_title, early),
+                "_rank": (not in_title, at > OPENING and not in_title, at > EARLY and not in_title),
             }
         )
     hits.sort(key=lambda h: h["_rank"])
@@ -1766,7 +1791,9 @@ def results_html(hits: list[dict[str, str]], q: str) -> str:
 
 def search_body(g: Guide, q: str) -> str:
     found = results_html(search(g, q), q) if q else ""
-    return ui.page_head("Search the guide") + search_form_html(q) + found + to_top()
+    crumbs = f"<nav class='crumbs' aria-label='You are in'>{ui.cap_link('Guide', PAGE)}</nav>"
+    form = search_form_html(q, titled=True)
+    return crumbs + ui.page_head("Search the guide") + form + found + to_top()
 
 
 def add_guide_routes(server: MCPServer, state: AppState) -> None:

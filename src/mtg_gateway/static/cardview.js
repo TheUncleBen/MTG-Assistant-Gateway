@@ -144,7 +144,7 @@
   function nameTile(card, cls) {
     var tile = el("div", cls || "ph");
     tile.appendChild(el("b", "nm", called(card)));
-    if (card.type) tile.appendChild(el("span", "ty", card.type.replace(/ \u2014 /g, " \u2014\u00a0")));
+    if (card.type) tile.appendChild(el("span", "ty", card.type.replace(/ \u2014 /g, "\u00a0\u2014 ")));
     if (card.custom) tile.appendChild(el("span", "custom-badge", "Custom"));
     return tile;
   }
@@ -190,6 +190,7 @@
     var v = ensure();
     lastFocus = document.activeElement;
     var closeBtn = draw(v, card, actions);
+    switchOff(card);
     v.classList.add("open");
     document.documentElement.classList.add("cardview-open");
     if (!layer && Layers) layer = Layers.open({ name: "cardview", close: function () { close(true); } });
@@ -209,6 +210,7 @@
       if (shop && !old.querySelector("[data-shop]")) old.insertBefore(shop, old.querySelector("[data-scry]"));
       now.replaceWith(old);
     });
+    switchOff(card);
     tops.forEach(function (y, i) { var e = viewer.querySelector(SCROLLERS[i]); if (e && y) e.scrollTop = y; });
     if (!inside) return;
     var same = viewer.contains(at) ? at : Array.from(viewer.querySelectorAll("button, a[href]")).filter(function (b) {
@@ -447,10 +449,33 @@
     keepShut(box, shut);
     return closeBtn;
   }
+  function endInRow(side) {
+    if (!side || side.scrollTop > 0 || !window.MtgBox) return;
+    side.style.maxHeight = "";
+    if (getComputedStyle(side).overflowY !== "auto" || side.scrollHeight <= side.clientHeight + 1) return;
+    var less = window.MtgBox.overRow(side, side.getBoundingClientRect().bottom);
+    if (less > 1) side.style.maxHeight = Math.floor(side.getBoundingClientRect().height - less) + "px";
+  }
+  var UNKNOWN = "Scryfall doesn't know this card, so it has no page, rulings or price there.";
+  function switchOff(card) {
+    var more = viewer.querySelector(".more");
+    if (!card.unknown || !more || viewer.querySelector("#cardview-unknown")) return;
+    var why = el("p", "muted", UNKNOWN);
+    why.id = "cardview-unknown";
+    viewer.querySelector(".info").insertBefore(why, viewer.querySelector(".info > .acts") || more);
+    Array.from(more.querySelectorAll("[data-scry], .cv-disc")).concat(Array.from(viewer.querySelectorAll(".acts > button, .acts > a")).filter(function (b) {
+      return b.textContent.trim() === "Watch this card";
+    })).forEach(function (b) {
+      b.setAttribute("aria-disabled", "true");
+      b.setAttribute("aria-describedby", why.id);
+      if (b.matches("a")) b.removeAttribute("href"); else b.disabled = true;
+    });
+  }
   function keepShut(box, shut) {
     function run() {
       shut.style.height = "0px";
       shut.style.height = Math.max(0, box.scrollHeight - 1) + "px";
+      endInRow(box.querySelector(".info"));
     }
     run();
     if (!window.ResizeObserver) return;
@@ -575,11 +600,11 @@
   function noPriceLine(lead) {
     var p = el("p", "muted", lead || "");
     p.appendChild(el("span", "muted unpriced", "Not priced yet"));
-    p.appendChild(document.createTextNode(" \u00b7 comes with the next daily check."));
+    p.appendChild(document.createTextNode(". The price comes with the next daily check."));
     return p;
   }
   function noHistoryLine(lead) {
-    return el("p", "muted", (lead || "") + "No price history yet \u00b7 starts with the next daily check.");
+    return el("p", "muted", (lead || "") + "No price history yet. It starts with the next daily check.");
   }
   function money(v, cur) {
     if (v === null || v === undefined) return "Not priced yet";
@@ -621,7 +646,7 @@
       if (owned) box.appendChild(ownedBlock(owned, name, priced));
       if (!watches.length) {
         box.appendChild(el("p", "muted", owned ? "This card is not on your watchlist. Watch it for price alerts." :
-          "This card is not on your watchlist. Watch it to keep its price once a day."));
+          "This card is not on your watchlist. Watch it to record its price once a day."));
         var csrf = document.querySelector("input[name=csrf]");
         if (!csrf) return;
         var w = el("button", "btn small", "Watch this card");
@@ -660,7 +685,7 @@
         }
         box.appendChild(priceTable(rows, v.currency, name + ", " + where + ", newest first"));
       });
-      var a = el("a", "btn small", "Open the watchlist");
+      var a = el("a", "btn small", location.pathname === "/watchlist" ? "Open its row" : "Open the watchlist");
       var wid = watches.length === 1 ? watches[0].watch_id : "";
       a.href = wid ? "/watchlist?open=" + encodeURIComponent(wid) + "#wr-" + encodeURIComponent(wid) : "/watchlist";
       box.appendChild(atEnd(a));

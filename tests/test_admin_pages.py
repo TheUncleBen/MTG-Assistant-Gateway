@@ -266,7 +266,7 @@ async def test_metrics_read_in_words_with_the_raw_name_only_in_a_rows_details(gw
         assert _widgets(text) == ["Tool calls", "Errors", "API calls", "Admin actions"]
         assert "<span class='big'>86<small>in 30 days</small></span>" in text
         assert "Busiest: Search public decks, 84" in text
-        assert "Everything counted\u00a0<span class='ui-sub'>4</span>" in text
+        assert "Names counted\u00a0<span class='ui-sub'>4</span>" in text
         chips = text.split("<nav class='ui-chips' aria-label='Show'>", 1)[1].split("</nav>", 1)[0]
         assert "aria-current='true'>All <span class='n'>4</span>" in chips
         assert ">Tool calls <span class='n'>2</span>" in chips and ">Errors <span class='n'>1</span>" in chips
