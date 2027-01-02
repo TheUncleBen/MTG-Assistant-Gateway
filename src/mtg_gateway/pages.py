@@ -1159,6 +1159,8 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
                         heading=False,
                         head_extra=smallpage.HEAD,
                     )
+                if done.get("state") == "applying":
+                    return RedirectResponse(f"/proposals/{done['proposal_id']}?ok=applying", status_code=303)
                 made = state.db.get_proposal(done["proposal_id"], sub) or {}
                 back = undo_back(data.get("back"), str(made.get("deck_id") or ""))
                 if back and done.get("state") == "applied" and not kept_out:
@@ -2323,7 +2325,7 @@ def _forget_choices_card(csrf_in: str, *, open: bool = False) -> str:
         + "</div></div>"
         + ui.box(
             "forget-choices",
-            "Forget your view choices?",
+            "Forget my view choices?",
             f"<form id='forgetf' method='post'>{csrf_in}"
             "<input type='hidden' name='action' value='forget_choices'>"
             "<input type='hidden' name='confirm' value='yes'>"
@@ -2762,6 +2764,13 @@ def _deck_after_html(p: dict[str, Any]) -> str:
     return f"<p class='ui-why pr-after'>{html.escape(line)}</p>"
 
 
+def _sent_so_far(result: dict[str, Any]) -> str:
+    sent, of = result.get("sent_entries"), result.get("of_entries")
+    if not isinstance(sent, int) or not isinstance(of, int) or not 0 < sent <= of:
+        return ""
+    return f" {sent} of {of} changes had been sent."
+
+
 def _cut_off_step(p: dict[str, Any], result: dict[str, Any], outcome: str) -> str:
     again = FAILED_PLAIN_STEP_OWN if _made_by_member(p) else FAILED_PLAIN_STEP
     if outcome == "all":
@@ -2780,9 +2789,9 @@ def _cut_off_step(p: dict[str, Any], result: dict[str, Any], outcome: str) -> st
             else "so part or all of it may be on the deck"
         )
         return (
-            f"Applying was cut off while this change was being sent to Archidekt, {found}. Propose "
-            "the rest reads the deck and makes a new proposal of only what is still missing, for you "
-            "to review."
+            f"Applying was cut off while this change was being sent to Archidekt, {found}."
+            f"{_sent_so_far(result)} Propose the rest reads the deck and makes a new proposal of only "
+            "what is still missing, for you to review."
         )
     undo = (
         "; the snapshot taken just before it can be restored from History."
@@ -2875,8 +2884,8 @@ def _page_step(p: dict[str, Any]) -> str:
         return _cut_off_step(p, result, cut_off)
     if state == "failed" and p.get("rest_offered"):
         return (
-            "Part of this change reached Archidekt before it stopped. Propose the rest makes a new "
-            "proposal of what is still missing, for you to review."
+            f"Part of this change reached Archidekt before it stopped.{_sent_so_far(result)} Propose the "
+            "rest makes a new proposal of what is still missing, for you to review."
         )
     if state == "failed" and (result.get("deck_written") or may_have_changed(result)):
         kind = p.get("kind")

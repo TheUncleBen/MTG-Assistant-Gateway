@@ -739,9 +739,7 @@ ADMIN_CSS = """
   .ao .ao-cols > .ui-card{margin-bottom:0}
   .ao .ao-cols > div > .ui-card:last-child{margin-bottom:1rem}
 }
-@media (max-width:599.98px){.ao .ui-row{grid-template-columns:1fr}
-  .adm .tr.model.name-over > .title > .t{margin-right:calc(-1 * (var(--ctl-icon) + 10px))}
-  .adm .tr.model.name-over > .act{align-self:start;margin-top:var(--name-h)} }
+@media (max-width:599.98px){.ao .ui-row{grid-template-columns:1fr}}
 .au .ui-table .tr.mem .title .t{font-weight:700}
 .au .ui-table .tr.mem .sub{gap:.3rem}
 .au .ui-table .tr.mem .sub > :not(.ui-lbl){margin-right:.3rem}
@@ -809,6 +807,11 @@ ADMIN_CSS = """
   .amo .ui-table .tr.model .title .t{grid-column:1/-1}
   .amo .ui-table .tr.model .title>:not(.t){grid-column:1}
   .amo .ui-table .tr.model .act{grid-row:2;margin-top:0}
+}
+@container (max-width:20em){
+  .amo .ui-table .tr.model.name-over .title .t{grid-column:1/-1}
+  .amo .ui-table .tr.model.name-over .title>:not(.t){grid-column:1}
+  .amo .ui-table .tr.model.name-over .act{grid-row:2 / span 2;margin-top:0}
 }
 @media (max-width:599.98px){
   .au .ui-table .tr.mem .title{grid-column:1/-1;grid-row:1}
@@ -1143,8 +1146,8 @@ def _speed_card(d: Mapping[str, Any]) -> str:
     rows = (
         _row(
             "Page views",
-            f"{d['views']:,} view{'' if d['views'] == 1 else 's'}, {f'{slow:,}' if slow else 'none'} slower than "
-            f"{SLOW_REQUEST_SECONDS:g}\u00a0s",
+            f"{d['views']:,} view{'' if d['views'] == 1 else 's'}, "
+            f"{f'{slow:,}' if slow else 'none'} slower than {SLOW_REQUEST_SECONDS:g}\u00a0s",
         )
         + _row(
             "Where the time went",
@@ -2343,7 +2346,7 @@ def _models_body(
             card, adder_name = str(found["name"]), who(remove_by)
             box = ui.box(
                 "remove",
-                f"Remove the model of “{card}”?",
+                f"Remove the card model of “{card}”?",
                 f"<form id='rmf' method='post' action='{path}'>"
                 f"<input type='hidden' name='csrf' value='{html.escape(csrf or '')}'>"
                 f"<input type='hidden' name='card_key' value='{html.escape(remove_key)}'>"
@@ -2355,10 +2358,11 @@ def _models_body(
                 actions=[
                     ui.box_button("Keep it", cancel=True),
                     ui.box_button(
-                        "Remove model",
+                        "Remove",
                         kind="danger-solid",
                         form="rmf",
-                        attrs="aria-label='Remove the model of "
+                        icon_name="trash",
+                        attrs="aria-label='Remove the card model of "
                         + f"{html.escape(card)} added by {html.escape(adder_name)}'",
                     ),
                 ],

@@ -133,7 +133,8 @@ html body.app .acc #pr-f > .form-save > button{flex:0 1 auto;min-width:0;white-s
 .pr-box .pr-me{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:.75rem 0}
 .pr-box .pr-pick{flex:1 1 12em;min-width:0}
 @media (min-width:600px){.pr-box .pr-pick{flex:0 1 auto}}
-@media (max-width:599.98px){.pr-box .pr-pick > .btn-plain{width:100%;justify-content:center}}
+@media (max-width:599.98px){.pr-box .pr-me{flex-wrap:nowrap;gap:.75rem}.pr-box .pr-pick{flex:1 1 0}
+  .pr-box .pr-pick > .btn-plain{width:100%;justify-content:center}}
 @media (scripting:none){.pr-box #pr-pick,.pr-box #pr-filename{display:none}
   .pr-box .pr-file.pr-file{position:static;width:100%;height:auto;opacity:1}}
 .pr-box .pr-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
@@ -556,21 +557,21 @@ def collection_visibility(
     if pub:
         words = ui.facts(
             [
-                "<b>" + icon("eye") + " Public</b>",
+                "<b>" + icon("user") + " Public</b>",
                 "<span class='muted'>anyone can see it on your Archidekt profile</span>",
             ],
             html=True,
         )
         act = (
             f"<form method='post' action='/account/profile'>{hidden}<input type='hidden' name='on' value='0'>"
-            f"<button class='btn-plain'>{icon('eye-off')} Make it private</button></form>"
+            f"<button class='btn-plain'>{icon('lock')} Make it private</button></form>"
         )
     else:
         words = ui.facts(
-            ["<b>" + icon("eye-off") + " Private</b>", "<span class='muted'>only you can see it</span>"],
+            ["<b>" + icon("lock") + " Private</b>", "<span class='muted'>only you can see it</span>"],
             html=True,
         )
-        act = ui.box_opener("Make it public…", "/collection?visibility=1", "col-vis", icon_name="eye")
+        act = ui.box_opener("Make it public…", "/collection?visibility=1", "col-vis", icon_name="user")
     err = _LAST_ERROR.pop(sub, "")
     strip = ""
     if err:
@@ -588,11 +589,13 @@ def collection_visibility(
         "<input type='hidden' name='on' value='1'><input type='hidden' name='confirmed' value='1'>"
         "<p>Anyone can then see every card you own, with finish and condition, on your Archidekt profile. "
         "You can make it private again at any time, with one press.</p>"
-        + _hist("Your choice as it was before is kept under History, and the result is read back to check.")
+        + _hist(
+            "The setting you have now is kept under History. After saving, the gateway checks the result."
+        )
         + "</form>",
         actions=[
             ui.box_button("Keep it private", cancel=True),
-            ui.box_button("Make it public", kind="primary", form="col-vis-f", icon_name="eye"),
+            ui.box_button("Make it public", kind="primary", form="col-vis-f", icon_name="user"),
         ],
         open=open_box and not pub,
         close_href="/collection",

@@ -46,7 +46,7 @@ RISK_CODES = {
 }
 WHENS = (("", "Any time"), ("today", "Today"), ("7d", "Last 7 days"), ("30d", "Last 30 days"))
 YOU, ADMIN = "you", "admin"
-FROM_YOU, FROM_ADMIN = "You", "The administrator"
+FROM_YOU, FROM_ADMIN, ADMIN_ROW = "You", "The administrator", "Administrator"
 NO_APP_NAME = "An assistant"
 OTHER_APP = "Other"
 _MID = {
@@ -687,7 +687,7 @@ def _toolbar(data: dict[str, Any], query: dict[str, Any]) -> str:
     apps = sorted(
         {it["app"] for it in items if it["app"] and it["app"] not in (FROM_YOU, FROM_ADMIN)}, key=str.casefold
     )
-    froms = [("", "Any app"), *((a, a) for a in apps), (YOU, FROM_YOU), (ADMIN, FROM_ADMIN)]
+    froms = [("", "Any app"), *((a, a) for a in apps), (YOU, FROM_YOU), (ADMIN, ADMIN_ROW)]
     chosen_from = next((v for v, _t in froms if v and v.casefold() == query["from"].casefold()), "")
     return ui.toolbar(
         "/proposals",

@@ -118,8 +118,8 @@ TEXT: dict[str, tuple[str, str]] = {
     "snapshots_per_deck": (
         "Restore points kept per deck",
         "Kept on the gateway, newest first, for History, then Restore. A member's own edits on the deck page "
-        "count apart, with the same number, so they never push out the one from before an assistant's change. "
-        "Restore points that record a backup copy the gateway may still delete are kept too.",
+        "count apart, with the same number, so they never push out the one from before an assistant's "
+        "change. Restore points that record a backup copy the gateway may still delete are kept too.",
     ),
     "backup_hour_utc": ("Nightly backup hour (UTC)", "When the gateway backs up its own database."),
     "backup_keep_days": (
@@ -580,7 +580,8 @@ def settings_body(
         )
     parts = [
         notice,
-        f"<nav class='ui-chips set-nav' id='{SECTIONS}' tabindex='-1' aria-label='Setting groups'>{''.join(jump)}</nav>",
+        f"<nav class='ui-chips set-nav' id='{SECTIONS}' tabindex='-1' aria-label='Setting groups'>"
+        f"{''.join(jump)}</nav>",
     ]
     for group, title, intro in GROUPS:
         keys = group_keys(group)
@@ -613,7 +614,8 @@ def settings_body(
                 f"{intro_html}{form}{BACK_TO_SECTIONS}</details>"
             )
         else:
-            inner = f"<div class='gh'><h2>{html.escape(title)}</h2>{stack}</div>{intro_html}{form}{BACK_TO_SECTIONS}"
+            inner = f"<div class='gh'><h2>{html.escape(title)}</h2>{stack}</div>"
+            inner += f"{intro_html}{form}{BACK_TO_SECTIONS}"
         parts.append(
             f"<section class='ui-card set-group{' has-locked' if n_locked else ''}' id='g-{group}' "
             f"aria-label='{html.escape(title)}'>{inner}</section>"

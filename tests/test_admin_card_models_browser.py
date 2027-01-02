@@ -92,12 +92,12 @@ def test_the_card_models_page_fits_reads_and_removes_from_the_row_menu(
         box = page.locator("#remove")
         box.wait_for(state="visible")
         assert box.is_visible() and box.get_attribute("role") == "dialog"
-        assert "Remove the model of “Opt”?" in box.inner_text()
+        assert "Remove the card model of “Opt”?" in box.inner_text()
         assert page.evaluate(MEASURE) == []
         assert page.evaluate(CONTRAST, TEXT) == []
         _shot(page, f"admin-models-box-{width}-{theme}.png")
         last = box.locator(".acts button, .acts a").last
-        assert last.inner_text().strip() == "Remove model"
+        assert last.inner_text().strip() == "Remove"
         assert "danger" in (last.get_attribute("class") or "")
         last.click()
         page_ready(page, idle=True)

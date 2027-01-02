@@ -32,11 +32,12 @@
     var you = tr.hasAttribute("data-you");
     var items = [];
     if (tr.hasAttribute("data-disabled")) items.push(item("Enable", "check", function () { post(act, { action: "enable" }); }));
-    else if (!you) items.push(link("Disable…", "x", tr.getAttribute("data-box-disable"), { danger: true }));
+    items.push(link("Activity", "activity", tr.getAttribute("data-activity")));
+    items.push(sep());
+    if (!you && !tr.hasAttribute("data-disabled")) items.push(link("Disable…", "x", tr.getAttribute("data-box-disable"), { danger: true }));
     items.push(item("Revoke tokens and sessions…", "lock", function () { ask("revoke", name, you, act); }, { danger: true }));
     if (tr.hasAttribute("data-linked")) items.push(item("Unlink Archidekt…", "link", function () { ask("unlink", name, you, act); }, { danger: true }));
-    items.push(link("Activity", "activity", tr.getAttribute("data-activity")));
-    if (!you) { items.push(sep()); items.push(link("Delete data…", "trash", tr.getAttribute("data-box-delete"), { danger: true })); }
+    if (!you) items.push(link("Delete data…", "trash", tr.getAttribute("data-box-delete"), { danger: true }));
     Menu.open({ head: name, label: "Member: " + name, items: items, focusBack: $(".kebab", tr) || tr }, x, y);
   }
   function ask(action, name, you, act) {

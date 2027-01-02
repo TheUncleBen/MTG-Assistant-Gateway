@@ -351,7 +351,7 @@ def build_events(
                 + "</p>"
             )
         link = (
-            "<p>" + ui.cap_link("The change it was taken before", f"/proposals/{x['proposal_id']}") + "</p>"
+            "<p>" + ui.cap_link("Open the change after it", f"/proposals/{x['proposal_id']}") + "</p>"
             if x.get("proposal_id")
             else ""
         )
@@ -586,7 +586,7 @@ def delete_box_html(
         actions = [ui.box_button("Close", cancel=True)]
     else:
         gone = (
-            "Its numbers leave your Reports and History pages and any deck trend it was part of."
+            "It is removed from Reports, History and any deck trend it was part of."
             if what == "report"
             else "Restore can no longer put the deck back to it."
         )
