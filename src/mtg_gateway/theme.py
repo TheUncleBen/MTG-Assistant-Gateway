@@ -613,7 +613,6 @@ button.disc:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .ww-below{padding-bottom:var(--ctl,44px) !important;box-sizing:border-box}
 :has(> .ww-trail){position:relative}
 .stackhead .ww-trail.ww-trail{margin-right:-6px !important}
-html ul.folderlist .folder:has(> .ww-trail) > a{padding-right:.85rem}
 html ul.decklist.list .deck.tags-below > .kebab{top:var(--dots,50%)}
 html ul.decklist.list .deck.tags-below .tags{flex-basis:calc(100% + var(--ctl) - .25rem);
   margin-right:calc(.25rem - var(--ctl))}
@@ -1484,9 +1483,9 @@ html[data-card-size=l] ul.decklist.grid{--a:300px;--m:330px}
 html[data-card-size=s] ul.decklist{--deck-thumb:140px;--deck-letter:2rem}
 html[data-card-size=l] ul.decklist{--deck-thumb:220px}
 html[data-card-size=s] ul.folderlist.grid{
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,11.25rem),1fr))}
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,max(11.25rem,var(--name-room,0px))),1fr))}
 html[data-card-size=l] ul.folderlist.grid{
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,20.25rem),1fr))}
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,max(20.25rem,var(--name-room,0px))),1fr))}
 html[data-card-size=s] .cardgrid{--a:126px;--m:139px}
 html[data-card-size=l] .cardgrid{--a:227px;--m:250px}
 html[data-card-size=s] ul.collgrid{--ap:128px;--mp:141px;--a:max(var(--ap),6.3em);--m:max(var(--mp),6.4em)}
