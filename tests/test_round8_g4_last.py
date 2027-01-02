@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 from typing import Any
 
@@ -12,13 +13,14 @@ from mtg_gateway.decklist import DecklistError, parse_decklist
 from mtg_gateway.decks import BROWSER_CLIENT, DeckError, current_client
 
 from .conftest import COLLECTION, Stack, stack_with
+from .fake_archidekt import PRINTINGS
 from .test_decks_and_proxy import Browser, linked_user
 from .test_folder_move_delete import SUB, _setup
 from .test_forge import FakeForge, _ran
 from .test_forge_jobs import _service
 from .test_round8_g4_fifth import boards, rows_of
 from .test_round8_g4_restore import stop_at
-from .test_round8_g4_rows import OPT, apply, own_rows, propose, second_row
+from .test_round8_g4_rows import OPT, TO, apply, own_rows, propose, second_row
 
 stack_options = stack_with(COLLECTION)
 
@@ -101,11 +103,14 @@ async def test_the_rest_keeps_the_category_of_a_row_that_moved_boards(stack: Sta
     assert [s[2] for s in shown(stack)] == [("Draw",), ("Draw",), ("Draw", "Ramp")]
 
 
-def unanswered(stack: Stack) -> tuple[Any, list[httpx.Request]]:
-    usual, kept = stack.ark.transport.handler, []
+def unanswered(stack: Stack, after: int = 0) -> tuple[Any, list[httpx.Request]]:
+    usual, kept, seen = stack.ark.transport.handler, [], [0]
 
     def late(req: httpx.Request) -> httpx.Response:
         if req.method == "PATCH" and "/42/modifyCards" in req.url.path and not kept:
+            seen[0] += 1
+            if seen[0] <= after:
+                return usual(req)
             kept.append(req)
             raise httpx.ReadTimeout("late", request=req)
         return usual(req)
@@ -229,3 +234,99 @@ async def test_a_row_that_is_right_already_is_not_counted(stack: Stack, change: 
     made = await decks.propose(sub, "42", [{**change, "card_name": "Sol Ring"}], row_flags=True)
     rows = stack.gw.db.get_proposal(made["proposal_id"], sub)["rows"]
     assert decks_module.modes.rows_touched([r for r in rows if r["kind"] != "card_note"]) == 2
+
+
+@pytest.mark.parametrize("how", ["one row", "one of two", "one has it"])
+@pytest.mark.parametrize("again", ["try again", "the rest"])
+async def test_a_new_printing_that_arrives_late_is_not_added_again(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch, how: str, again: str
+) -> None:
+    monkeypatch.setattr(decks_module, "EDIT_REREAD_DELAY", 0.001)
+    token = await linked_user(stack)
+    decks, sub = stack.gw.decks, stack.h.idp.user["sub"]
+    first = own_rows(stack)[0]
+    first["quantity"] = 2
+    if how != "one row":
+        second_row(stack, quantity=1)
+    if how == "one has it":
+        card = next(
+            p for p in PRINTINGS if p["edition"]["editioncode"] == "sld" and p["collectorNumber"] == "1075"
+        )
+        own_rows(stack)[1]["card"] = copy.deepcopy(card)
+    change = {**TO} if how == "one has it" else {**TO, "relation_id": first["id"]}
+    asked = [change] if again == "try again" else [OPT, change]
+    made = await propose(stack, token, asked)
+    usual, kept = unanswered(stack, 0 if again == "try again" else 1)
+    with pytest.raises(DeckError):
+        await apply(stack, made["proposal_id"])
+    stack.ark.transport.handler = usual
+    if again == "the rest":
+        current_client.set(BROWSER_CLIENT)
+        made = await decks.propose_rest(sub, made["proposal_id"])
+    assert len(kept) == 1
+    usual(kept[0])
+    landed = sum(c["quantity"] for c in own_rows(stack))
+    with pytest.raises(DeckError, match="of that printing in the deck already"):
+        await decks.apply(sub, made["proposal_id"], via="browser")
+    assert sum(c["quantity"] for c in own_rows(stack)) == landed
+
+
+@pytest.mark.parametrize("into", ["deck", "maybeboard"])
+async def test_the_rest_keeps_the_printing_of_a_row_that_moved_boards(stack: Stack, into: str) -> None:
+    await linked_user(stack)
+    current_client.set(BROWSER_CLIENT)
+    three_rows(stack)
+    main, side = own_rows(stack)
+    side["card"] = copy.deepcopy(next(p for p in PRINTINGS if p["collectorNumber"] == "1074"))
+    side["modifier"] = "Etched"
+    new = {"action": "set_printing", "card_name": "Sol Ring", "set_code": "sld", "collector_number": "1075"}
+    move = {"action": "set_category", "card_name": "Sol Ring"}
+    asked = (
+        [{**new, "finish": "foil"}, {**move, "zone": "side", "categories": ["Draw"]}]
+        if into == "deck"
+        else [{**new, "zone": "side", "finish": "foil"}, {**move, "categories": ["Maybeboard"]}]
+    )
+    await stopped_then_rest(stack, asked, 1)
+    other = ("1074", "Etched") if into == "deck" else (str(main["card"]["collectorNumber"]), "Normal")
+    assert sorted((c["card"]["collectorNumber"], c["modifier"]) for c in own_rows(stack)) == sorted(
+        [("1075", "Foil"), other]
+    )
+
+
+async def test_a_late_change_is_still_told_after_a_press_that_could_not_read(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(decks_module, "EDIT_REREAD_DELAY", 0.001)
+    token = await linked_user(stack)
+    decks, sub = stack.gw.decks, stack.h.idp.user["sub"]
+    made = await propose(stack, token, [OPT])
+    usual, kept = unanswered(stack)
+    with pytest.raises(DeckError):
+        await decks.apply(sub, made["proposal_id"], via="browser")
+    stack.ark.transport.handler = lambda req: httpx.Response(503, json={"detail": "busy"})
+    with pytest.raises(DeckError):
+        await decks.apply(sub, made["proposal_id"], via="browser")
+    stack.ark.transport.handler = usual
+    usual(kept[0])
+    with pytest.raises(DeckError, match="Archidekt took this change after all") as told_so:
+        await decks.apply(sub, made["proposal_id"], via="browser")
+    assert "Amend it" not in str(told_so.value)
+
+
+async def test_a_new_commander_counts_every_row_it_touches(stack: Stack) -> None:
+    await linked_user(stack)
+    decks, sub = stack.gw.decks, stack.h.idp.user["sub"]
+    current_client.set(BROWSER_CLIENT)
+    second_row(stack)
+    made = await decks.propose(sub, "42", [{"action": "set_commander", "card_name": "Sol Ring"}])
+    rows = stack.gw.db.get_proposal(made["proposal_id"], sub)["rows"]
+    assert decks_module.modes.rows_touched(rows) == 3
+
+
+async def test_an_add_apart_from_a_waiting_tag_takes_its_spelling(stack: Stack) -> None:
+    token = await linked_user(stack)
+    tag = {"name": "Forest", "color": "#ff0000"}
+    for change in ({"action": "set_label", "label": "Buy"}, {"action": "add", "label": "BUY"}):
+        made = await propose(stack, token, [{**tag, **change}])
+    row = stack.gw.db.get_proposal(made["proposal_id"], stack.h.idp.user["sub"])
+    assert [(c["action"], c["label"]) for c in row["changes"]] == [("add", "Buy")]

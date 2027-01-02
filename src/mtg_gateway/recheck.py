@@ -64,7 +64,7 @@ def _compared(row: dict[str, Any] | None) -> dict[str, Any] | None:
 
 def _same(was: dict[str, Any] | None, now: dict[str, Any] | None) -> bool:
     if was and now:
-        leave = {"row", *({"row_is"} - (was.keys() & now.keys())), *({"row_ids"} - was.keys())}
+        leave = {"row", *({"row_is"} - (was.keys() & now.keys())), *({"row_ids", "there"} - was.keys())}
         was, now = ({k: v for k, v in r.items() if k not in leave} for r in (was, now))
     return _compared(was) == _compared(now)
 
@@ -187,6 +187,8 @@ def first_difference(was: list[dict[str, Any]], now: list[dict[str, Any]]) -> st
 
 def _line(row: dict[str, Any]) -> str:
     line = d.row_line(row)
+    if row.get("there"):
+        line += f", with {row['there']} of that printing in the deck already"
     before, after = row.get("seen_before"), row.get("seen_after")
     if not before or not after:
         return line

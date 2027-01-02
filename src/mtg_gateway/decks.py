@@ -1754,6 +1754,10 @@ def _primary(row: Any) -> str | None:
     return clean_text((row.categories or [""])[0] or "") or None
 
 
+def _has_face(c: Any, ch: Change) -> bool:
+    return front_face(c.name).casefold() == front_face(ch.card_name).casefold()
+
+
 def _as_asked(c: Any, ch: Change) -> bool:
     same = c.set_code.lower() == ch.set_code and c.collector_number == ch.collector_number
     return same and ch.finish in (None, c.modifier or "Normal")
@@ -1932,6 +1936,7 @@ def printing_plan_rows(
                     after=after,
                     category=_primary(first) if ch.relation_id or ch.zone == "side" else None,
                     zone="side" if ch.zone == "side" else None,
+                    there=sum(c.quantity for c in deck.cards if _has_face(c, ch) and _is_printing(c, ch)),
                     deck_rows=_many(len(cards)),
                 )
             )
@@ -2002,6 +2007,7 @@ def category_plan_rows(
             rows_by_zone[zone].setdefault(c.name.lower(), []).append(c)
             rows_by_zone[zone].setdefault(front_face(c.name).lower(), []).append(c)
     want: dict[int, list[str]] = {}
+    told: set[int] = set()
     lines: list[dict[str, Any]] = []
     new_commanders: list[str] = []
     leads = {front_face(c.name).lower() for c in deck.main_cards if COMMANDER in c.categories}
@@ -2032,6 +2038,7 @@ def category_plan_rows(
         led = front_face(ch.card_name).lower() in leads
         reordered = [r for r in changed if ch.action == "set_commander" and led]
         if reordered:
+            told |= {r.relation_id for r in reordered}
             lines.append(
                 _row(
                     "category",
@@ -2047,6 +2054,7 @@ def category_plan_rows(
                 )
             )
         if ch.action == "set_category" and changed:
+            told |= {r.relation_id for r in changed}
             old = sorted({", ".join(clean_text(c) for c in r.categories) or "(none)" for r in rows})
             lines.append(
                 _row(
@@ -2084,6 +2092,7 @@ def category_plan_rows(
                     before=", ".join(old_names) or "(none)",
                     after=", ".join(new_names),
                     names=_commander_names(old_names, new_names),
+                    deck_rows=_many(len(want.keys() - told)),
                 )
             )
     return want, lines
@@ -5507,7 +5516,16 @@ class DeckService:
         raw_changes = (
             await self._own_tag_colours(sub, raw_changes, TAG_ACTIONS)
             if row_flags
-            else await self._tag_colours(sub, raw_changes, deck)
+            else await self._tag_colours(
+                sub,
+                raw_changes,
+                deck,
+                waiting=[
+                    ch
+                    for row in self.drafts_of(sub, deck_id, current_client.get())
+                    for ch in row["changes"] or []
+                ],
+            )
         )
         changes = parse_changes(raw_changes, row_flags=row_flags, most=most, kept=kept)
         if (click := one_click.get()) is not None:
@@ -7358,6 +7376,8 @@ class DeckService:
                     progress["read_back_unchanged"] = True
                 await self._drop_unused_backup(sub, proposal_id, progress, source_deck_id=row["deck_id"])
                 if waits_again and not _changed_anything(progress):
+                    if earlier := (row.get("result") or {}).get(UNANSWERED):
+                        progress.setdefault(UNANSWERED, earlier)
                     if progress.get("read_back_unchanged"):
                         progress[UNANSWERED] = {
                             "version": row.get("version"),
@@ -8231,7 +8251,7 @@ class DeckService:
             if on and item.get("custom_card_id") is not None
         }
         held = [
-            (name, colour or str(ch.get("color") or ""), named(ch.get("card_name"), name))
+            (name, colour or str(ch.get("color") or ""), (ch.get("action"), named(ch.get("card_name"), name)))
             for ch in waiting or []
             for name, colour in [split_label(str(ch.get("label") or ""))]
         ]
@@ -8254,7 +8274,7 @@ class DeckService:
             if name:
                 spelled.setdefault(name.casefold(), name)
         asked_again = {
-            named(item.get("card_name"), name)
+            (item.get("action"), named(item.get("card_name"), name))
             for item, on, (name, _) in zip(raw, tagged, given, strict=True)
             if on
         }
@@ -13157,12 +13177,15 @@ def _renames(bodies: list[dict[str, Any]], was: list[dict[str, Any]]) -> dict[st
 def needs_look_error(reason: str | None) -> DeckError:
     from . import recheck
 
+    step = (
+        "Nothing was sent again. The change is still waiting, marked Needs a look."
+        if reason == recheck.REASON_ARRIVED
+        else "Nothing was sent to Archidekt. The change is still waiting, marked Needs a look: it can't be "
+        "applied as it is. Amend it to fit the deck now, or reject it."
+    )
     exc = DeckError(
         "stale",
-        f"Not applied: {recheck.reason_text(reason or recheck.REASON_CHANGED)} Nothing was sent to "
-        "Archidekt. The change is "
-        "still waiting, marked Needs a look: it can't be applied as it is. Amend it to fit the deck "
-        "now, or reject it.",
+        f"Not applied: {recheck.reason_text(reason or recheck.REASON_CHANGED)} {step}",
         state="pending",
         status="needs_look",
     )
@@ -13697,6 +13720,11 @@ def changes_left(before: Deck, changes: list[Change], now: Deck) -> list[Change]
             left = [ch] if wrong - by_set else []
         elif ch.action == "set_printing":
             left = reprinted.get(i, [])
+            if _rows_moved(before, now, ch):
+                whole = [one for one in left if not one.relation_id]
+                old = {c.relation_id for c in before.cards_in(ch.zone) if _has_face(c, ch)}
+                left = [one for one in left if one.relation_id]
+                left += [n for one in whole for n in _row_by_row(now, one, sorted(old))]
         elif ch.action in PRINTING_ACTIONS:
             specs = _specs_of(before, ch)
             left = [ch] if _printing_mismatches(now, specs) else []
