@@ -360,7 +360,7 @@ def confirm_box(a: Assistant, mode: str, waiting: int, csrf_in: str, *, open: bo
     where = f" ({html.escape(a.identified_by)})"
     body = f"<p>“{name}”{where} could then apply {what}.</p>"
     if waiting:
-        body += f"<p>It may then also apply its {waiting} waiting change{'s' if waiting != 1 else ''}.</p>"
+        body += f"<p>The same goes for its {waiting} waiting change{'s' if waiting != 1 else ''}.</p>"
     if a.local:
         body += (
             "<p>It runs on this computer, and anyone can give an app a well-known name that way. "

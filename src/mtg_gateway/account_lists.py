@@ -1232,7 +1232,7 @@ def _redraw(raw: bytes, crop: tuple[int, int, int, int] | None) -> bytes:
     if len(raw) > PICTURE_MAX_BYTES:
         raise _err("The picture is larger than 1.5 MB, Archidekt's limit. Choose a smaller one.")
     try:
-        with Image.open(io.BytesIO(raw)) as probe:
+        with Image.open(io.BytesIO(raw), formats=("JPEG", "PNG", "WEBP")) as probe:
             fmt = probe.format
             w, h = probe.size
     except Image.DecompressionBombError as exc:
@@ -1249,7 +1249,7 @@ def _redraw(raw: bytes, crop: tuple[int, int, int, int] | None) -> bytes:
     if min(cw, ch) < 1 or left < 0 or top < 0 or left + cw > w or top + ch > h:
         raise _err("The crop is outside the picture. Crop it again.")
     try:
-        with Image.open(io.BytesIO(raw)) as img:
+        with Image.open(io.BytesIO(raw), formats=("JPEG", "PNG", "WEBP")) as img:
             fx, fy = jpeg_scale(img, (w * PICTURE_SIZE[0] // cw, h * PICTURE_SIZE[1] // ch))
             if img.size[0] * img.size[1] > PICTURE_MAX_PIXELS:
                 raise _err(TOO_MANY_PIXELS)

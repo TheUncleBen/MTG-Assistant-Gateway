@@ -8,6 +8,7 @@ from mtg_gateway import cardsearch_view
 from mtg_gateway.approve import APPROVAL_META_KEY, APPROVAL_SET_META_KEY, APPROVALS_META_KEY, card_html
 from mtg_gateway.cards import card_html as cards_html
 
+from .test_cards_browser import PNG
 from .test_consent_browser import _chromium_or_skip, _launch
 from .test_track_a_cards_browser import DONE, WAITING, WAITING_META, _line, _open
 from .waits import frame
@@ -60,16 +61,22 @@ def chat():
     with sync_playwright() as p:
         browser = _launch(p, exe)
 
-        def show(html, result, replies=None, width=744, size=None, dark=False):
+        def show(html, result, replies=None, width=744, size=None, dark=False, pictures=False):
             page = browser.new_page(viewport={"width": width, "height": 900})
             page.route(
                 "https://api.scryfall.com/**",
                 lambda r: (
                     r.fulfill(json=SCRYFALL, headers={"access-control-allow-origin": "*"})
                     if "format=image" not in r.request.url
+                    else r.fulfill(content_type="image/png", body=PNG)
+                    if pictures
                     else r.abort()
                 ),
             )
+            if pictures:
+                page.route(
+                    "https://cards.scryfall.io/**", lambda r: r.fulfill(content_type="image/png", body=PNG)
+                )
             if size:
                 html = html.replace("<style>", f"<style>html{{font-size:{size}%}}", 1)
             card = _open(page, html, result, replies or {}, "dark" if dark else "light")

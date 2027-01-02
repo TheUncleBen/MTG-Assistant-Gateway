@@ -194,6 +194,16 @@
     });
     return tops.length;
   }
+  function even(name) {
+    var n = lines(name), low = 0, high = Math.ceil(name.getBoundingClientRect().width);
+    if (n < 2) return;
+    while (high - low > 1) {
+      var mid = (low + high) >> 1;
+      name.style.maxWidth = mid + "px";
+      if (lines(name) > n || name.scrollWidth > mid) low = mid; else high = mid;
+    }
+    name.style.maxWidth = high + "px";
+  }
   function lay() {
     var rows = [];
     NAMES.forEach(function (n) {
@@ -201,6 +211,7 @@
         row.classList.remove("name-over");
         row.style.removeProperty("--name-h");
         var name = row.querySelector(n[1]);
+        if (name) name.style.removeProperty("max-width");
         if (narrow && narrow.matches && name && name.getClientRects().length) rows.push({ row: row, name: name });
       });
     });
@@ -214,6 +225,7 @@
     rows.forEach(function (r) {
       if (r.now < r.was) r.row.style.setProperty("--name-h", Math.ceil(r.height) + "px");
       else { r.row.classList.remove("name-over"); r.row.style.removeProperty("--name-h"); }
+      if (r.now < r.was && r.row.matches(".set-row")) even(r.name);
     });
   }
   function ready() {

@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import pytest
+
+from mtg_gateway.forum_page import crumbs_html
 
 from .test_look_points_browser import site, visit
 from .waits import redrawn, resize, settled
@@ -123,8 +126,9 @@ def test_a_number_and_a_path_mark_stay_with_the_word_before(
     assert page.evaluate(text, [kept, list(range(70, 240, 6))]) == [], words
 
 
-def test_the_short_text_of_the_plugin_button(visit: Any) -> None:
-    page = visit("/install?for=claude", 320, 2)
+@pytest.mark.parametrize("width", [320, 360, 393])
+def test_the_short_text_of_the_plugin_button(visit: Any, width: int) -> None:
+    page = visit("/install?for=claude", width, 2)
     settled(page)
     got = page.evaluate(
         "() => [...document.querySelectorAll('main a, main button')].filter(a => a.getClientRects().length)"
@@ -217,9 +221,46 @@ def test_tick_boxes_of_a_pick_list_start_under_its_heading(visit: Any, text: int
     page = visit("/cards", 360, text)
     page.locator("button:has-text('Filters'):visible").first.click()
     page.locator(".pickm > summary:visible").first.click()
+    page.locator(".pickm-pop > .head.title:visible").wait_for()
     got = page.evaluate(
         """() => { const p = [...document.querySelectorAll('.pickm-pop')].find(x => x.offsetWidth),
           g = document.createRange(); g.selectNodeContents(p.querySelector('.head.title'));
           return [g.getBoundingClientRect().left, p.querySelector('input').getBoundingClientRect().left]; }"""
     )
     assert abs(got[0] - got[1]) < 1, got
+
+
+def test_the_side_room_of_the_filter_panel_is_that_of_the_other_panels(visit: Any) -> None:
+    for width, side in ((1280, "28px"), (360, "14px")):
+        page = visit("/collection", width, 2, touch=width < 600)
+        assert page.evaluate("() => getComputedStyle(document.querySelector('.spanel')).paddingLeft") == side
+
+
+def test_a_path_of_the_forum_never_starts_a_line_with_its_mark() -> None:
+    steps = re.findall(
+        r"<span class='step'>(.*?)</span>(?=<span class='step'>|</nav>)",
+        crumbs_html(("General", "/forum/g"), ("A thread", "")),
+    )
+    plain = [re.sub("<[^>]+>", "", s) for s in steps]
+    assert plain == ["Forum›", "General›", "A thread"]
+
+
+def test_a_part_switch_scrolled_by_hand_stays_when_only_the_height_changes(visit: Any) -> None:
+    page = visit("/lists/defaults", 360)
+    settled(page)
+    at = page.evaluate(
+        "() => { const n = document.querySelector('.hubseg'); n.scrollLeft = 999; return n.scrollLeft; }"
+    )
+    page.set_viewport_size({"width": 360, "height": 700})
+    redrawn(page)
+    settled(page)
+    assert at > 150 and page.evaluate("() => document.querySelector('.hubseg').scrollLeft") == at
+
+
+def test_cards_of_the_binder_use_their_whole_tile_on_a_phone(visit: Any) -> None:
+    page = visit("/collection?view=grid", 360)
+    got = page.evaluate(
+        "() => [...document.querySelectorAll('.collgrid > li')].map(l => l.clientWidth"
+        " - l.querySelector('.meta').getBoundingClientRect().width)"
+    )
+    assert got and max(got) < 2

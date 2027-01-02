@@ -50,7 +50,7 @@ HEADERS = """() => {
   for (const ul of lists) {
     const th = ul.querySelector(':scope > .th');
     for (const [css, word] of [['.q', 'Qty'], [':nth-child(2)', 'Name'], ['.mv', 'MV'], ['.mc', 'Cost'],
-      ...((innerWidth < 800 || ul.clientWidth < 16 * parseFloat(getComputedStyle(ul).fontSize)) ? [] : [['.ty', 'Type'], ['.set', 'Set'], ['.price', 'Price']])]) {
+      ...((innerWidth < 800 || ul.clientWidth < 16 * parseFloat(getComputedStyle(ul).fontSize)) ? [] : [['.ty', 'Type'], ['.set', 'Set'], ['.price', 'Price each']])]) {
       const h = th.querySelector(css);
       if (!drawn(h) || h.textContent !== word) { bad.add(word + ' has no label'); continue; }
       const hb = box(h), tb = th.getBoundingClientRect();

@@ -211,7 +211,7 @@ async def test_the_website_tests_a_pasted_list_a_snapshot_and_two_decks_ab(stack
         assert "(snapshot, " in with_snap and "/compare/forge" not in with_snap
         assert "action='/decks/42/compare/ab'" in with_snap
         other = (await b.http.get("/decks/42/compare?with=43", headers=NAV)).text
-        assert "Solo test both (A/B)" in other and "Compare with another of yours" in other
+        assert "Solo test both (A/B)" in other and "Compare with another deck or snapshot" in other
         SIM_CALLS.clear()
         r = await b.http.post("/decks/42/compare/ab", data={"csrf": csrf, "with": "43"})
         assert r.status_code == 303, r.text

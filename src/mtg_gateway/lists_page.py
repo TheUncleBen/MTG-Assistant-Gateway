@@ -555,7 +555,7 @@ def template_deck_box(csrf: str, st: dict[str, Any]) -> str:
         f"<select id='tpl-deck-sel' name='deck' required data-src='/api/decks/mine'>{opts}</select></span>"
         "</div></form>"
         "<p class='muted small'>The deck gets a category with this name and these flags at once, "
-        "with Undo, as Deck settings › Categories › Add template does. A Premier or Not in deck "
+        "with Undo. A Premier or Not in deck "
         "template opens on its review page first, as it changes which cards count.</p>"
     )
     return ui.box(
@@ -639,7 +639,7 @@ def template_box(csrf: str, st: dict[str, Any]) -> str:
         )
         + "</div>"
         + "<p class='muted small'>Once a template is added to a deck, the two are not linked: editing one "
-        "doesn't change the other.</p>" + hist("A copy of your templates from just before") + "</form>"
+        "doesn't change the other.</p>" + hist("A copy of your templates as they were before") + "</form>"
     )
     return ui.box(
         "tpl-box",
@@ -680,7 +680,7 @@ def template_delete_box(csrf: str, st: dict[str, Any]) -> str:
             html=True,
             cls="lp-warn",
         )
-        + hist("A copy of your templates and default categories from just before")
+        + hist("A copy of your templates and default categories as they were before")
     )
     return ui.box(
         "tpl-del",
@@ -811,7 +811,7 @@ def defaults_box(csrf: str, templates: list[str], st: dict[str, Any]) -> str:
         "<div class='lp-defpick' role='group' aria-label='Categories'>"
         + ("".join(rows) or f"<p class=muted>{companion_settings.TEMPLATES_NONE}</p>")
         + "</div>"
-        + (hist("A copy of your default categories from just before") if rows else "")
+        + (hist("A copy of your default categories as they were before") if rows else "")
         + "</form>"
     )
     return ui.box(
@@ -838,8 +838,8 @@ def defaults_clear_box(csrf: str, st: dict[str, Any]) -> str:
         "value='clear'>"
         "<input type='hidden' name='confirmed' value='1'><input type='hidden' name='card' "
         f"value='{esc(name)}'></form>"
-        "<p>It will be added to decks with no preset category, as a card without defaults. A copy from just "
-        "before is kept under History.</p>"
+        "<p>It will be added to decks with no preset category, as a card without defaults. A copy as "
+        "it was before is kept under History.</p>"
     )
     return ui.box(
         "def-clear",
@@ -847,14 +847,14 @@ def defaults_clear_box(csrf: str, st: dict[str, Any]) -> str:
         body,
         actions=[
             ui.box_button("Keep them", cancel=True),
-            ui.box_button(f"Clear “{name}”", kind="danger-solid", form="def-clear-f", icon_name="x"),
+            ui.box_button("Clear categories", kind="danger-solid", form="def-clear-f", icon_name="x"),
         ],
         open=bool(st),
         close_href=f"{PAGE}/defaults",
         cls="lp-box",
     ).replace(
         "<div class='ui-box",
-        "<div data-t='Clear the default categories of “{name}”?' data-ok='Clear “{name}”' class='ui-box",
+        "<div data-t='Clear the default categories of “{name}”?' class='ui-box",
         1,
     )
 
@@ -872,7 +872,7 @@ TAG_WORDS = {
         "edit_warn": "Cards already tagged keep their old name and color. Archidekt doesn't link a card's "
         "tag to this list.",
         "delete": "Cards already tagged keep their color and name; the tag only leaves this list and the "
-        "deck's tag picker. A copy of the list from just before is kept under History.",
+        "deck's tag picker. A copy of the list as it was before is kept under History.",
         "placeholder": "Cut",
     },
     "btags": {
@@ -885,7 +885,7 @@ TAG_WORDS = {
         "purpose": "Tags on the cards in your binder, as Archidekt's collection has them.",
         "edit_warn": "Every entry with this tag shows the new name and color.",
         "delete": "Every entry in your binder with this tag loses it; the entries themselves stay. A copy "
-        "of the list from just before is kept under History.",
+        "of the list as it was before is kept under History.",
         "placeholder": "For trade",
     },
 }
@@ -988,7 +988,7 @@ def tag_box(csrf: str, st: dict[str, Any], slug: str = "tags") -> str:
         + f"<div data-edit-only{'' if editing else ' hidden'}>"
         + warn("", w["edit_warn"])
         + "</div>"
-        + hist(f"A copy of your {w['title'].lower()} from just before")
+        + hist(f"A copy of your {w['title'].lower()} as they were before")
         + "</form>"
     )
     return ui.box(
@@ -1165,7 +1165,7 @@ def pin_remove_box(csrf: str, st: dict[str, Any]) -> str:
         "value='unpin'>"
         "<input type='hidden' name='confirmed' value='1'><input type='hidden' name='pin_id' "
         f"value='{esc(str(v.get('id', '')))}'></form>"
-        "<p>Its note goes with it. A copy of your pinned cards from just before is kept under History.</p>"
+        "<p>Its note goes with it. A copy of your pinned cards as they were before is kept under History.</p>"
     )
     return ui.box(
         "pin-rm",
@@ -1189,7 +1189,7 @@ def pins_remove_all_box(csrf: str, n: int, st: dict[str, Any], name: str = "") -
         "<input type='hidden' name='confirmed' value='1'></form>"
         "<p>"
         + ("The pin and its note are" if n == 1 else "Every pin and its note is")
-        + " removed from Archidekt. A copy of the list from just before is kept under History.</p>"
+        + " removed from Archidekt. A copy of the list as it was before is kept under History.</p>"
     )
     return ui.box(
         "pin-all",
@@ -1345,10 +1345,7 @@ def custom_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str, afte
 
 
 ADD_DEFAULT_CATEGORY = "The deck's default"
-ADD_CUSTOM_NOTE = (
-    "The card goes in by its custom card ID, as Archidekt's deck page adds it. With the deck's default, "
-    "Archidekt chooses the category. The deck is read back to check."
-)
+ADD_CUSTOM_NOTE = "With the deck's default, Archidekt chooses the category. The deck is read back to check."
 
 
 def custom_add_box(csrf: str, st: dict[str, Any]) -> str:
@@ -1484,7 +1481,7 @@ def custom_box(csrf: str, st: dict[str, Any]) -> str:
         )
         + "</div>"
         + "<p class='notice error' id='cc-err' role='alert' hidden></p>"
-        + hist("A copy of your custom cards from just before")
+        + hist("A copy of your custom cards as they were before")
         + "</form>"
         + (
             f"<form id='cc-pic-f' method='post' action='{PAGE}/custom/picture' enctype='multipart/form-data' "
@@ -1537,7 +1534,7 @@ def custom_delete_box(csrf: str, st: dict[str, Any]) -> str:
         + "<label class='check lp-check'><input type='checkbox' name='understood' value='1' required "
         "data-gate='cc-del'>"
         "<span>I understand it stays as a blank card in those decks</span></label></form>"
-        + hist("A copy of your custom cards from just before")
+        + hist("A copy of your custom cards as they were before")
     )
     return ui.box(
         "cc-del",

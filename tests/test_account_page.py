@@ -101,7 +101,7 @@ async def test_labels_wording_and_the_one_orange_button_while_not_linked(gw: Har
         assert page.count("class='yrow ydanger'") == 1
         dbox = box(page, "delete")
         assert f"<p>Delete everything this gateway keeps for your account: {pages.DELETED_LIST}." in dbox
-        assert "your card models" in dbox and "deck covers" in dbox and "view choices" in dbox
+        assert "your card models" in dbox and "deck covers" in dbox and "view settings" in dbox
         assert "<h2 id='delete-title'>Delete my data?</h2>" in dbox
         assert (
             "<p>You are signed out. Your decks on Archidekt are not touched. This can't be undone.</p>"
@@ -223,7 +223,7 @@ async def test_linked_archidekt_card_has_the_active_label_dates_and_the_unlink_b
         )
         for section, label in (
             ("profile", "Archidekt profile"),
-            ("email", "Email and alerts on Archidekt"),
+            ("email", "Email and alerts on\u00a0Archidekt"),
             ("defaults", "New device defaults"),
         ):
             assert f"href='/account/details/{section}'><svg" in page and label in page, section

@@ -338,8 +338,10 @@ details.dd .menu :is(a,button).danger > svg.i{color:currentColor}
 .ui-unit{position:relative;display:block}
 .ui-unit.has-u input{padding-right:4.75rem}
 .ui-unit.has-u.sign input{padding-right:2.25rem}
+.ui-unit.has-u.lead input{padding-left:2rem;padding-right:.75rem}
 .ui-unit .unit{position:absolute;right:.75rem;top:50%;transform:translateY(-50%);color:var(--text-muted);
   pointer-events:none}
+.ui-unit.lead .unit{left:.75rem;right:auto}
 .ui-unit.typed input{border-color:var(--orange-text);box-shadow:inset 0 0 0 1px var(--orange-text)}
 .dd-trigger,details.dd > summary.dd-trigger{display:flex;align-items:center;justify-content:space-between;
   gap:.5rem;height:var(--ctl);min-width:140px;padding:0 .75rem 0 1rem;border-radius:var(--radius);
@@ -357,7 +359,7 @@ details.dd[open] > summary.dd-trigger{border-color:var(--orange-ctl)}
 [hidden]{display:none!important}
 .hyw{display:inline-block;max-width:100%}
 .wrap{width:100%;max-width:52rem;margin:0 auto;padding:0 var(--gutter)}
-main.wrap{flex:1;padding:var(--main-top,1rem) var(--gutter) 3rem;container-type:inline-size}
+main.wrap{flex:1;padding:var(--main-top,1rem) var(--gutter) 3rem;container:page / inline-size}
 h1{font-size:max(1rem,min(2rem,10vw));font-weight:700;line-height:1.2;margin:0 0 .75rem;
   overflow-wrap:break-word}
 h2{font-size:var(--size-section);font-weight:700;line-height:1.3;margin:0 0 .5rem;
@@ -616,6 +618,7 @@ button.disc:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .ww-trail{position:absolute !important;grid-area:auto !important;
   top:var(--ww-t,0px) !important;right:var(--ww-r,0px) !important;
   left:auto !important;bottom:auto !important;margin:0 !important;transform:none !important}
+.sw-tight{padding-inline:.8rem!important}
 .ww-room{padding-right:calc(var(--ctl-icon,44px) + .25rem) !important;box-sizing:border-box}
 .mana.ww-room{margin-top:var(--ww-d,0px)}
 .ww-below{padding-bottom:var(--ctl,44px) !important;box-sizing:border-box}

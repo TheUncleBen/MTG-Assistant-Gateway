@@ -458,7 +458,12 @@
       watchIn(roots);
     }).observe(document.body, { childList: true, subtree: true });
   }
-  window.addEventListener("resize", function () { show(navs); });
+  var across = window.innerWidth;
+  window.addEventListener("resize", function () {
+    if (window.innerWidth === across) return;
+    across = window.innerWidth;
+    show(navs);
+  });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { show(navs); });
 })();
 
@@ -2395,6 +2400,7 @@
       var t = r.trail, box = (t.k.offsetParent || document.body).getBoundingClientRect(), q = t.line.getBoundingClientRect();
       var lh = parseFloat(fit.css(t.line).s.lineHeight) || q.height;
       var end = t.own || t.below || r.row.matches(".cardgrid .nm") ? r.row.getBoundingClientRect().right - parseFloat(fit.css(r.row).s.paddingRight) : q.right;
+      if (r.row.matches("ul.decklist.grid .deck") && !t.own && !t.below) end = Math.max(end, r.row.getBoundingClientRect().right - 6);
       var high = t.k.getBoundingClientRect().height;
       var top = (t.below ? q.bottom - box.top - high : t.last ? q.bottom - box.top - lh / 2 - high / 2 : q.top - parseFloat(t.down || 0) - box.top + Math.min(q.height, lh) / 2 - high / 2).toFixed(1) + "px";
       var down = "0px";
@@ -2925,6 +2931,7 @@
     h.t.nodeValue = h.lead + h.full + h.trail;
     h.on = false;
     h.t.parentElement.removeAttribute("data-sw");
+    if (h.c) h.c.classList.remove("sw-tight");
     if (h.c && h.c.getAttribute("aria-labelledby") === h.s.id) h.c.removeAttribute("aria-labelledby");
     if (h.c && h.c.title === h.full) h.c.removeAttribute("title");
   }
@@ -2964,6 +2971,11 @@
     held.forEach(function (h, i) {
       if (wrap[i] < 2) return;
       short(h);
+      if (h.c && h.c.hasAttribute("data-fit-pad")) {
+        h.c.style.removeProperty("padding-left"); h.c.style.removeProperty("padding-right");
+        h.c.removeAttribute("data-fit-pad");
+      }
+      if (lines(h.s) >= wrap[i] && h.c) h.c.classList.add("sw-tight");
       if (lines(h.s) >= wrap[i]) full(h);
       else { h.t.parentElement.setAttribute("data-sw", String(wrap[i])); }
     });

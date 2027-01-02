@@ -492,9 +492,9 @@ EXPORT_FILES = (
 
 
 EXPORT_LOSES = {
-    "exp-arch": "Without the companion mark and notes.",
-    "exp-main": "Names and counts only.",
-    "exp-side": "Without tags, the companion mark and notes.",
+    "exp-arch": "Without the companion mark, notes, own mana values and chosen back faces.",
+    "exp-main": "Names and counts only, without the maybeboard.",
+    "exp-side": "Without tags, the companion mark, notes, own mana values and chosen back faces.",
 }
 
 
@@ -553,8 +553,10 @@ def export_box_html(deck: Deck, *, open: bool = False, pdf: bool = False) -> str
     panes += (
         "<div class='xpane ui-tafade' data-pane='exp-files' hidden><noscript><h3>Files</h3></noscript>"
         "<p class='muted small'>Each file holds the deck as read now.</p>"
-        "<p class='muted small xlost'>Plain .txt and MTGO .dek: names and counts only.</p>"
-        "<p class='muted small xlost'>Arena .txt: without finishes, tags and notes.</p>"
+        "<p class='muted small xlost'>Plain .txt and MTGO .dek: names and counts only, without the "
+        "maybeboard.</p>"
+        "<p class='muted small xlost'>Arena .txt: without categories, finishes, tags, notes, own "
+        "mana values, chosen back faces and the maybeboard (a companion stays).</p>"
         f"<p class='muted small xlost'>Archidekt .txt: {EXPORT_LOSES['exp-arch'].lower()}</p>"
         f"<div class='files'>{files}</div></div>"
     )
@@ -897,7 +899,6 @@ DECK_CSS_A = (
   color:var(--text-muted);grid-column:auto}
 .toolbar .views .hint svg{width:max(20px, 1.4286em);height:max(20px, 1.4286em)}
 
-.mtgbox .body .fold textarea{margin-top:.5rem}
 .mtgbox .body .field + p{margin-top:.75rem}
 .mtgbox .body .field label{display:block;margin:0}
 .mtgbox .body .field input:not([type=file],[type=checkbox],[type=radio]),
@@ -2369,10 +2370,11 @@ def compare_page_html(
     ]
     lists = "".join(f"<section class='cmp-none'>{body}</section>" for rows, body in sides if not rows)
     one_list = bool(removed) != bool(added)
+    long = " cmp-long" if one_list and len(removed_rows or added_rows) > 1 else ""
     if one_list:
         sides = [sides[2], *sides[:2]]
     filled = "".join(
-        f"<section class='cmp-col{' cmp-long' if one_list and i else ''}'>{body}</section>"
+        f"<section class='cmp-col{long if i else ''}'>{body}</section>"
         for i, (rows, body) in enumerate(sides)
         if rows
     )
@@ -3504,7 +3506,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   .toolbar .views:has(> .field.cardsize) > .field:has([name=sort]){grid-column:1 / -1}
   .toolbar .views:has(> .field.cardsize) > .field.filter{grid-column:1 / 3;grid-row:3}
   .toolbar .views > .field.cardsize{grid-column:3;grid-row:3} }
-@container (min-width:520px) and (max-width:33em){
+@container (min-width:520px) and (max-width:31em){
   .toolbar .quickrow > :is(.suggest,input){flex-basis:100%} }
 @container (max-width:380px){
   .toolbar .views > .field.cardsize .sizeseg button{padding-inline:0;min-width:max(44px,1.6em)} }
@@ -3807,6 +3809,7 @@ ul.rows{container-type:inline-size}
   .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto auto;row-gap:0}
   .deckview.table ul.rows > :is(.row,.th) .mc{grid-column:2;grid-row:2;justify-self:start}
   .deckview.table ul.rows > :is(.row,.th) .price{grid-column:3;grid-row:2}
+  .deckview.table ul.rows > .th .price{width:min-content;justify-self:end}
   .deckview.table ul.rows > :is(.row,.th) .ty{grid-column:2;grid-row:3}
   .deckview.table ul.rows > :is(.row,.th) .set{grid-column:3;grid-row:3;text-align:right}
   .deckview.table ul.rows > :is(.row,.th) .mv{text-align:right}
@@ -4097,6 +4100,7 @@ html.cardview-open{overflow:hidden}
 .edhplay-toast .msg > span{display:block} .edhplay-toast .msg > span+span{margin-top:.3rem}
 .xcustom,.mtgbox .body .xcustom{margin:0 0 .5rem}
 .mtgbox .body .xlost{margin:0 0 .5rem}
+.mtgbox .body .xpane > .small:has(+ .xlost){margin-bottom:.35rem}
 .xtabs.hubseg.seg-col{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
 .xtabs.hubseg.seg-col > *{justify-content:center !important;text-align:center;white-space:normal !important;
   padding-inline:.25rem}

@@ -418,7 +418,7 @@ def widgets_html(data: dict[str, Any], query: dict[str, Any], csrf: str | None, 
         else []
     )
     w3 = ui.widget(PRESS_TITLE, "hand", press + delete, detail_html=det3, actions=acts3)
-    week = now - 7 * 86400
+    week = when_since("7d", now=int(now)) or 0
 
     def closed_at(it: dict[str, Any]) -> int:
         return it["applied_at"] or it["status_at"] or it["created_at"]
@@ -791,7 +791,8 @@ def _waiting_table(
     out.append("</div>")
     return (
         "<form method='post' action='/proposals/select' class='wform' id='waiting'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf or '')}'>"
+        + ui.NO_ENTER
+        + f"<input type='hidden' name='csrf' value='{esc(csrf or '')}'>"
         "<input type='hidden' name='back' value='/proposals'>" + "".join(out) + _bar() + "</form>"
     )
 

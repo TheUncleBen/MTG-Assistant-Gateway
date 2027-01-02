@@ -32,7 +32,12 @@ def lists(chromium: Any, tmp_path_factory: pytest.TempPathFactory) -> Iterator[C
         {"id": 1, "name": "Ramp", "includedInDeck": True, "includedInPrice": True, "isPremier": False}
     ]
     with hub.serving(s):
-        yield _opener(chromium, s, hub.sign_in(s))
+        sid = hub.sign_in(s)
+        s.app.state.gateway.prices.create_list("user-1", "My wants")
+        _watch(s, [f"{LONG}issimusandmore", "Opt"])
+        with s.db.tx() as c:
+            c.execute("UPDATE watch_cards SET scryfall_id = ''")
+        yield _opener(chromium, s, sid)
 
 
 def _pin(name: str) -> dict[str, Any]:
@@ -81,8 +86,9 @@ def test_n63_the_dollar_stands_before_the_number(full: Any) -> None:  # noqa: F8
 
 
 @pytest.mark.parametrize("width", [360, 412, 600, 834, 984, 1280, 1920])
-def test_n65_the_rows_of_the_binder_have_one_height(full: Any, width: int) -> None:  # noqa: F811
-    with full("/binder", width) as page:
+def test_n65_the_rows_of_the_binder_have_one_height(lists: Any, width: int) -> None:
+    with lists("/binder", width) as page:
+        assert page.locator(".bn-lib .yrow.wlrow").count()
         assert {round(r["height"]) for r in _rects(page, ".bn-lib .yrow")} == {51}
 
 
@@ -126,25 +132,15 @@ def test_n69_a_list_above_the_search_shows_the_way_back(full: Any, width: int, z
 
 
 @pytest.mark.parametrize("width", [360, 1280])
-def test_n68_a_name_too_small_to_read_leaves_its_picture_place_empty(
-    chromium: Any,  # noqa: F811
-    tmp_path: Path,
-    width: int,
-) -> None:
-    s = hub.build(tmp_path)
-    with hub.serving(s):
-        sid = hub.sign_in(s)
-        _watch(s, [f"{LONG}issimusandmore", "Opt"])
-        with s.db.tx() as c:
-            c.execute("UPDATE watch_cards SET scryfall_id = ''")
-        with _opener(chromium, s, sid)("/watchlist", width) as page:
-            settled(page)
-            frame(page)
-            shown = page.evaluate(
-                "() => Object.fromEntries([...document.querySelectorAll('.w-t .thumb > .ph')].map(e => "
-                "[e.textContent.slice(0, 3), getComputedStyle(e).visibility]))"
-            )
-            assert shown == {"Asm": "hidden", "Opt": "visible"}
+def test_n68_a_name_too_small_to_read_leaves_its_picture_place_empty(lists: Any, width: int) -> None:
+    with lists("/watchlist", width) as page:
+        settled(page)
+        frame(page)
+        shown = page.evaluate(
+            "() => Object.fromEntries([...document.querySelectorAll('.w-t .thumb > .ph')].map(e => "
+            "[e.textContent.slice(0, 3), getComputedStyle(e).visibility]))"
+        )
+        assert shown == {"Asm": "hidden", "Opt": "visible"}
 
 
 @pytest.mark.parametrize(("width", "zoom"), [(360, 200), (412, 200), (412, 100)])
@@ -227,6 +223,7 @@ def test_the_card_size_of_the_watchlist_never_leaves_most_of_its_line_empty(
         assert abs(switch["x"] + switch["width"] - line["x"] - line["width"]) <= 1
         if switch["y"] >= button["y"] + button["height"]:
             assert abs(label["x"] - line["x"]) <= 1, (label, line)
+            assert switch["x"] - label["x"] - label["width"] <= 16, (label, switch)
 
 
 BESIDE = """() => [...document.querySelectorAll('ul.collgrid > li.cc')].map(t => {
@@ -281,3 +278,65 @@ def test_n59_a_large_card_and_a_wide_page_keep_the_words_below(full: Any) -> Non
             page.evaluate("s => { document.documentElement.dataset.cardSize = s; }", size)
             frame(page)
             assert all(t["nm"]["top"] >= t["pic"]["bottom"] - 1 for t in page.evaluate(BESIDE)), (width, size)
+
+
+@pytest.mark.parametrize("width", [320, 360, 412])
+def test_n59_two_cards_side_by_side_keep_their_whole_width(full: Any, width: int) -> None:  # noqa: F811
+    with full("/collection?view=grid", 360 if width == 320 else width) as page:
+        page.set_viewport_size({"width": width, "height": 800})
+        frame(page)
+        ends = page.evaluate(
+            "() => [...document.querySelectorAll('ul.collgrid > li.cc')].map(t => "
+            "t.getBoundingClientRect().right - t.querySelector('.kebab').getBoundingClientRect().right)"
+        )
+        assert ends and max(ends) <= 1, ends
+
+
+@pytest.mark.parametrize(("width", "zoom"), [(360, 100), (360, 200), (412, 250)])
+def test_n59_a_long_tag_breaks_inside_its_card(full: Any, width: int, zoom: int) -> None:  # noqa: F811
+    with full("/collection?view=grid", width, zoom=zoom) as page:
+        page.evaluate(
+            "() => document.querySelectorAll('ul.collgrid .tagrow .tag').forEach(t => "
+            "{ t.lastChild.textContent = 'Commanderstaplesforeveryone'; })"
+        )
+        frame(page)
+        assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+        page.locator("button", has_text="Select").first.click()
+        frame(page)
+        for t in page.evaluate(BESIDE):
+            tick = (
+                page.locator("ul.collgrid > li.cc", has_text=t["name"]).first.locator(".chk").bounding_box()
+            )
+            beside = t["nm"]["top"] < t["pic"]["bottom"]
+            assert not beside or zoom == 100 or tick["x"] >= t["pic"]["right"] - 1, t
+
+
+@pytest.mark.parametrize("width", [360, 834, 984, 1280])
+def test_n65_an_own_list_keeps_air_and_its_own_press_area_at_large_text(lists: Any, width: int) -> None:
+    with lists("/binder", width, zoom=200) as page:
+        row = page.locator(".bn-lib .yrow.wlrow").first
+        box, link = row.bounding_box(), row.locator("a.lbl").bounding_box()
+        assert link["y"] >= box["y"] - 1
+        assert link["y"] + link["height"] <= box["y"] + box["height"] + 1, (link, box)
+        air = row.evaluate(
+            "e => { const g = document.createRange(); g.selectNodeContents(e.querySelector('a.lbl > span'));"
+            " const w = g.getBoundingClientRect(), r = e.getBoundingClientRect();"
+            " return Math.min(w.top - r.top, r.bottom - w.bottom); }"
+        )
+        assert air >= 8, air
+
+
+def test_n59_no_fact_breaks_inside_a_word_at_the_largest_text(full: Any) -> None:  # noqa: F811
+    with full("/collection?view=grid", 360, zoom=250) as page:
+        page.set_viewport_size({"width": 320, "height": 800})
+        frame(page)
+        torn = page.evaluate(
+            """() => [...document.querySelectorAll('ul.collgrid .ty')].flatMap(t => {
+              const w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
+              const out = [], g = document.createRange();
+              while (w.nextNode()) for (const m of w.currentNode.data.matchAll(/\\S+/g)) {
+                g.setStart(w.currentNode, m.index); g.setEnd(w.currentNode, m.index + m[0].length);
+                if (new Set([...g.getClientRects()].map(q => Math.round(q.top))).size > 1) out.push(m[0]); }
+              return out; })"""
+        )
+        assert torn == [], torn

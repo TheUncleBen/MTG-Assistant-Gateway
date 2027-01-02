@@ -68,7 +68,7 @@ async def test_deck_help_is_posted_edited_and_delisted_from_the_deck_page(stack:
         assert done["state"] == "applied", done
         assert ark.account.help[42]["goals"] and ark.account.help[42]["active"] is True
         deck = (await b.http.get("/decks/42")).text
-        assert "Listed for deck help on Archidekt" in deck and "Edit or delist" in deck
+        assert "Listed for deck help on Archidekt" in deck and "Edit or take it off" in deck
         assert "Your help request" in deck and "Save changes" in deck
         bad = await _post(b, "/decks/42/help", help_action="edit", goals="too short", issues=WORDS)
         assert bad.status_code == 400 and "10 to 200 words" in bad.text and "too short" in bad.text

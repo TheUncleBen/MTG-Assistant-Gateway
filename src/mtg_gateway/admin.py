@@ -651,7 +651,6 @@ SEEN = (
     ("30d", "Seen in 30 days"),
     ("not30d", "Not seen in 30 days"),
 )
-SEEN_SECONDS = {"24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400, "not30d": 30 * 86400}
 USER_CHIPS = (
     ("all", "All"),
     ("active", "Active"),
@@ -1116,17 +1115,29 @@ def _seconds(value: float) -> str:
     return f"{value:.1f}\u00a0s" if value < 60 else f"{value / 60:.1f}\u00a0min"
 
 
+SPEED_SHARE_FROM = 20
+
+
+def _speed_times(r: Mapping[str, Any]) -> str:
+    slowest = _seconds(r["max"])
+    if r["views"] == 1:
+        return f"It took {slowest}."
+    if r["views"] < SPEED_SHARE_FROM:
+        return f"The slowest took {slowest}."
+    return f"95 of 100 views took at most {_seconds(r['p95'])}, the slowest {slowest}."
+
+
 def _speed_why(r: Mapping[str, Any]) -> str:
     if r["failures"]:
         n = r["failures"]
         return f"Archidekt failed or asked to slow down {n} time{'' if n == 1 else 's'}."
-    if r.get("idp", 0.0) >= 0.5 and r["idp"] >= max(r["pacer"], r["archidekt"]):
-        return "Most of it: asking the identity provider whether the member may still come in."
-    if r["pacer"] >= 0.5 and r["pacer"] >= r["archidekt"]:
-        return "Most of it: waiting for a turn with Archidekt (the shared pacing)."
-    if r["archidekt"] >= 0.5:
-        return "Most of it: Archidekt answering slowly."
-    return "Most of it: the gateway itself."
+    parts = {
+        "asking the identity provider whether the member may still come in": float(r.get("idp", 0.0)),
+        "waiting for a turn with Archidekt (the shared pacing)": float(r["pacer"]),
+        "Archidekt answering slowly": float(r["archidekt"]),
+    }
+    parts["the gateway itself"] = max(0.0, float(r["mean"]) - sum(parts.values()))
+    return f"The largest part: {max(parts, key=lambda part: parts[part])}."
 
 
 def _speed_card(d: Mapping[str, Any]) -> str:
@@ -1168,8 +1179,7 @@ def _speed_card(d: Mapping[str, Any]) -> str:
         asked = f"Identity provider: {_seconds(idp)} on average. " if idp >= 0.05 else ""
         rows += _row(
             tool_labels.page_name(r["route"]),
-            f"95 of 100 views took at most {_seconds(r['p95'])}, the slowest {_seconds(r['max'])}. "
-            f"{asked}{_speed_why(r)}",
+            f"{_speed_times(r)} {asked}{_speed_why(r)}",
             note=f"{r['views']:,} view{'' if r['views'] == 1 else 's'}",
         )
     if not listed:
@@ -1439,7 +1449,7 @@ def _users_body(
     if chip not in {c for c, _t in USER_CHIPS}:
         chip = "all"
     app = str(params.get("app", ""))[:120]
-    seen = params.get("seen", "") if params.get("seen", "") in SEEN_SECONDS else ""
+    seen = params.get("seen", "") if params.get("seen", "") in {s for s, _words in SEEN} else ""
     q = " ".join(str(params.get("q", "")).split())[:100]
     try:
         offset = max(0, int(params.get("offset", "0") or 0))
@@ -1456,7 +1466,7 @@ def _users_body(
             + "</div>"
         )
 
-    week = [u for u in users if _seen_at(u) >= now - 7 * 86400]
+    week = [u for u in users if _seen_at(u) >= activity_view.time_since("7d", now)]
     newest = max(users, key=lambda u: int(u["first_login_at"] or 0))
     recent = max(users, key=_seen_at)
     disabled = [u for u in users if u["disabled"]]
@@ -1557,9 +1567,9 @@ def _users_body(
         elif app and not any(c["name"] == app for c in u["clients"]):
             return False
         if seen == "not30d":
-            return _seen_at(u) < now - SEEN_SECONDS[seen]
+            return _seen_at(u) < activity_view.time_since("30d", now)
         if seen:
-            return _seen_at(u) >= now - SEEN_SECONDS[seen]
+            return _seen_at(u) >= activity_view.time_since(seen, now)
         return True
 
     chip_ok = {
@@ -2187,7 +2197,7 @@ def _models_body(
             )
             + "</div>"
         )
-    week_since = int(now) - 7 * 86400
+    week_since = activity_view.time_since("7d", now)
     with db._lock:
         by_member = db._conn.execute(
             "SELECT added_by, COUNT(*) AS n FROM card_models GROUP BY added_by ORDER BY n DESC, added_by"

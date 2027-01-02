@@ -343,7 +343,7 @@ def table_html(hist: list[dict[str, Any]], currency: str, what: str) -> str:
     return (
         "<details class='rv-det wx-tbl'><summary class='fold-btn'>Price history table</summary>"
         f"<div class='tbl' role='region' aria-label='{esc(what)}, newest first' tabindex='0'>"
-        "<table><thead><tr><th scope='col'>Day</th><th scope='col'>Price</th></tr></thead>"
+        "<table><thead><tr><th scope='col'>Day (UTC)</th><th scope='col'>Price</th></tr></thead>"
         f"<tbody>{rows}</tbody></table></div></details>"
     )
 
@@ -996,10 +996,10 @@ def boxes_html(
             for k, w in FINISH_WORDS.items()
         )
         + "</select></div>"
-        + list_select_html(lists, query.list if query.list != "-" else "", id_="w-list")
-        + "<label class='check'><input type='checkbox' name='remember' value='1' checked>"
+        "<label class='check'><input type='checkbox' name='remember' value='1' checked>"
         "<span>Use this finish next time, here and in card menus</span></label>"
-        f"<p class='ui-hint'>Price alert: {esc(default_words)} (your defaults). {CARD_HINT} "
+        + list_select_html(lists, query.list if query.list != "-" else "", id_="w-list")
+        + f"<p class='ui-hint'>Price alert: {esc(default_words)} (your defaults). {CARD_HINT} "
         f"{search_hint(in_app())} "
         + (
             f"You may watch up to {lim['cards']:,} cards and {lim['decks']:,} decks."
@@ -1075,12 +1075,11 @@ def boxes_html(
     )
     delete = _box(
         "w-delete",
-        "Delete this list?",
+        f"Delete “{which}”?",
         f"<form method='post' id='w-delete-f'>{csrf_in}"
         "<input type='hidden' name='action' value='list_delete'>"
         f"<input type='hidden' name='name' value='{esc(which)}' data-list-name>"
-        f"<p>Delete <b data-list-word>“{esc(which)}”</b>? Its cards stay on your watchlist, "
-        "in no list.</p></form>",
+        "<p>Its cards stay on your watchlist, in no list.</p></form>",
         actions=[
             ui.box_button("Keep it", cancel=True),
             ui.box_button("Delete list", kind="danger-solid", form="w-delete-f"),
@@ -1119,7 +1118,14 @@ def boxes_html(
         "history. Your Binder and your decks are not touched.</p>",
         actions=[
             ui.box_button("Keep them", cancel=True),
-            ui.box_button("Stop watching", kind="danger-solid", name="do", value="remove", form=BULK_FORM),
+            ui.box_button(
+                "Stop watching",
+                kind="danger-solid",
+                name="do",
+                value="remove",
+                form=BULK_FORM,
+                icon_name="eye-off",
+            ),
         ],
         query=query,
         key="stop",
@@ -1264,7 +1270,7 @@ def watchlist_page_html(
         cancel_cls="w-clear",
         more=[
             ui.menu_opener("Price alert…", query.href(box="alerts"), "w-alerts", icon_name="tag"),
-            ui.menu_opener("Move to list…", query.href(box="move"), "w-move", icon_name="folder"),
+            ui.menu_opener("Move to list…", query.href(box="move"), "w-move", icon_name="moveto"),
         ],
         end=[
             f"<a class='btn btn-outline-danger' href='{esc(query.href(box='stop'))}' "
@@ -1273,7 +1279,7 @@ def watchlist_page_html(
         ],
     )
     bulk_form = (
-        f"<form method='post' id='{BULK_FORM}' class='w-bulkform'>{csrf_in}"
+        f"<form method='post' id='{BULK_FORM}' class='w-bulkform'>{ui.NO_ENTER}{csrf_in}"
         "<input type='hidden' name='action' value='bulk'></form>"
     )
     head = ui.table_header(
@@ -1485,7 +1491,9 @@ html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .watch-page .w-secacts > .w-size{flex:1 1 auto;justify-content:flex-end}
 .watch-page .w-secacts > .w-size .sizeseg{display:flex;flex:1 1 auto}
 .watch-page .w-secacts > .w-size .sizeseg > button{flex:1 1 0;justify-content:center}
-@container (max-width:37.4em){ .watch-page .w-secacts > .w-size{justify-content:space-between} }
+@container (max-width:37.4em){
+  .watch-page .w-secacts > .w-size > .sizeseg{flex:1 1 auto !important;width:auto !important}
+  .watch-page .w-secacts > .w-size > .sizeseg > button{flex:1 1 0 !important} }
 .watch-page .w-size .lbl{color:var(--text-muted);font-size:.9rem}
 .watch-page .w-bulkform{display:none}
 .watch-page .w-t .sub .ui-lbl{flex:none}

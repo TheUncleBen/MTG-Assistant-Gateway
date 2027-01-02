@@ -45,4 +45,4 @@ def test_a_condition_has_one_name_on_every_line(code: str) -> None:
         assert f">{name}<" in html or name in cell, (where, html)
         assert not re.search(rf">\s*{code}\s*<", html), (where, html)
     grid = C.row_html({**ROW, "condition": code}, "t", view="grid")
-    assert "class='cond'" not in grid and f"·</span> <span class='brk'>{name}</span>" in grid
+    assert "class='cond'" not in grid and f"&nbsp;· <span class='brk'>{name}</span>" in grid

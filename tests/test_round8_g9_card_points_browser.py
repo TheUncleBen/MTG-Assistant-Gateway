@@ -17,6 +17,7 @@ FORM = """() => { const at = q => { const e = document.querySelector(q), b = e.g
 
 
 def _card(chat, kind: str, **kw):
+    kw = {"pictures": True, **kw}
     if kind == "deck-card":
         page, card = _deck(chat, **kw)
         press = ".cardrow"

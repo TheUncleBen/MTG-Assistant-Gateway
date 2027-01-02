@@ -2650,7 +2650,9 @@ def _change_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, dic
             )
         else:
             counts["chg"] += 1
-            out.append(_li("chg", "Change", html.escape(row_line(r))))
+            line = row_line(r)
+            more = _description_full(r) if kind == "description" and line.endswith("…”") else ""
+            out.append(_li("chg", "Change", html.escape(line) + more))
     return "".join(out), counts, net
 
 
@@ -2664,6 +2666,18 @@ def _category_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, i
     return "".join(items), len(items)
 
 
+def _description_full(r: dict[str, Any]) -> str:
+    after, before = str(r.get("after_text") or ""), str(r.get("before_text") or "")
+    return (
+        "<div class='description-change'>"
+        "<p><strong>New description</strong></p>"
+        f"<pre class='diff'>{html.escape(after) if after else '(empty)'}</pre>"
+        + _formatted_preview(r)
+        + "<details><summary class='fold-btn'>Current description</summary>"
+        f"<pre class='diff'>{html.escape(before) if before else '(empty)'}</pre></details></div>"
+    )
+
+
 def _detail_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, int]:
     items: list[str] = []
     if rows is None:
@@ -2673,16 +2687,8 @@ def _detail_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, int
     for r in rows:
         if r.get("kind") == "description":
             after = str(r.get("after_text") or "")
-            before = str(r.get("before_text") or "")
             summary = f"changed, {len(after)} chars" if after else "cleared"
-            full = (
-                "<div class='description-change'>"
-                "<p><strong>New description</strong></p>"
-                f"<pre class='diff'>{html.escape(after) if after else '(empty)'}</pre>"
-                + _formatted_preview(r)
-                + "<details><summary class='fold-btn'>Current description</summary>"
-                f"<pre class='diff'>{html.escape(before) if before else '(empty)'}</pre></details></div>"
-            )
+            full = _description_full(r)
             items.append(_li("chg", "description", html.escape(summary) + full))
         elif r.get("kind") == "detail":
             said = tag_change_text(r)
@@ -2884,9 +2890,10 @@ def _page_step(p: dict[str, Any]) -> str:
         return _cut_off_step(p, result, cut_off)
     if state == "failed" and p.get("rest_offered"):
         return (
-            f"Part of this change reached Archidekt before it stopped.{_sent_so_far(result)} Propose the "
-            "rest makes a new proposal of what is still missing, for you to review."
-        )
+            f"Part of this change reached Archidekt before it stopped.{_sent_so_far(result)}"
+            if result.get("sent_entries") or result.get("categories_saved")
+            else "This change may have reached Archidekt before it stopped answering."
+        ) + " Propose the rest makes a new proposal of what is still missing, for you to review."
     if state == "failed" and (result.get("deck_written") or may_have_changed(result)):
         kind = p.get("kind")
         where = (

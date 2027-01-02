@@ -10442,8 +10442,8 @@ class DeckService:
             raise DeckError(
                 "invalid",
                 f"Restoring this snapshot would touch {len(payload)} deck rows, more than the "
-                f"{MAX_RESTORE_ENTRIES} a single restore may send. Restore it in parts with "
-                "propose_deck_changes, or by hand from the snapshot.",
+                f"{MAX_RESTORE_ENTRIES} a single restore may send. An assistant can put the cards back in "
+                "parts, or you can change them by hand from the snapshot's list.",
             )
         taken_at = int(snap["taken_at"])
         taken = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(taken_at))

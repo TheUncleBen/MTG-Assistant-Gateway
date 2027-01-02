@@ -174,7 +174,12 @@ def test_export_tabs_stand_in_even_halves_and_the_words_over_the_list(site):
     const p = one("#export .xpane:not([hidden]) .xlost"), a = one("#export textarea");
     ask(!!p && box(p).b <= box(a).t, "words over the list");
     """
-    assert faults(site, "/decks/42", [(360, 200), (360, 100), (1280, 100)], js, before=box_of("export")) == []
+    assert (
+        faults(
+            site, "/decks/42", [(360, 200), (360, 100), (1280, 100)], js, before=box_of("export"), height=780
+        )
+        == []
+    )
 
 
 def test_the_viewer_of_a_laptop_at_large_text_opens_with_its_button_in_view(site):
@@ -200,3 +205,15 @@ def test_a_long_group_of_the_odds_takes_five_lines_at_most(site):
     ask(n <= 5, "lines", n);
     """
     assert faults(site, "/decks/50", [(360, 200)], js) == []
+
+
+def test_intended_formats_use_the_free_height_of_the_window(site):
+    js = """
+    one("#newpkg .pickm-btn").click();
+    await drawn();
+    await drawn();
+    const l = box(one("#newpkg .pickm-pop")), p = box(one("#newpkg"));
+    ask(l.b - l.t > 380, "height of the list", l.t, l.b);
+    ask(p.t >= 0 && p.b <= innerHeight, "box in the window", p.t, p.b);
+    """
+    assert faults(site, "/decks", [(1920, 100)], js, before=box_of("newpkg"), height=1080) == []

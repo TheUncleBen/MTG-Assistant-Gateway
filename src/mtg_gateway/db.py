@@ -1990,6 +1990,9 @@ class Database:
                                      AND json_extract(result_json, '$.snapshot_id') IS NOT NULL
                                      AND json_extract(result_json, '$.rest_proposal_id') IS NULL
                                      AND json_extract(result_json, '$.rest_done') IS NULL
+                                     AND coalesce(json_extract(result_json, '$.read_back'), '')
+                                         NOT IN ('none', 'all')
+                                     AND coalesce(json_extract(result_json, '$.writes_started'), 1) != 0
                                      AND (json_extract(result_json, '$.sent_entries') > 0
                                           OR json_extract(result_json, '$.answer_lost') = 1
                                           OR json_array_length(result_json, '$.categories_saved') > 0

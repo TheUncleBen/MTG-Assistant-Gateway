@@ -79,11 +79,12 @@ def test_rarities_with_the_same_count_stand_in_the_games_order() -> None:
 def test_each_export_says_what_it_leaves_out() -> None:
     page = html.unescape(_words(deckpage.export_box_html(_deck({"Bear": 1}))))
     for line in (
-        "Without the companion mark and notes.",
-        "Names and counts only.",
-        "Plain .txt and MTGO .dek: names and counts only.",
-        "Arena .txt: without finishes, tags and notes.",
-        "Archidekt .txt: without the companion mark and notes.",
+        "Without the companion mark, notes, own mana values and chosen back faces.",
+        "Names and counts only, without the maybeboard.",
+        "Plain .txt and MTGO .dek: names and counts only, without the maybeboard.",
+        "Arena .txt: without categories, finishes, tags, notes, "
+        "own mana values, chosen back faces and the maybeboard (a companion stays).",
+        "Archidekt .txt: without the companion mark, notes, own mana values and chosen back faces.",
     ):
         assert line in page, line
 
@@ -102,3 +103,34 @@ def test_one_picture_has_one_meaning_in_the_menu_of_the_deck() -> None:
         at = page.index(f"{deckpage.icon(name)} {words}")
         assert at > 0, words
     assert f"{deckpage.icon('layers')}Category templates" in lock_box_html(d, "t")
+
+
+def test_both_withdraw_boxes_say_that_the_entry_leaves() -> None:
+    from mtg_gateway import deck_extras
+
+    assert deck_extras.WITHDRAW_TEXT.startswith(deck_extras.WITHDRAW_FIRST)
+    assert "Your entry leaves the contest." in deck_extras.WITHDRAW_TEXT
+
+
+def test_one_differing_card_keeps_the_whole_width() -> None:
+    page = _compared(_deck({"Forest": 3}), _deck({"Forest": 3, "Bear": 1}))
+    assert "class='cmp-cols one'" in page and "cmp-col cmp-long" not in page
+
+
+def test_taking_a_request_off_the_board_has_one_word() -> None:
+    from mtg_gateway import deck_extras
+    from mtg_gateway.theme import icon
+
+    d = _deck({"Forest": 3})
+    box = deck_extras.delist_box_html(d, "t")
+    assert "Take it off</button>" in box and "Delist" not in box
+    asks = deck_extras.help_box_html(d, "t", None) + deck_extras.contest_box_html(d, "t")
+    assert asks.count(icon("proposals")) == 2 and icon("eye") not in asks
+
+
+def test_nothing_to_lock_names_the_place_without_a_second_link() -> None:
+    from mtg_gateway import deck_extras
+
+    page = deck_extras.lock_box_html(_deck({"Forest": 3}), "t", values={"card": "Forest"}, templates=[])
+    assert "Make a template first on Archidekt lists, Category templates." in page
+    assert page.count("/lists/templates") == 1
