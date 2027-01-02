@@ -217,3 +217,13 @@ def test_intended_formats_use_the_free_height_of_the_window(site):
     ask(p.t >= 0 && p.b <= innerHeight, "box in the window", p.t, p.b);
     """
     assert faults(site, "/decks", [(1920, 100)], js, before=box_of("newpkg"), height=1080) == []
+
+
+def test_three_export_tabs_never_stand_two_and_one(site):
+    js = """
+    const t = all("#export [role=tab]"), rows = {};
+    for (const x of t) rows[Math.round(box(x).t)] = (rows[Math.round(box(x).t)] || 0) + 1;
+    ask(t.length === 3, "tabs", t.length);
+    ask(new Set(Object.values(rows)).size === 1, "tabs in each row", ...Object.values(rows));
+    """
+    assert faults(site, "/decks/46", [(320, 200), (360, 200), (360, 100)], js, before=box_of("export")) == []
