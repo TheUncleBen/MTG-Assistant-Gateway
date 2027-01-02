@@ -13,6 +13,7 @@ from PIL import Image
 
 from mtg_gateway import (
     account_hub,
+    activity_view,
     admin,
     assistants,
     card_models_view,
@@ -69,6 +70,7 @@ def speed(**route: Any) -> dict[str, Any]:
         "pacer": 0.0,
         "archidekt": 0.0,
         "idp": 0.0,
+        "mean": 0.3,
         "failures": 0,
     }
     return {
@@ -84,13 +86,38 @@ def speed(**route: Any) -> dict[str, Any]:
 
 
 def test_the_speed_card_says_its_numbers_in_sentences() -> None:
-    said = text_of(admin._speed_card(speed()))
+    said = text_of(admin._speed_card(speed(views=40)))
     assert "1,003 views, none slower than 3 s" in said
-    assert "95 of 100 views took at most 0.0 s, the slowest 1.7 s. Most of it: the gateway itself." in said
+    assert "95 of 100 views took at most 0.0 s, the slowest 1.7 s. The largest part: the gateway" in said
     assert "Identity provider:" not in said
-    said = text_of(admin._speed_card({**speed(idp=0.9), "slow": 2, "views": 1}))
+    said = text_of(admin._speed_card({**speed(idp=0.9, mean=1.0), "slow": 2, "views": 1}))
     assert "1 view, 2 slower than 3 s" in said
-    assert "the slowest 1.7 s. Identity provider: 0.9 s on average. Most of it: asking the identity" in said
+    assert "The slowest took 1.7 s. Identity provider: 0.9 s on average. The largest part: asking the" in said
+
+
+def test_a_page_seen_a_few_times_is_not_counted_in_hundreds() -> None:
+    assert "It took 1.7 s." in text_of(admin._speed_card(speed(views=1)))
+    few = text_of(admin._speed_card(speed(views=19)))
+    assert "The slowest took 1.7 s." in few and "95 of 100" not in few
+    assert "95 of 100" in text_of(admin._speed_card(speed(views=20)))
+
+
+def test_the_largest_part_of_a_slow_page_is_really_the_largest() -> None:
+    said = text_of(admin._speed_card(speed(mean=1.2, pacer=0.44, archidekt=0.46)))
+    assert "The largest part: Archidekt answering slowly." in said
+    said = text_of(admin._speed_card(speed(mean=3.0, pacer=0.6, archidekt=0.5)))
+    assert "The largest part: the gateway itself." in said
+
+
+@pytest.mark.parametrize("value, days", [("7d", 7), ("30d", 30)])
+def test_every_list_of_the_last_days_counts_calendar_days(value: str, days: int) -> None:
+    now = datetime(2026, 11, 20, 15, 30, tzinfo=UTC).timestamp()
+    start = datetime(2026, 11, 21 - days, tzinfo=UTC) if days < 21 else datetime(2026, 10, 22, tzinfo=UTC)
+    assert activity_view.time_since(value, now) == int(start.timestamp())
+    assert activity_view.time_since("24h", now) == int(now) - DAY
+    assert history_view.when_since(value, now=int(now)) == int(start.timestamp())
+    for page in ("activity_view.py", "admin.py", "proposals_view.py"):
+        assert "7 * 86400" not in (SOURCE / page).read_text()
 
 
 def test_the_sentences_of_this_group_read_as_agreed() -> None:
@@ -111,7 +138,7 @@ def test_an_assistants_waiting_changes_are_its_own_to_apply() -> None:
     a = assistants.Assistant("claude", "Claude", None, False, ["claude.ai"])
     for n, words in ((1, "1 waiting change."), (10, "10 waiting changes.")):
         body = assistants.confirm_box(a, "auto", n, "", open=True)
-        assert f"It may then also apply its {words}" in text_of(body)
+        assert f"The same goes for its {words}" in text_of(body)
 
 
 def test_keeping_the_sessions_is_called_staying_signed_in() -> None:
@@ -182,6 +209,8 @@ def test_one_picture_has_one_meaning_on_these_pages() -> None:
     again = rp.run_again_html({**report(GOLDFISH), "deck_id": "42"}, "token")
     assert theme.icon("play") in again and theme.icon("stats") not in again
     script = (SOURCE / "static/admin.js").read_text()
+    assert 'link("Open card", "card"' in script and '"eye"' not in script
+    assert re.search(r'"Snapshots kept",\s*"history"', (SOURCE / "companion_history.py").read_text())
     assert 'ok: "Revoke tokens and sessions", icon: "lock"' in script
     assert account_hub.icon("logout") == door
 

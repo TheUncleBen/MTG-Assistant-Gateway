@@ -418,7 +418,7 @@ def widgets_html(data: dict[str, Any], query: dict[str, Any], csrf: str | None, 
         else []
     )
     w3 = ui.widget(PRESS_TITLE, "hand", press + delete, detail_html=det3, actions=acts3)
-    week = now - 7 * 86400
+    week = when_since("7d", now=int(now)) or 0
 
     def closed_at(it: dict[str, Any]) -> int:
         return it["applied_at"] or it["status_at"] or it["created_at"]

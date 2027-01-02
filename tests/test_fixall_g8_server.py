@@ -189,7 +189,15 @@ def test_two_admins_who_disable_each_other_never_both_end_disabled(tmp_path) -> 
 
 def test_a_speed_row_ends_in_words_like_the_others() -> None:
     now = time.time()
-    page = {"route": "/decks", "views": 20, "p95": 2.0, "max": 3.0, "pacer": 0.0, "archidekt": 0.0}
+    page = {
+        "route": "/decks",
+        "views": 20,
+        "p95": 2.0,
+        "max": 3.0,
+        "mean": 1.0,
+        "pacer": 0.0,
+        "archidekt": 0.0,
+    }
     page |= {"failures": 0, "idp": 0.0}
     card = admin._speed_card(
         {
@@ -202,7 +210,7 @@ def test_a_speed_row_ends_in_words_like_the_others() -> None:
             "routes": [page],
         }
     )
-    assert "; mostly the gateway itself" in _said(card)
+    assert "The largest part: the gateway itself." in _said(card)
 
 
 async def test_the_answer_says_how_many_alerts_were_changed(stack: Stack) -> None:

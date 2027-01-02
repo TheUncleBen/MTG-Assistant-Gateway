@@ -334,7 +334,7 @@ def add_history_routes(
             restore = []
         w1 = ui.widget(
             "Snapshots kept",
-            "bookmark",
+            "history",
             st["count"],
             unit=unit,
             detail_html=ui.facts([f"Up to {state.db.snapshots_keep()} per deck", newest]),

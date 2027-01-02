@@ -88,7 +88,7 @@
     var who = tr.getAttribute("data-who") || "this member";
     var items = [
       link("Show " + who + "'s models only", "user", tr.getAttribute("data-member")),
-      link("Open card", "eye", tr.getAttribute("data-open")),
+      link("Open card", "card", tr.getAttribute("data-open")),
       sep(),
       link("Remove…", "trash", tr.getAttribute("data-remove"), { danger: true })
     ];
