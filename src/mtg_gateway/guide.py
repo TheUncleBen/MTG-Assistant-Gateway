@@ -753,9 +753,9 @@ def build(
         )
         + ". It sends the edit, then reads the deck back to confirm.</span></li>"
         "<li><span>If Archidekt doesn't answer and nothing reached it, the change waits again: press "
-        "<strong>Try again</strong> on its card, its review page or Proposals. If part of an edit reached "
-        "Archidekt before it stopped, <strong>Propose the rest</strong> makes a new proposal of what is "
-        "still missing.</span></li>"
+        "<strong>Try again</strong> on its card, its review page or Proposals. If part of an edit or a "
+        "restore reached Archidekt before it stopped, "
+        "<strong>Propose the rest</strong> makes a new proposal of what is still missing.</span></li>"
         "<li><span>After an apply, <strong>Undo</strong> puts the deck back as it was just before; it "
         "says first if it would also take back later changes.</span></li>"
         "<li><span>Your own saves appear under Proposals too, already applied, so every change has a "

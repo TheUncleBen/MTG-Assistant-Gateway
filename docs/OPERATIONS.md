@@ -739,7 +739,7 @@ applies anything itself. One app keeps one
 waiting change per deck: a later propose from the same app adds to it.
 An apply that failed before anything reached Archidekt (Archidekt didn't
 answer, or was busy) waits again with **Try again**; one that stopped
-partway offers **Propose the rest**, which the gateway builds from the
+partway (an edit or a restore) offers **Propose the rest**, which the gateway builds from the
 snapshot and the deck as it is now. The service re-checks
 the mode and the risk inside the apply itself, over MCP and over the REST
 API alike, so there is no path around it. An assistant apply the mode does

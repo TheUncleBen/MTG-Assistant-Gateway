@@ -153,7 +153,7 @@ One deck:
   **Goldfish**.
 - **Play on EDHPlay** (under **Test and play**) takes the deck to [EDHPlay](https://edhplay.com/), the
   free online table for Commander. The button opens a short box; its **Copy
-  and Open EDHPlay.com** copies the deck in EDHPlay's import format and opens
+  and open EDHPlay.com** copies the deck in EDHPlay's import format and opens
   EDHPlay's My Decks (in the app, in your phone's browser). The list has the
   commander first (marked as the commander, partners too), the rest of the
   deck with each card's printing, then a **Sideboard** section with your
@@ -585,8 +585,9 @@ and Watchlist) keeps the price of cards and decks you choose, once a day:
 - Each card and deck shows today's price, how much it moved over 1, 7 and
   30 days, a small chart of its price over time, and the same numbers as a
   table under **Price history table**.
-- **Price alert**: a move of more than a percentage from one day to the
-  next, or a price it rises above or falls below. Price alerts reach you through
+- **Price alert**: a move in one day of more than a percentage, a percentage
+  below or above the price when added, or a price it rises above or falls
+  below. Price alerts reach you through
   the Alerts page (the bell at the top) and push notifications (below).
 - **Stop watching**, from a row's menu or from the bar after ticking several
   cards, goes at once; the message offers **Undo** for a while, which brings
