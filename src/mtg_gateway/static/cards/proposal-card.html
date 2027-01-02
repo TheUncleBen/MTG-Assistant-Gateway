@@ -20,7 +20,7 @@
 .chg .pic{grid-area:pic;align-self:center} .chg .name{grid-area:name} .txt > .sub{grid-area:sub}
 .chg .qty{grid-area:qty;white-space:normal;overflow-wrap:break-word}
 .chg .qty:not(:empty){margin-top:2px}
-.verb{display:inline-block;font-weight:700;padding:0 .5em;border-radius:999px} .add .verb{background:var(--green-bg)} .remove .verb{background:var(--red-bg)}
+.verb{display:inline-block;font-weight:700;padding:0 .5em;border-radius:999px;background:var(--bg2);color:var(--muted)} .add .verb{background:var(--green-bg)} .remove .verb{background:var(--red-bg)}
 .add :is(.verb,.qty){color:var(--green)} .remove :is(.verb,.qty){color:var(--red)}
 .changes{container-type:inline-size}
 @container (min-width:28em){
@@ -151,7 +151,10 @@ button:disabled{opacity:1;cursor:wait}
       case "remove": return countRow("Remove", r.qty, r);
       case "change": var dq = Number(r.after) - Number(r.before);
         return dq ? countRow(dq > 0 ? "Add" : "Remove", Math.abs(dq), r, arrow(r.before, r.after)) : [arrow(r.before, r.after), label(r), countRow("", 0, r)[3]];
-      case "category": return [r.leaves ? "Move out of deck" : r.enters ? "Move into deck" : "Category", B.oneName(r.name), arrow(r.before, r.after) + (r.leaves ? " (leaves the deck, −" + r.leaves + ")" : r.enters ? " (enters the deck, +" + r.enters + ")" : "")];
+      case "category": 
+        var go = r.leaves ? "leaves" : r.enters ? "enters" : "";
+        return go ? countRow(go === "leaves" ? "Move out of deck" : "Move into deck", r.leaves || r.enters, r, arrow(r.before, r.after) + " (" + go + " the deck)")
+          : ["Category", B.oneName(r.name), arrow(r.before, r.after)];
       case "finish": return ["Finish", B.oneName(r.name), arrow(r.before, r.after)];
       case "printing": return ["Printing", B.oneName(r.name), arrow(r.before, r.after)];
       case "label": return ["Color tag", B.oneName(r.name), arrow(r.before, r.after)];
@@ -778,7 +781,7 @@ button:disabled{opacity:1;cursor:wait}
         var x = byId[id] || {};
         var li = el("li", "", (x.board_no ? "#" + x.board_no + " " : "") + String(x.summary || id));
         var why = x.status_text || x.status_reason;
-        if (x.status === "held" && why) li.appendChild(el("span", "why", "Held: " + lowerFirst(String(why))));
+        if (x.status === "held" && why) li.appendChild(el("span", "why", "Held: " + lowerFirst(String(why)) + (/[.!?]$/.test(why) ? "" : ".") + " It is checked again."));
         if (x.status === "needs_look" && why) li.appendChild(el("span", "why", "Needs a look: " + why));
         var ch = changeNote(x);
         if (ch) li.appendChild(el("span", "why", ch));
@@ -835,7 +838,7 @@ button:disabled{opacity:1;cursor:wait}
           lockPair(ok, no, false);
           renderAlso();
           setStatus(msg, "err");
-          told("Apply all", ", but the gateway answered: " + msg);
+          told("“Apply " + set.ids.length + " changes”", ", but the gateway answered: " + msg);
           return;
         }
         applySet = null; pressedHere = true;
@@ -861,7 +864,7 @@ button:disabled{opacity:1;cursor:wait}
             $("actions").appendChild(u);
             reportSize();
           }
-          told("Apply all", ". " + summary +
+          told("“Apply " + set.ids.length + " changes”", ". " + summary +
             ((sc.applied || []).length ? " Applied: " + sc.applied.map(function (c) { return c.proposal_id; }).join(", ") + "." : "") +
             ((sc.not_sent || []).length ? " Not sent: " + sc.not_sent.map(function (c) { return c.proposal_id; }).join(", ") + "." : ""));
         }

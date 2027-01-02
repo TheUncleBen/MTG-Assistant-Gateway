@@ -142,6 +142,8 @@ def test_contents_topic_old_anchor_search_and_drawer(server: Server) -> None:
             assert not page.locator(".gtop").is_visible()
             page.evaluate("() => window.scrollTo(0, document.body.scrollHeight)")
             frame(page)
+            page.evaluate("() => window.scrollBy(0, -24)")
+            frame(page)
             settled(page)
             tall = page.evaluate("() => document.body.scrollHeight > 2 * window.innerHeight")
             assert page.locator(".gtop").is_visible() == tall

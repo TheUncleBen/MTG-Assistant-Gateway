@@ -134,7 +134,13 @@ def test_the_stepper_removes_the_last_copy_with_undo_and_the_menu_reaches_the_de
         assert int(one_id) not in server.ark.collections["alice"]
         toast = page.locator(".toast.cards-toast[role=status]")
         toast.wait_for(timeout=3000)
-        assert toast.locator(".msg").inner_text().strip().startswith("Removed from your binder.")
+        assert (
+            toast.locator(".msg")
+            .inner_text()
+            .replace("\u00a0", " ")
+            .strip()
+            .endswith("” removed from your binder.")
+        )
         assert page.locator("#col-count").inner_text() == "2 entries"
         toast.locator("button", has_text="Undo").click()
         page.locator(".toast.cards-toast .msg", has_text="is back in your binder.").wait_for(timeout=8000)
@@ -182,7 +188,10 @@ def test_the_stepper_removes_the_last_copy_with_undo_and_the_menu_reaches_the_de
         assert "Lightly Played" in first.locator(".ty").inner_text()
         assert "Japanese" in first.locator(".ty").inner_text()
         assert (
-            page.locator("#col-notes .notice.ok").inner_text().strip() == "Card details saved to your binder."
+            page.locator("#col-notes .notice.ok")
+            .inner_text()
+            .strip()
+            .endswith("”: Card details saved to your binder.")
         )
         page.wait_for_function("() => document.getElementById('col-details').hidden")
         assert errors == []

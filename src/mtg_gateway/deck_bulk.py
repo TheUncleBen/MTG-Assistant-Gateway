@@ -12,7 +12,6 @@ from starlette.responses import RedirectResponse, Response
 
 from . import refusals, ui
 from .companion_folders import own_words
-from .deckpage import folder_options_html
 from .decks import DeckError, current_client, may_have_changed
 from .digits import is_digits
 from .pages import BROWSER_CLIENT_ID, browser_session, csrf_form_ok, login_redirect_here, read_limited
@@ -67,23 +66,32 @@ def bulk_html(csrf: str, folders: dict[str, Any] | None, here: str) -> str:
     )
     actions = ["<button type='button' class='btn decks-all'>Select all</button>"]
     more = [
-        ui.menu_opener("Move to folder…", "/decks?bulk=move", "decks-bulk-move", icon_name="folder"),
-        ui.menu_opener("Visibility…", "/decks?bulk=vis", "decks-bulk-vis", icon_name="eye"),
+        ui.menu_opener("Move to folder…", "/decks?bulk=move", "decks-bulk-move", icon_name="moveto"),
+        ui.menu_opener("Visibility…", "/decks?bulk=vis", "decks-bulk-vis", icon_name="user"),
     ]
     bar = ui.selection_bar(
         "0 selected", actions, label="Selected decks", hidden=True, cancel_cls="decks-clear", more=more
+    )
+    places = [("", 1, "No folder", "decks")] + [
+        (str(f["id"]), int(f["depth"]), str(f["name"]), "folder")
+        for f in (folders or {}).get("folders", [])
+        if f.get("depth") and not f.get("backup")
+    ]
+    rows = "".join(
+        f"<label style='padding-left:calc(min(.4rem, 2cqi) + {depth - 1} * min(1.2rem, 18px, 5cqi))'>"
+        f"<input type='radio' name='folder_id' value='{esc(value)}' form='{BULK_FORM}'"
+        f"{'' if value else ' checked'}>{icon(ic)}<span class='nm'>{esc(name)}</span></label>"
+        for value, depth, name, ic in places
     )
     move = ui.box(
         "decks-bulk-move",
         "Move to a folder",
         "<p><span data-bulk-count>The selected decks</span> go into this folder on Archidekt.</p>"
-        "<div class='field'><label for='decks-bulk-folder'>Folder</label>"
-        f"<select id='decks-bulk-folder' name='folder_id' form='{BULK_FORM}'>"
-        f"{folder_options_html(folders, '')}</select></div>",
+        f"<div class='tree' role='radiogroup' aria-label='Folders'>{rows}</div>",
         actions=[
             ui.box_button("Cancel", cancel=True),
             ui.box_button(
-                "Move", kind="primary", form=BULK_FORM, name="do", value="move", icon_name="folder"
+                "Move", kind="primary", form=BULK_FORM, name="do", value="move", icon_name="moveto"
             ),
         ],
         label="Move to a folder",

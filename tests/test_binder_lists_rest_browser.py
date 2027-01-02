@@ -149,9 +149,10 @@ def test_binder_labels_start_under_the_name(visit, width: int, text: float) -> N
 @pytest.mark.parametrize("text", [1, 2])
 def test_the_menu_of_a_binder_tag_is_level_with_its_row_or_its_facts_on_a_phone(visit, text: float) -> None:
     page = visit("/lists/btags", 360, text)
+    under = page.locator(".lp-tag > .tr.wide-word").count() > 0
     for row in page.locator(".lp-tag > .tr:not(.th)").all():
         menu = _box(row.locator(".act").first)["mid"]
-        if "wide-word" not in (row.get_attribute("class") or ""):
+        if not under:
             assert abs(menu - _box(row)["mid"]) <= 2, row.inner_text()
             continue
         lines = [(i["y"] + i["b"]) / 2 for i in row.locator(".title").evaluate(INKS)]
@@ -273,10 +274,10 @@ def test_a_binder_box_speaks_of_one_card_or_of_many(visit, kind: str, picked: in
 
 @pytest.mark.parametrize(
     ("n", "title", "button"),
-    [(1, "Remove your pinned card?", "Remove pin"), (2, "Remove all 2 pinned cards?", "Remove all 2")],
+    [(1, "Remove the pin on “Opt”?", "Remove pin"), (2, "Remove all 2 pinned cards?", "Remove all 2")],
 )
 def test_removing_pins_counts_them(n: int, title: str, button: str) -> None:
-    html = lists_page.pins_remove_all_box("t", n, {})
+    html = lists_page.pins_remove_all_box("t", n, {}, "Opt")
     assert title in html and button in html and ("Keep it" in html) is (n == 1)
 
 
@@ -337,8 +338,8 @@ def test_the_watch_box_speaks_of_its_price_alert_in_one_sentence(visit) -> None:
 
 def test_the_folder_field_of_many_decks_is_the_shared_field() -> None:
     html = deck_bulk.bulk_html("t", None, "/decks")
-    assert "<div class='field'><label for='decks-bulk-folder'>Folder</label>" in html
-    assert "id='decks-bulk-folder' name='folder_id'" in html
+    assert "<div class='tree' role='radiogroup' aria-label='Folders'>" in html
+    assert "<input type='radio' name='folder_id'" in html
 
 
 @pytest.mark.parametrize("path", ["/cards", "/search", "/precons"])
@@ -364,7 +365,7 @@ def test_a_phone_never_shows_the_way_to_another_search_twice(visit, path: str) -
         opener.click()
         settled(page)
     shown = page.locator("a.xlink:visible, .sp-xlink-sm a:visible").count()
-    assert shown == (1 if path == "/precons" else 0)
+    assert shown == 1
 
 
 def test_a_button_that_cannot_add_names_the_reason_that_is_seen() -> None:
@@ -380,7 +381,10 @@ def test_the_sort_of_an_empty_deck_search_never_stands_alone_at_the_side(
 ) -> None:
     page = visit("/search", width, text, touch=width < 1280)
     sort, bar = _box(page.locator(".rbar .g.sort")), _box(page.locator(".rbar"))
-    assert abs(sort["w"] - bar["w"]) <= 2, (sort, bar)
+    if width < 940:
+        assert abs(sort["w"] - bar["w"]) <= 2, (sort, bar)
+    else:
+        assert sort["w"] <= bar["w"] * 0.32 and abs(sort["x"] + sort["w"] - bar["x"] - bar["w"]) <= 2
     button = _box(page.locator(".rbar .g.sort .msel-btn:visible"))
     assert button["x"] + button["w"] >= bar["x"] + bar["w"] - 2 and button["w"] >= sort["w"] * 0.8
 
@@ -605,7 +609,7 @@ def test_a_folder_keeps_its_words_whole_in_the_move_box_of_the_smallest_phone(
     page.evaluate(BIGGER, size)
     page.locator("li.deck:not(.pkg) > button.kebab").first.click()
     page.locator(".ctxmenu").get_by_text("Move to folder…").click()
-    label = page.locator(".mtgbox .tree label").nth(1)
+    label = page.locator(".mtgbox .tree label:visible").nth(1)
     label.wait_for()
     label.evaluate(
         """(e, [name, depth]) => { e.querySelector('.nm').textContent = name;
@@ -613,7 +617,7 @@ def test_a_folder_keeps_its_words_whole_in_the_move_box_of_the_smallest_phone(
         [FOLDER, depth],
     )
     settled(page)
-    pads = page.locator(".mtgbox .tree label").evaluate_all(
+    pads = page.locator(".mtgbox .tree label:visible").evaluate_all(
         "(all) => all.slice(0, 2).map((e) => parseFloat(getComputedStyle(e).paddingLeft))"
     )
     assert (pads[1] - pads[0] > 8) is (depth == 2), pads

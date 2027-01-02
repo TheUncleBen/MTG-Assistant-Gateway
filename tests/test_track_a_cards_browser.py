@@ -128,6 +128,10 @@ def _tool_calls(page, name: str) -> list[dict]:
     ]
 
 
+def _lines(loc) -> list[str]:
+    return [text.replace("\xa0", " ") for text in loc.all_inner_texts()]
+
+
 def _shot(page, name: str) -> None:
     if SHOTS:
         os.makedirs(SHOTS, exist_ok=True)
@@ -221,10 +225,10 @@ def test_apply_all_on_the_waiting_card_lists_the_order_then_sends_the_set() -> N
             assert card.locator("#apply-all:focus").count() == 1
             page.keyboard.press("Enter")
             assert card.locator("#confirm:focus").count() == 1
-            assert "Apply 2 changes in this order" in card.locator("#confirm-text").inner_text().replace(
-                "\xa0", " "
-            )
-            assert [text.replace("\xa0", " ") for text in card.locator("#order li").all_inner_texts()] == [
+            assert "Apply these 2 changes to this deck, oldest first?" in card.locator(
+                "#confirm-text"
+            ).inner_text().replace("\xa0", " ")
+            assert [text.replace("\xa0", " ") for text in _lines(card.locator("#order li"))] == [
                 "#1 Add 1 Opt\nChanged by ChatGPT. Last change: Opt instead of Ponder.",
                 "#2 Remove 1 Island <img src=x onerror=alert(1)>\nNeeds a look: Island is at 13 now.",
             ]
@@ -241,7 +245,7 @@ def test_apply_all_on_the_waiting_card_lists_the_order_then_sends_the_set() -> N
             ]
             assert card.locator("#status:focus").count() == 1
             assert card.locator("#status").inner_text().replace("\xa0", " ") == "Applied 1. 1 not sent."
-            assert card.locator("#res-list li").all_inner_texts() == [
+            assert _lines(card.locator("#res-list li")) == [
                 "Applied: #1 Add 1 Opt Undo",
                 "Not sent: #2 Remove 1 Island. Needs a look.",
             ]
@@ -256,7 +260,7 @@ def test_apply_all_on_the_waiting_card_lists_the_order_then_sends_the_set() -> N
             undo.click()
             card.locator("#status.ok", has_text="Undone.").wait_for()
             assert _tool_calls(page, "undo_proposal") == [{"proposal_id": "p1", "approval": "code-1"}]
-            assert card.locator("#res-list li").all_inner_texts()[0] == "Undone: #1 Add 1 Opt"
+            assert _lines(card.locator("#res-list li"))[0] == "Undone: #1 Add 1 Opt"
             assert card.locator("#row-p1 .done").inner_text().replace("\xa0", " ") == "Undone"
             _shot(page, "waiting-card-result-390")
         finally:
@@ -348,8 +352,8 @@ def test_the_proposal_card_names_the_others_and_applies_all(width: int, theme: s
                 .replace("\xa0", " ")
                 .startswith("Apply these 2 changes to this deck, oldest first?")
             )
-            assert card.locator("#also-list li").all_inner_texts() == [
-                "#1 Add 1 Opt\nHeld: #3 it depends on was rejected.\n"
+            assert _lines(card.locator("#also-list li")) == [
+                "#1 Add 1 Opt\nHeld: #3 it depends on was rejected. It is checked again.\n"
                 "Changed by ChatGPT. Last change: Opt instead of Ponder.",
                 "#2 Add 1 Delver of Secrets",
             ]
@@ -517,10 +521,10 @@ def test_a_change_decided_on_the_waiting_card_is_not_reported_as_not_sent() -> N
             card.locator("#row-p1 button.danger:not([disabled])").click()
             card.locator("#row-p1 .done").wait_for()
             card.locator("#apply-all:not([disabled])").click()
-            assert card.locator("#order li").all_inner_texts() == ["#2 Add 1 Ponder", "#4 Add 1 Brainstorm"]
+            assert _lines(card.locator("#order li")) == ["#2 Add 1 Ponder", "#4 Add 1 Brainstorm"]
             card.locator("#go:not([disabled])").click()
             card.locator("#result:not(.hidden)").wait_for()
-            assert card.locator("#res-list li").all_inner_texts() == [
+            assert _lines(card.locator("#res-list li")) == [
                 "Applied: #2 Add 1 Ponder Undo",
                 "Applied: #4 Add 1 Brainstorm Undo",
             ]
@@ -846,7 +850,7 @@ def test_apply_all_on_the_proposal_card_lists_what_it_did_not_send_and_why(width
             card.locator("#apply-all:not([disabled])", has_text="Apply 2 changes").click()
             card.locator("#status.ok").wait_for()
             assert card.locator("#status").inner_text().replace("\xa0", " ") == "Applied 1. 1 not sent."
-            sent = [t.replace("\xa0", " ") for t in card.locator("#not-sent li").all_inner_texts()]
+            sent = [t.replace("\xa0", " ") for t in _lines(card.locator("#not-sent li"))]
             assert sent == ["#1 Add 1 Opt: " + why]
             assert card.locator("#not-sent").is_visible()
             box = frame.evaluate(
@@ -906,7 +910,7 @@ def test_the_proposal_cards_not_sent_list_goes_when_its_own_change_is_decided(de
             )
             card.locator("#apply-all:not([disabled])", has_text="Apply 2 changes").click()
             card.locator("#status.ok").wait_for()
-            assert card.locator("#not-sent li").all_inner_texts() == ["#2 Add 1 Delver of Secrets: " + why]
+            assert _lines(card.locator("#not-sent li")) == ["#2 Add 1 Delver of Secrets: " + why]
             reply = {**PROPOSAL, "deck_waiting": None, "ok": True, "state": state}
             if decision in ("failed", "expired"):
                 reply = {"ok": False, "error": decision, "message": "Not applied.", "state": state}
@@ -961,7 +965,7 @@ def test_the_waiting_cards_result_says_not_sent_once() -> None:
             card.locator("#apply-all:not([disabled])").click()
             card.locator("#go:not([disabled])").click()
             card.locator("#result:not(.hidden)").wait_for()
-            assert card.locator("#res-list li").all_inner_texts()[-1] == (
+            assert _lines(card.locator("#res-list li"))[-1] == (
                 "Not sent: #2 Remove 1 Island. It is held for a reason that came up after you saw it. It "
                 "would replace #3, which was applied. It is still waiting."
             )
@@ -994,9 +998,9 @@ def test_the_waiting_cards_apply_all_confirm_warns_of_a_held_change() -> None:
                 page, cards_html("waiting-card"), {"structuredContent": held, "_meta": WAITING_META}, {}
             )
             card.locator("#apply-all:not([disabled])").click()
-            assert card.locator("#order li").all_inner_texts() == [
+            assert _lines(card.locator("#order li")) == [
                 "#1 Add 1 Opt",
-                "#2 Add 1 Ponder\nHeld: it depends on #3, which failed.",
+                "#2 Add 1 Ponder\nHeld: it depends on #3, which failed. It is checked again.",
             ]
             assert not _tool_calls(page, "confirm_waiting")
         finally:

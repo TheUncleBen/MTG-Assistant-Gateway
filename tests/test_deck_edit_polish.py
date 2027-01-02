@@ -111,7 +111,7 @@ async def test_save_changes_stays_on_deck_settings_with_a_saved_note(stack: Stac
         assert r.headers["location"] == "/decks/42/settings?ok=saved#ds-main"
         assert ark.decks[42]["name"] == "Renamed deck"
         again = (await b.http.get(r.headers["location"], headers=NAV)).text
-        assert "Saved to Archidekt. A snapshot from just before is under History." in again
+        assert "Saved to Archidekt. A snapshot of the deck as it was before is under History." in again
         assert "value='Renamed deck'" in again
     finally:
         await b.aclose()
@@ -257,7 +257,7 @@ async def test_main_settings_save_one_change_at_once_as_json(stack: Stack) -> No
         assert r.status_code == 200, r.text
         d = r.json()
         assert d["ok"] is True
-        assert d["message"] == "Saved to Archidekt. A snapshot from just before is under History."
+        assert d["message"] == "Saved to Archidekt. A snapshot of the deck as it was before is under History."
         assert d["was"]["private"] == "1" and d["was"]["name"] == ark.decks[42]["name"]
         assert ark.decks[42]["private"] is True
         again = {**form, **{f"was_{k}": v for k, v in d["was"].items()}, "private": "1"}

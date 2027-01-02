@@ -89,8 +89,13 @@ def test_viewer_price_history_and_formats_on_a_small_phone(site):
       "<tr><td>Dec 31, 2026</td><td>$1,235.50</td></tr></table></div>" +
                 "<dl class='facts' id='facts'><dt>Legal in</dt>" +
       "<dd class='legal'><span class='chips'><span class='pill'>Commander</span></span></dd></dl>");
-    const th = all("#probe tr:first-child").map(box), td = all("#probe td").map((x) => line(x));
-    if (td[1].t > td[0].b - 4) th.forEach((t) => ask(t.w < 3, "heading over stacked rows", t.w));
+    const th = all("#probe th"), td = all("#probe td"), t = box(one("#probe"));
+    ask(th.length === 2, "headings of the prices", th.length);
+    for (const x of [...th, ...td]) {
+      const n = words(x).getClientRects().length;
+      ask(n === 1, "lines of " + x.textContent, n);
+      ask(line(x).r <= t.r + 1, "past the edge: " + x.textContent, line(x).r, t.r);
+    }
     const w = words(one("#facts .pill")).getClientRects();
     ask(w.length === 1, "lines of the format", w.length);
     """

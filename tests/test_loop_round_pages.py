@@ -100,7 +100,7 @@ def test_home_connect_is_a_widget_with_the_guided_setup_button() -> None:
     assert "<a class='btn btn-plain' href='/install'>Guided setup</a>" in box
     assert "<code class='addr'>" not in box
     assert "data-copy-text='https://gw.test/mcp'" in box and ">Copy address</button>" in box
-    assert ui.cap_link("Assistant skill", "/install?for=skill", icon_name="report") in box
+    assert ui.cap_link("Assistant skill", "/install?for=skill", icon_name="comment") in box
     assert "/install?for=android" not in box
     token = theme._android.set(True)
     try:

@@ -159,9 +159,10 @@ def stats_strip(stats: dict[str, Any] | None) -> str:
     return "".join(out)
 
 
+KEPT = "A snapshot of the deck as it was before is under History."
 DECK_OK_MESSAGES = {
     "report": "Report saved. See it under History.",
-    "saved": "Saved to Archidekt. A snapshot from just before is under History if you want to undo.",
+    "saved": f"Saved to Archidekt. {KEPT[:-1]} if you want to undo.",
     "created": "Created on Archidekt.",
     "moved": "Deck moved to that folder on Archidekt.",
     "undone": "Undone. The deck is back as it was before that change.",
@@ -187,26 +188,24 @@ def deck_problem_title(exc: DeckError) -> str:
 INDENT = "\u2003"
 SETTINGS_OK_MESSAGES = {
     "undone": "Undone. The deck is back as it was before that change.",
-    "saved": "Saved to Archidekt. A snapshot from just before is under History.",
+    "saved": f"Saved to Archidekt. {KEPT}",
     "saved_bracket": "Saved to Archidekt. The Commander bracket was cleared, because only a Commander deck "
-    "has one. A snapshot from just before is under History.",
+    f"has one. {KEPT}",
     "categories": CATEGORIES_SAVED,
-    "category_created": "Category created on Archidekt. A snapshot from just before is under History.",
-    "category_deleted": "Category deleted on Archidekt. A snapshot from just before is under History.",
-    "categories_unused": "Unused categories deleted on Archidekt. A snapshot from just before is under "
-    "History.",
-    "cover": "Cover image saved to Archidekt. A snapshot from just before is under History.",
-    "cover_auto": "Archidekt picks the cover image again. A snapshot from just before is under History.",
+    "category_created": f"Category created on Archidekt. {KEPT}",
+    "category_deleted": f"Category deleted on Archidekt. {KEPT}",
+    "categories_unused": f"Unused categories deleted on Archidekt. {KEPT}",
+    "cover": f"Cover image saved to Archidekt. {KEPT}",
+    "cover_auto": f"Archidekt picks the cover image again. {KEPT}",
     "tag_added": "Tag added on Archidekt.",
     "tag_removed": "Tag removed on Archidekt.",
     "moved": "Deck moved to that folder on Archidekt.",
     "collaborator_added": "Collaborator added on Archidekt.",
     "collaborator_removed": "Collaborator removed on Archidekt.",
-    "package": "Package settings saved to Archidekt and read back. A snapshot from just before is under "
-    "History.",
+    "package": f"Package settings saved to Archidekt and read back. {KEPT}",
     "package_differs": "Package made on Archidekt, but Archidekt saved its settings differently. Check "
     "them here and press Save package.",
-    "template_added": "Category added on Archidekt; a snapshot from just before is under History.",
+    "template_added": f"Category added on Archidekt. {KEPT}",
 }
 LIST_OK_MESSAGES = {
     "saved": "Deck renamed on Archidekt.",

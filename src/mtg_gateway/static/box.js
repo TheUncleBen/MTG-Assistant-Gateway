@@ -215,7 +215,12 @@
     if (turnSize) turnSize.observe(row);
     turn(row);
   }
-  function uncut(b) { b.panel.style.maxHeight = b.body.style.maxHeight = b.body.style.marginBottom = ""; }
+  function uncut(b) {
+    b.panel.style.maxHeight = b.body.style.maxHeight = "";
+    if (b.under === undefined) return;
+    b.body.style.marginBottom = b.under;
+    b.under = undefined;
+  }
   function pin(b) {
     b.panel.style.removeProperty("--pin");
     var acts = b.panel.querySelector(".acts"), long = $$("textarea", b.body).some(function (x) { return x.offsetParent !== null; });
@@ -283,6 +288,7 @@
     var tall = b.panel.getBoundingClientRect().height;
     s.style.maxHeight = Math.floor(s.getBoundingClientRect().height - less) + "px";
     if (less <= 1 || b.panel.getBoundingClientRect().height <= tall - less / 2) return;
+    if (s === b.body && b.under === undefined) b.under = s.style.marginBottom;
     if (s === b.body) s.style.marginBottom = Math.ceil(parseFloat(getComputedStyle(s).marginBottom) + less) + "px";
     else s.style.maxHeight = "";
   }

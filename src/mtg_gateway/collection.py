@@ -85,6 +85,7 @@ BULK_UNDO_TTL = 15 * 60
 LEFT_OUT_SHOWN = 20
 LEFT_OUT_TTL = 15 * 60
 LEFT_OUT_FILES_MAX = 200
+LEFT_OUT_FILES_EACH = 5
 MAX_PAGES_FOR_EXPORT = 100
 WHOLE_READ_SIZE = 200
 FILTERED_PAGES = 5
@@ -514,7 +515,7 @@ def _read_csv_rows(reader: Any, first: list[str], items: list[dict[str, Any]]) -
 
     def cell(row: list[str], key: str) -> str:
         i = keys.get(key)
-        return row[i].strip() if i is not None and i < len(row) else ""
+        return _unguarded(row[i].strip()) if i is not None and i < len(row) else ""
 
     while True:
         n = reader.line_num + 1
@@ -541,7 +542,7 @@ def _read_csv_rows(reader: Any, first: list[str], items: list[dict[str, Any]]) -
                 "invalid", f"Line {n}: quantity {_quoted(qty)} is not from 1 to {MAX_QUANTITY:,}."
             )
         condition, named = _split_condition(cell(row, "condition").upper())
-        given = [row[i].strip() for i in finish_at if i < len(row)]
+        given = [_unguarded(row[i].strip()) for i in finish_at if i < len(row)]
         finish, finish_raw, finishes = _finishes([*given, named.capitalize()])
         if condition == "D":
             condition = "DMG"
@@ -1691,6 +1692,17 @@ class CollectionService:
         return binder_csv(rows)
 
 
+_FORMULA_SIGNS = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _guarded(value: str) -> str:
+    return "'" + value if value.startswith(_FORMULA_SIGNS) else value
+
+
+def _unguarded(value: str) -> str:
+    return value[1:] if value.startswith("'") and value[1:].startswith(_FORMULA_SIGNS) else value
+
+
 def binder_csv(rows: list[dict[str, Any]]) -> str:
     out = io.StringIO()
     w = csv.writer(out)
@@ -1703,16 +1715,16 @@ def binder_csv(rows: list[dict[str, Any]]) -> str:
         w.writerow(
             [
                 int(r.get("quantity") or 0),
-                str(r.get("name") or ""),
+                _guarded(str(r.get("name") or "")),
                 MODIFIERS.get(finish, "Normal"),
-                ARCHIDEKT_CONDITION.get(condition, condition),
-                LANGUAGE_TO_ARCHIDEKT.get(lang, lang),
-                str(r.get("set") or "").upper(),
-                str(r.get("set_name") or ""),
-                str(r.get("collector_number") or ""),
+                _guarded(ARCHIDEKT_CONDITION.get(condition, condition)),
+                _guarded(LANGUAGE_TO_ARCHIDEKT.get(lang, lang)),
+                _guarded(str(r.get("set") or "").upper()),
+                _guarded(str(r.get("set_name") or "")),
+                _guarded(str(r.get("collector_number") or "")),
                 str(r.get("scryfall_id") or ""),
                 str(r.get("added_at") or "")[:10],
-                ",".join(str(t) for t in r.get("tags") or []),
+                _guarded(",".join(str(t) for t in r.get("tags") or [])),
                 f"{float(price):.2f}" if _is_amount(price) else "",
             ]
         )
@@ -1875,6 +1887,27 @@ def import_result(items: list[dict[str, Any]], out: dict[str, Any]) -> dict[str,
     }
 
 
+class LeftOutFiles:
+    def __init__(self) -> None:
+        self._files: dict[str, tuple[str, float, str]] = {}
+
+    def keep(self, sub: str, text: str) -> str:
+        now = time.monotonic()
+        late = [k for k, (_, t, _) in self._files.items() if now - t > LEFT_OUT_TTL]
+        own = [k for k, (who, _, _) in self._files.items() if who == sub and k not in late]
+        for k in late + own[: max(0, len(own) - LEFT_OUT_FILES_EACH + 1)]:
+            self._files.pop(k)
+        while len(self._files) >= LEFT_OUT_FILES_MAX:
+            self._files.pop(next(iter(self._files)))
+        token = secrets.token_urlsafe(12)
+        self._files[token] = (sub, now, text)
+        return f"/collection/not-imported/{token}.csv"
+
+    def read(self, sub: str, token: str) -> str | None:
+        who, kept_at, text = self._files.get(token, ("", 0.0, ""))
+        return text if who == sub and time.monotonic() - kept_at <= LEFT_OUT_TTL else None
+
+
 def left_out_csv(items: list[dict[str, Any]], left_out: list[int]) -> str:
     if len(left_out) <= LEFT_OUT_SHOWN:
         return ""
@@ -1889,14 +1922,16 @@ def left_out_csv(items: list[dict[str, Any]], left_out: list[int]) -> str:
         w.writerow(
             [
                 int(item.get("quantity") or 1),
-                str(item.get("name") or ""),
-                str(item.get("finish_given") or "")
-                or MODIFIERS.get(str(item.get("finish") or "nonfoil"), "Normal"),
-                ARCHIDEKT_CONDITION.get(condition, condition),
-                LANGUAGE_TO_ARCHIDEKT.get(lang, lang),
-                str(item.get("set") or "").upper(),
-                str(item.get("collector_number") or ""),
-                str(item.get("scryfall_id") or ""),
+                _guarded(str(item.get("name") or "")),
+                _guarded(
+                    str(item.get("finish_given") or "")
+                    or MODIFIERS.get(str(item.get("finish") or "nonfoil"), "Normal")
+                ),
+                _guarded(ARCHIDEKT_CONDITION.get(condition, condition)),
+                _guarded(LANGUAGE_TO_ARCHIDEKT.get(lang, lang)),
+                _guarded(str(item.get("set") or "").upper()),
+                _guarded(str(item.get("collector_number") or "")),
+                _guarded(str(item.get("scryfall_id") or "")),
                 item.get("line") if isinstance(item.get("line"), int) else i + 1,
             ]
         )
@@ -2412,18 +2447,20 @@ def row_html(r: dict[str, Any], csrf: str, *, view: str, tag_colors: dict[str, s
             "Added since" if r.get("held_added") else "",
         )
         said = [p for p in parts if p]
-        sub = "&nbsp;·</span> ".join(f"<span class='brk'>{p}" for p in said) + ("</span>" if said else "")
+        facts = [f"{p}&nbsp;·" for p in said[:-1]] + said[-1:]
+        sub = " ".join(facts[:1] + [f"<span class='brk'>{p}</span>" for p in facts[1:]])
         price = price_text(r)
         chips = tag_chips([str(t) for t in (r.get("tags") or [])], tag_colors)
         return (
             f"<li class='cc c col' data-name='{_esc(r['name'].lower())}' data-id='{rid}'{attrs}>"
             f"<button type='button' class='pic thumbbtn' aria-label='Show {name}' title='Show the card'>"
             f"{body}{badges}</button>"
-            f"<div class='meta'><span class='nm'>{_tick(r)}<span class='name' title='{name}'>{name}</span>"
+            f"<div class='side'><div class='meta'><span class='nm'>{_tick(r)}"
+            f"<span class='name' title='{name}'>{name}</span>"
             f"{_kebab(r['name'], rid)}</span><span class='ty'>{sub}</span>"
             + (f"<span class='pr'>{_esc(price)}</span>" if price else "")
             + chips
-            + f"</div><div class='act'>{stepper}</div>{shims}</li>"
+            + f"</div><div class='act'>{stepper}</div></div>{shims}</li>"
         )
     fin_word = finish or "Normal"
     cond_word = _esc(CONDITION_LABELS.get(cond, cond or "Not set"))
@@ -2964,8 +3001,8 @@ def bulk_html(csrf: str, back: str, tags: list[str], tag_colors: dict[str, str] 
     fin = ui.box(
         "col-bulk-finish",
         "Set the finish",
-        "<p><span data-bulk-count>The selected cards</span> get this finish on Archidekt. A printing with "
-        "no such finish is refused and says so.</p>"
+        "<p><span data-bulk-count>The selected cards</span> get this finish on Archidekt. A card that "
+        "doesn't come in this finish stays as it is, and you are told.</p>"
         f"<label class='field'><span class='lbl'>Finish</span><select name='finish' form='{BULK_FORM}'>"
         f"{_opts(FINISHES, 'nonfoil', MODIFIERS)}</select></label>",
         actions=[
@@ -3185,6 +3222,9 @@ ul.colllist .cardc .tagrow{margin-top:.25rem}
   stroke-linecap:round}
 #col-notes .notice .nt{flex:1 1 0;min-width:0}
 #col-notes .notice p{margin:0}
+#col-notes .own-notes:has(> .notice ~ .notice){max-height:50vh;max-height:50dvh;overflow-y:auto;
+  overscroll-behavior:contain;margin-bottom:.75rem}
+#col-notes .own-notes > .notice:last-child:not(:first-child){margin-bottom:0}
 #col-notes .notice a.nt{display:block;box-sizing:border-box;color:inherit;text-decoration:none;
   min-height:var(--ctl);margin:-.7rem 0;padding:.7rem 0;border-radius:4px}
 #col-notes .notice a.nt .u{text-decoration:underline}
@@ -3203,6 +3243,10 @@ ul.colllist .cardc .tagrow{margin-top:.25rem}
   stroke:currentColor;stroke-width:2}
 .collection .spanel .rbar .sortcw select{min-width:0}
 .collection .spanel .apply{margin:.5rem 0 0}
+@media (min-width:720px){
+  .collection .spanel:has(.tagg){display:grid;column-gap:12px;
+    grid-template-columns:minmax(0,2fr) minmax(10rem,1fr)}
+  .collection .spanel:has(.tagg) > :is(form,noscript) > :is(.rbar,noscript){grid-column:1 / -1} }
 .collection .spanel .rbar .sort:has(.sortcw) .dirbtn{display:none}
 @media (max-width:599.98px){
   .collection .spanel .rbar .brka{display:block} }
@@ -3215,8 +3259,8 @@ ul.collgrid .pic .fin{position:absolute;bottom:6px;right:6px;font-size:.72rem;fo
 ul.collgrid .act{display:flex;align-items:center;min-width:0}
 ul.collgrid > li.cc{display:flex;flex-direction:column}
 ul.collgrid > li.cc[hidden]{display:none}
-ul.collgrid > li.cc > .meta{flex:1 1 auto}
-ul.collgrid > li.cc > .act{margin-top:auto}
+ul.collgrid > li.cc > .side > .meta{flex:1 1 auto}
+ul.collgrid > li.cc > .side > .act{margin-top:auto}
 @media (max-width:420px){
   html:not([data-card-size=l]) ul.collgrid{
     grid-template-columns:repeat(auto-fill,minmax(min(100%,128px),1fr))}
@@ -3248,6 +3292,37 @@ ul.collgrid .nm .kebab{grid-column:3;grid-row:1;align-self:start;margin-top:calc
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm .kebab{
     grid-column:3;grid-row:2} }
 ul.collgrid > li.cc{container-type:inline-size}
+@media (max-width:420px){
+  @container (max-width:20em){
+    html:not([data-card-size=l]) ul.collgrid > li.cc{flex-flow:row wrap;gap:.5rem var(--g);
+      align-items:flex-start;max-width:none;container-type:normal}
+    html:not([data-card-size=l]) ul.collgrid > li.cc > :first-child{margin-bottom:0}
+    html:not([data-card-size=l]) ul.collgrid > li.cc > .side{display:flex;flex-direction:column;flex:1 1 auto;
+      width:min-content;min-width:0;max-width:100%;gap:.5rem}
+    html:not([data-card-size=l]) ul.collgrid > li.cc > .side > .act{width:0;
+      min-width:100%}
+    html:not([data-card-size=l]) ul.collgrid > li.cc > .side > :is(.meta,.act){margin:0;padding-top:0}
+    html:not([data-card-size=l]) ul.collgrid > li.cc > .side > .meta{display:grid;
+      grid-template-columns:auto minmax(min-content,1fr) auto;align-items:center;align-content:start;
+      column-gap:0}
+    html:not([data-card-size=l]) ul.collgrid .meta > .nm{display:contents}
+    html:not([data-card-size=l]) ul.collgrid .meta > :not(.nm){grid-column:1 / -1}
+    html:not([data-card-size=l]) ul.collgrid .meta :is(.name,.ty,.pr){max-width:100cqw}
+    html:not([data-card-size=l]) ul.collgrid .meta > .ty{grid-column:2 / -1;grid-row:2;min-height:0}
+    html:not([data-card-size=l]) ul.collgrid .meta > .ty::before{content:"";float:right;
+      width:var(--ctl-icon);height:calc((44px + 1.3em) / 2);margin-left:.25rem}
+    html:not([data-card-size=l]) ul.collgrid .nm:not(.roomy) .name{
+      margin-bottom:calc(var(--nm-gap,0px) + max(0px,(44px - 1.3em) / 2))}
+    html:not([data-card-size=l]) ul.collgrid .nm .name{grid-column:1 / -1;grid-row:1;min-height:0}
+    html:not([data-card-size=l]) ul.collgrid .nm .chk{grid-column:1;grid-row:2}
+    html:not([data-card-size=l]) ul.collgrid .nm .kebab{grid-column:3;grid-row:2;align-self:start;height:44px;
+      min-height:44px;margin-top:calc((1.3em - 44px) / 2);position:relative;z-index:1}
+    html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid
+      .meta:has(> .nm:not(.roomy)) > .ty{grid-column:1 / -1;grid-row:3}
+    html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid
+      .meta:has(> .nm:not(.roomy)) > .ty::before{content:none}
+    html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid
+      .nm:not(.roomy) .kebab{margin-top:0;align-self:center} } }
 ul.collgrid .ui-step{max-width:100%}
 ul.collgrid .ui-step.ui-step.ui-step.ui-step > button{flex:0 1 var(--ctl-icon);min-width:44px}
 .collection .ui-step > :is(output,.n){flex:none;padding:0 .25rem}
@@ -3266,7 +3341,6 @@ ul.collgrid .ui-step.ui-step.ui-step.ui-step > button{flex:0 1 var(--ctl-icon);m
   ul.collgrid .meta > .ty::before{content:"";float:right;width:var(--ctl-icon);
   height:calc((44px + 1.3em) / 2);margin-left:.25rem} }
 @container (max-width:10.5em){ ul.collgrid .meta{column-gap:0} }
-ul.collgrid .meta > .ty > .brk:first-child{display:inline}
 ul.collgrid .meta:has(> .nm.wide-word){display:grid;grid-template-columns:auto minmax(0,1fr) auto;
   align-items:center;align-content:start;column-gap:0}
 ul.collgrid .meta > .nm.wide-word{display:contents}
@@ -3350,8 +3424,8 @@ ul.colllist .prc .s{font-weight:400}
   transition:width .4s ease}
 .notice.importing .iprog::-moz-progress-bar{background:var(--orange);border-radius:4px}
 .notice.importing .iacts{display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:.5rem;flex:1 1 100%}
-.notice.importing .iacts form{margin:0;display:contents}
-.notice.importing .iacts .btn{margin:0;flex:1 1 17em;justify-content:center;max-width:18em}
+.notice.importing .iacts form{margin:0;display:flex;flex:1 1 17em;max-width:18em}
+.notice.importing .iacts .btn{margin:0;flex:1 1 auto;justify-content:center}
 ul.colllist .thumb{width:34px;height:48px;border-radius:3px;object-fit:cover;background:var(--surface-3);
   display:block}
 ul.colllist .setc{min-width:0;overflow-wrap:break-word}
@@ -3576,17 +3650,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         results.pop(token or "", None)
         return hit[2] if time.monotonic() - hit[1] <= IMPORT_RESULT_TTL else None
 
-    left_out_files: dict[str, tuple[str, float, str]] = {}
-
-    def keep_left_out(sub: str, text: str) -> str:
-        now = time.monotonic()
-        for k in [k for k, (_, t, _) in left_out_files.items() if now - t > LEFT_OUT_TTL]:
-            left_out_files.pop(k, None)
-        while len(left_out_files) >= LEFT_OUT_FILES_MAX:
-            left_out_files.pop(next(iter(left_out_files)))
-        token = secrets.token_urlsafe(12)
-        left_out_files[token] = (sub, now, text)
-        return f"/collection/not-imported/{token}.csv"
+    left_out_files = LeftOutFiles()
 
     bulk_undos = service.bulk_undos
     BULK_DOES = ("condition", "finish", "tags", "addtag", "remove")
@@ -3889,7 +3953,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             return (
                 f"<div class='notice warn importing stopped' role='alert' data-import-stopped='{jid}'>"
                 f"<span class='itext'>{_esc(import_text(job))}</span>{bar}"
-                "<span class='iacts'>"
+                "<span class='iacts' data-keep-order>"
                 f"<form method='post' action='/collection' class='inline'>{hidden}"
                 "<button type='submit' name='action' value='import_done' class='btn'>"
                 "Stop here and show what went in</button></form>"
@@ -4038,7 +4102,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         if code in ("imported", "nothingimported", "toomany", "unreadable") and token:
             result = take_result(sub, token)
             if result is not None:
-                html = import_result_html(result, lambda text: keep_left_out(sub, text))
+                html = import_result_html(result, lambda text: left_out_files.keep(sub, text))
                 kind = "error" if "notice error" in html[:40] else "ok"
                 inner = re.sub(r"^<(p|div)[^>]*>", "", html.rstrip())
                 inner = re.sub(r"</(p|div)>$", "", inner)
@@ -4398,8 +4462,9 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 f"<a href='/collection/export.csv'>{icon('download')} Export CSV</a>{clear_form}"
                 "</div></details>"
             )
-            acts = more + ui.box_opener(
-                "Add cards", "/collection?add=1", "col-add", kind="primary", icon_name="plus"
+            acts = (
+                ui.box_opener("Add cards", "/collection?add=1", "col-add", kind="primary", icon_name="plus")
+                + more
             )
             cards = (
                 list_html(rows, csrf, view=view, tag_colors=tag_colors)
@@ -4744,12 +4809,12 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         sub, _sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, "/collection")
-        kept = left_out_files.get(request.path_params["token"])
-        if kept is None or kept[0] != sub or time.monotonic() - kept[1] > LEFT_OUT_TTL:
+        kept = left_out_files.read(sub, request.path_params["token"])
+        if kept is None:
             said = f"That file is gone. It is kept for {LEFT_OUT_TTL // 60} minutes."
             return RedirectResponse("/collection?" + bulk_notice(sub, "error", said), status_code=303)
         return Response(
-            kept[2],
+            kept,
             media_type="text/csv; charset=utf-8",
             headers={
                 "Content-Disposition": 'attachment; filename="not-imported.csv"',

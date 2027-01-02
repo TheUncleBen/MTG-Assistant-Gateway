@@ -126,6 +126,21 @@ var Bridge = (function () {
       if (!n.dataset.edges) { n.dataset.edges = "1"; n.addEventListener("scroll", edges, { passive: true }); }
     });
   }
+  function peek() {
+    [].forEach.call(document.querySelectorAll(".chips"), function (n) {
+      var steps = ["", "tight", "tighter"];
+      function part() {
+        var end = n.getBoundingClientRect().left + n.clientWidth, first = n.firstElementChild;
+        if (!first || n.scrollWidth <= n.clientWidth) return true;
+        var cut = [].filter.call(n.children, function (b) { return b.getBoundingClientRect().right + n.scrollLeft > end + 0.5; })[0];
+        return end - cut.getBoundingClientRect().left - n.scrollLeft >= 30;
+      }
+      function wear(k) { n.classList.toggle("tight", k > 0); n.classList.toggle("tighter", k > 1); }
+      for (var k = 0; k < steps.length; k++) { wear(k); if (part()) return; }
+      wear(0);
+    });
+    edges();
+  }
   var places = new WeakMap();
   function inOrder(box, seen) {
     var now = [].filter.call(box.children, function (b) { return seen.indexOf(b) >= 0; });
@@ -143,6 +158,10 @@ var Bridge = (function () {
       all.forEach(function (b) { b.style.flex = ""; });
       a.classList.remove("wrapped");
       all = all.filter(function (b) { return b.getClientRects().length; });
+      if (inRow && all.length === 1 && all[0].matches("button, a") && a.previousElementSibling &&
+          a.getBoundingClientRect().top >= a.previousElementSibling.getBoundingClientRect().bottom - 1) {
+        a.classList.add("wrapped"); all[0].style.flex = "1 1 auto";
+      }
       if (room <= 0 || all.length < 2 || all.some(function (b) { return !b.matches("button, a"); })) return;
       all.sort(function (x, y) { return x.matches(".primary") - y.matches(".primary"); });
       all.forEach(function (b) { b.style.flex = "none"; });
@@ -179,11 +198,12 @@ var Bridge = (function () {
   if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", shapes);
   watch(shapes);
   if (window.MutationObserver) new MutationObserver(shapes).observe(document.body, { childList: true, subtree: true });
-  watch(edges);
-  if (window.MutationObserver) new MutationObserver(edges).observe(document.body, { childList: true, subtree: true });
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", peek);
+  watch(peek);
+  if (window.MutationObserver) new MutationObserver(peek).observe(document.body, { childList: true, subtree: true });
 
   var LINES = "h1, h2, h3, p, li, .name, .sub, .text", NB = "\u00a0";
-  var GLUE_SKIP = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .sr-only, [contenteditable]";
+  var GLUE_SKIP = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .pill, .sr-only, [contenteditable]";
   var UNIT = new RegExp("^(?:min|h|d|(?:card|deck|set|day|hour|minute|week|month|year|game|turn|word|line|member|package|folder|list|alert|" +
     "change|row|tag|printing|report|time|item|result|page|file|symbol|source|warning)s?|cop(?:y|ies)|entr(?:y|ies)|" +
     "categor(?:y|ies)|kept|aside|not|%)(?!\\p{L})", "u");
@@ -224,12 +244,15 @@ var Bridge = (function () {
     var tail = tag && words[end] && wide(rects(tag));
     if (tail) {
       tail += sum(tag, "fontSize") / 2;
-      var last = words[end].slice(-1)[0], from = Math.min.apply(null, rects(el).filter(function (q) { return q.bottom > last.top + 2; }).map(function (q) { return q.left; }));
-      var apart = !fits(last.right - from + tail, room);
+      var last = words[end].slice(-1)[0], start = Math.min.apply(null, rects(el).filter(function (q) { return q.bottom > last.top + 2; }).map(function (q) { return q.left; }));
+      var apart = !fits(last.right - start + tail, room);
       if (apart !== tag.classList.contains("apart")) out.push(function () { tag.classList.toggle("apart"); });
     }
+    var facts = {}, from = 0;
+    if (src.indexOf("·") >= 0 && !p.closest(".name, [data-name]")) for (i = 0; i <= src.length + 1; i += 2)
+      if (i >= src.length || src[i] === "·") { if (i - from <= 10) for (var f = from + 1; f < i - 1; f += 2) facts[f] = src[f - 1] && src[f + 1]; from = i + 2; }
     for (i = 1; i < end; i += 2)
-      if (src[i + 1] === "·" || !p.closest(".name, [data-name]") && /^\d[\d,.]*$/.test(src[i - 1].split(/[^\p{L}\p{N},.]/u).pop()) && UNIT.test(src[i + 1])) join(i);
+      if (src[i + 1] === "·" || facts[i] || /^#\d/.test(src[i + 1]) || !p.closest(".name, [data-name]") && /^\d[\d,.]*$/.test(src[i - 1].split(/[^\p{L}\p{N},.]/u).pop()) && UNIT.test(src[i + 1])) join(i);
     for (i = end - 1 - (tail && fits(wide(words[end]) + tail, room) ? 2 : 0); el && i > 0; i -= 2)
       if ((i === end - 1 || /\n/.test(src[i + 2])) && !on[i] && !/\n/.test(src[i]) && words[i + 1][0] && words[i - 1][0] && src[i + 1].indexOf(NB) < 0 &&
           (r.on[i] || words[i + 1][0].top > words[i - 1].slice(-1)[0].bottom - 2)) join(i);
@@ -394,7 +417,7 @@ var Bridge = (function () {
     });
   }
   function tellModel(text) {
-    return request("ui/update-model-context", { content: [{ type: "text", text: String(text) }] })
+    return request("ui/update-model-context", { content: [{ type: "text", text: String(text).replace(/\u00a0/g, " ") }] })
       .then(function () { return true; }, function () { return false; });
   }
   function quote(v) {

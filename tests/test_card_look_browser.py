@@ -279,9 +279,9 @@ def test_the_gap_before_a_chips_count_grows_with_the_text(browser) -> None:  # n
 
 
 @pytest.mark.parametrize("text", [1, 2])
-def test_the_close_button_stays_off_the_picture(browser, text: int) -> None:  # noqa: F811
+def test_the_way_back_stays_off_the_picture(browser, text: int) -> None:  # noqa: F811
     ctx, _, inner = _card(browser, "deck-detail", text=text)
-    x, pic = inner.locator("#close").evaluate(BOX), inner.locator("#dimg").evaluate(BOX)
+    x, pic = inner.locator("#back").evaluate(BOX), inner.locator("#dpic .big").evaluate(BOX)
     ctx.close()
     assert x[3] <= pic[1]
 

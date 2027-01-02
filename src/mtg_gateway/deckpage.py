@@ -503,8 +503,9 @@ def _export_pane(key: str, short: str, title: str, text: str, *, current: bool) 
         f"<div class='xpane ui-tafade' data-pane='{key}'{'' if current else ' hidden'}>"
         f"<noscript><h3>{esc(short)}</h3></noscript>"
         f"<span class='sr-only' id='{key}-status' role='status' aria-live='polite'></span>"
+        f"<p class='muted small xlost'>{EXPORT_LOSES[key]}</p>"
         f"<textarea id='{key}' rows='{min(18, text.count(chr(10)) + 2)}' readonly aria-label='{title}'>"
-        f"{esc(text)}</textarea><p class='muted small xlost'>{EXPORT_LOSES[key]}</p></div>"
+        f"{esc(text)}</textarea></div>"
     )
 
 
@@ -2854,6 +2855,8 @@ GOLDFISH_CSS = """
   .gf-controls > button{flex:0 1 7.4em;min-width:max-content;justify-content:center}
   .gf-controls > .btn-primary{order:1}
   .gf-controls .gf-size .cardsize{justify-content:flex-end}
+  .gf-controls .gf-size.even-span{margin-left:0}
+  .gf-controls .gf-size.even-span .cardsize{justify-content:space-between}
   @container gfhead (27em < width <= 37.5em){
     .gf-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))} }
   @container gfhead (27em < width <= 46em){
@@ -3493,14 +3496,14 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   .toolbar .views > .field.cardsize .sizeseg button{flex:none} }
 @container (min-width:520px) and (max-width:31em){
   .toolbar .views,.toolbar .views:has(> .field.cardsize){
-    grid-template-columns:repeat(2,minmax(0,1fr));column-gap:.5rem}
-  .toolbar .views > .field,.toolbar .views:has(> .field.cardsize) > .field:has([name=sort]){grid-column:auto}
-  .toolbar .views > .field:has([name=view]),.toolbar .views > .field:has([name=group]){grid-row:1}
-  .toolbar .views > .field:has([name=sort]){grid-row:2}
-  .toolbar .views > .field.filter,.toolbar .views:has(> .field.cardsize) > .field.filter{
-    grid-column:2;grid-row:2}
-  .toolbar .views > .field.cardsize,.toolbar .views:has(> .field.cardsize) > .field.cardsize{
-    grid-column:1 / -1;grid-row:3;justify-self:end} }
+    grid-template-columns:calc(50% - .25rem) minmax(0,1fr) auto;column-gap:.5rem}
+  .toolbar .views > .field:has([name=view]){grid-column:1;grid-row:1}
+  .toolbar .views > .field:has([name=group]){grid-column:2 / -1;grid-row:1}
+  .toolbar .views > .field:has([name=sort]){grid-column:1;grid-row:2}
+  .toolbar .views > .field.filter{grid-column:2 / -1;grid-row:2}
+  .toolbar .views:has(> .field.cardsize) > .field:has([name=sort]){grid-column:1 / -1}
+  .toolbar .views:has(> .field.cardsize) > .field.filter{grid-column:1 / 3;grid-row:3}
+  .toolbar .views > .field.cardsize{grid-column:3;grid-row:3} }
 @container (min-width:520px) and (max-width:33em){
   .toolbar .quickrow > :is(.suggest,input){flex-basis:100%} }
 @container (max-width:380px){
@@ -3618,7 +3621,9 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   margin:0 0 .7rem;white-space:normal;
   overflow:visible;max-width:100%;line-height:1.25}
 .stackhead .meta{font-size:.857rem;color:var(--text-muted);display:block}
-.stackhead .meta:has(+ .outtag){display:inline-block;margin:0 .6rem .7rem 0;vertical-align:middle}
+.stackhead .meta:has(+ .outtag){margin-bottom:.7rem}
+.stackhead .meta:not(.ww-room):has(+ .outtag){display:inline-block;width:max-content;max-width:100%;
+  margin:0 .6rem .7rem 0;vertical-align:middle}
 .stackhead summary.icon-only{min-width:28px;min-height:28px;width:auto;height:auto;border:0;
   background:transparent;
   color:var(--text-muted)}
@@ -4091,7 +4096,7 @@ html.cardview-open{overflow:hidden}
 .deck-toast .acts a:not(.btn){color:var(--orange-text);font-weight:700;text-decoration:underline}
 .edhplay-toast .msg > span{display:block} .edhplay-toast .msg > span+span{margin-top:.3rem}
 .xcustom,.mtgbox .body .xcustom{margin:0 0 .5rem}
-.mtgbox .body .xlost{margin:.35rem 0 0}
+.mtgbox .body .xlost{margin:0 0 .5rem}
 .xtabs.hubseg.seg-col{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
 .xtabs.hubseg.seg-col > *{justify-content:center !important;text-align:center;white-space:normal !important;
   padding-inline:.25rem}
@@ -4113,7 +4118,9 @@ html.cardview-open{overflow:hidden}
 .stats .grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(16rem,1fr);gap:1.5rem}
 @container stats (max-width:16em){
   .stats .side table.qty td{padding-left:0;padding-right:0} .stats .side .rowbtn{margin-left:0}
-  .stats .side table.qty td:last-child{padding-left:.5rem;padding-right:.25rem} }
+  .stats .side table.qty td:last-child{padding-left:.5rem;padding-right:.25rem}
+  .stats table.oddstable :is(td,th):is(:is(td,th)){padding-inline:0}
+  .stats table.oddstable :is(td,th):not(:first-child){padding-left:.4rem} }
 .stats .lbl{font-weight:700;margin:.75rem 0 .25rem}
 .cbar{display:flex;height:36px;border-radius:3px;overflow:hidden;background:var(--surface-2);gap:2px}
 .cbar .seg{display:block;height:100%;clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%);min-width:6px}
@@ -4354,7 +4361,7 @@ ul.decklist .tags{display:flex;flex-wrap:wrap;gap:.35rem;padding:.4rem .75rem;mi
   font-size:.86rem;color:var(--text-muted);min-height:2rem;align-items:center}
 ul.decklist .tags .pill{max-width:100%;white-space:normal;overflow-wrap:break-word;
   display:inline-block;vertical-align:middle}
-ul.decklist.list .deck a{flex-direction:row;align-items:center}
+ul.decklist.list .deck a{flex-direction:row;align-items:center;padding-left:.85rem}
 ul.decklist.list .thumb{width:90px;height:60px;flex:none}
 ul.decklist.list .thumb .ini{top:0;font-size:min(1.3rem,55cqb);bottom:15px}
 ul.decklist.list .thumb .views{display:none}
@@ -4694,6 +4701,7 @@ html.printpick-open{overflow:hidden}
 .deckview.grid{container-type:inline-size}
 .cardview .info > .acts{order:1}.cardview .info > .more,.cardview .info > .rulings,
 .cardview .info > .prices{order:2}
+@container (min-width:900px) and (max-width:61em){ .cardview .info > .facts{order:2} }
 .cardview .acts .btn-outline-danger{order:99;color:var(--danger-text)}
 .cardview .acts .btn-outline-danger:hover,.cardview .acts .btn-outline-danger:focus-visible{
   color:var(--danger-text);background:var(--surface)}

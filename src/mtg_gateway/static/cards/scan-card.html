@@ -27,7 +27,7 @@
   var B = Bridge, el = B.el, $ = B.$;
   var GATEWAY = "@GATEWAY@";
   var MAX_IMAGES = 120, MAX_ROWS = 400;
-  var FLAGS = { not_found: "not matched", ambiguous: "which one?", deferred: "not looked up", error: "lookup failed", fuzzy: "name corrected" };
+  var FLAGS = { not_found: "Not matched", ambiguous: "Which one?", deferred: "Not looked up", error: "Lookup failed", fuzzy: "Name corrected" };
 
   function num(v) { var n = Number(v); return isFinite(n) && n > 0 ? n : 1; }
   function needsLook(it) { return !it.card || ["not_found", "ambiguous", "deferred", "error"].indexOf(it.status) >= 0; }
@@ -58,14 +58,14 @@
       else li.appendChild(el("span", "pic none"));
       var n = el("span");
       var name = el("span", "name", B.oneName((card && card.name) || it.name || "(no name)"));
-      var label = FLAGS[it.status] || (flag ? "not matched" : "");
+      var label = FLAGS[it.status] || (flag ? "Not matched" : "");
       if (label) { var pl = el("span", "pill warn", label); pl.insertBefore(B.icon("alert"), pl.firstChild); name.append(" ", pl); }
       n.appendChild(name);
       var sub = [];
       if (card && it.name && String(it.name) !== String(card.name)) sub.push("read as " + it.name);
       if (card && card.set) sub.push(String(card.set).toUpperCase() + (card.collector_number ? " #" + card.collector_number : ""));
       if (it.finish === "etched") sub.push("etched"); else if (it.foil) sub.push("foil");
-      if (it.note && String(it.note) !== label) sub.push(String(it.note));
+      if (it.note && String(it.note).toLowerCase() !== label.toLowerCase()) sub.push(String(it.note));
       if (sub.length) n.appendChild(el("span", "sub", sub.join(" · ")));
       li.appendChild(n);
       li.appendChild(el("span", "qty", "×" + num(it.quantity)));

@@ -115,8 +115,7 @@ def test_tool_names_keep_their_box_on_one_line_and_start_with_the_text(
           n: c.length, over: document.documentElement.scrollWidth - innerWidth}; }"""
     )
     assert got["n"] > 20 and got["plain"] == 0 and got["over"] <= 0, got
-    longest = ["propose_custom_card_changes"] if (width, text) == (360, 2) else []
-    assert got["split"] == longest and got["start"] <= 1, got
+    assert got["split"] == [] and got["start"] <= 1, got
 
 
 def test_the_search_of_the_side_list_stays_below_the_top_bar_at_the_end(visit) -> None:
@@ -174,6 +173,8 @@ def test_copy_fields_have_one_typeface_and_one_inner_room(visit, width: int, tex
 def test_the_way_back_to_the_top_ends_with_the_column(screen, key: str, text: float) -> None:
     page = screen(TOOLS, key, text)
     page.evaluate("window.scrollTo(0, 1e6)")
+    redrawn(page)
+    page.evaluate("window.scrollBy(0, -24)")
     redrawn(page)
     got = page.evaluate(
         """() => [document.querySelector('.gtop'), [...document.querySelectorAll('.gturn .btn')].pop()]

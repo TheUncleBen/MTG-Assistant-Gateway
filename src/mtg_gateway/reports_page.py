@@ -113,7 +113,7 @@ def _since(when: str, now: float) -> float | None:
     if when == "today":
         return localday.day_start(now)
     if when in ("7", "30"):
-        return now - int(when) * 86400
+        return localday.day_start(now, int(when) - 1)
     return None
 
 
@@ -486,7 +486,7 @@ def reports_page_html(
             query.href(offset=shown_to), text="Load more reports", shown=shown_to, total=total
         )
     else:
-        pager = ui.load_more("", done=ui.all_shown(total, "report"))
+        pager = ui.load_more("", done=ui.all_shown(total, "report")) if total > PAGE else ""
     note = (
         f"<p class='ui-note'>{QUEUE_NOTE} To run one, open a deck and press "
         "<strong>Run test</strong>, or ask your assistant.</p>"

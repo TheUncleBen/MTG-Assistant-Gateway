@@ -13,6 +13,9 @@
 .cover.none{visibility:visible;background:color-mix(in srgb,var(--text) 12%,var(--bg));border:1px solid var(--border)}
 .row.deck .sub{margin-top:2px}
 .row.deck .links{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px 14px;margin-top:6px}
+@container (min-width:36em){
+  .row.deck > div{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;align-items:center}
+  .row.deck > div > .links{grid-column:2;grid-row:1 / span 2;margin:0} }
 .pips{margin-left:.35em}
 </style>
 </head>
