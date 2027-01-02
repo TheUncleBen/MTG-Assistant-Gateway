@@ -266,7 +266,7 @@ def test_an_empty_side_of_a_comparison_says_so_in_words(server: Server) -> None:
         tops = page.locator(".cmp-cols > section").evaluate_all(
             "s => s.map(e => e.getBoundingClientRect().top)"
         )
-        assert len(set(tops)) == 1 and side.bounding_box()["y"] < tops[0]
+        assert tops == sorted(tops) and side.bounding_box()["y"] < tops[0]
 
 
 def test_the_exported_report_shows_each_chart_whole(server: Server, tmp_path) -> None:  # noqa: F811

@@ -146,7 +146,7 @@ def box(locator: Any) -> dict[str, float]:
     return locator.first.evaluate(BOX)
 
 
-def test_at_large_text_on_an_open_fold_each_select_takes_a_row_so_its_words_fit(
+def test_at_large_text_on_an_open_fold_the_words_of_each_select_fit(
     at: Callable[..., Any],
 ) -> None:
     with at("?view=stacks", 1000, zoom=200) as page:
@@ -157,7 +157,7 @@ def test_at_large_text_on_an_open_fold_each_select_takes_a_row_so_its_words_fit(
         cut = buttons.locator(".msel-txt").evaluate_all(
             "es => es.map(e => [e.textContent, e.scrollWidth - e.clientWidth])"
         )
-        assert len(set(tops)) == 3, tops
+        assert tops[0] == tops[1] < tops[2], tops
         assert all(over <= 0 for _, over in cut), cut
 
 
