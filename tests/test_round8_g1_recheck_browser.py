@@ -301,3 +301,39 @@ def test_a_large_card_keeps_its_width_when_the_other_stacks_go(visit: Any, width
     redrawn(page)
     redrawn(page)
     assert abs(page.evaluate(first) - before) < 0.6
+
+
+TORN = """() => { const bad = [];
+  for (const t of document.querySelectorAll('.deckview.stacks .stackhead .title')) {
+    if (!t.getClientRects().length) continue;
+    const walk = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode());) for (const m of n.nodeValue.matchAll(/\\S+/g)) {
+      const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+      const lines = new Set([...r.getClientRects()].filter(q => q.width > 0).map(q => Math.round(q.top)));
+      if (lines.size > 1) bad.push(m[0]);
+    }
+  }
+  return bad; }"""
+NAMES = ["Planeswalkers", "Counterspells", "Enchantments", "Recommendations", "Miscellaneous"]
+
+
+@pytest.mark.parametrize("size", ["s", "m", "l"])
+@pytest.mark.parametrize("text", [1, 2, 32 / 14])
+@pytest.mark.parametrize("touch", [True, False])
+def test_a_one_word_heading_of_a_stack_never_breaks(visit: Any, size: str, text: float, touch: bool) -> None:
+    widths = (320, 360, 412, 480, 560, 599) if touch else (600, 673, 720, 884, 1068, 1280, 1920)
+    page = visit("/decks/42?view=stacks", widths[0], text, touch=touch)
+    page.evaluate("(s) => { document.documentElement.dataset.cardSize = s; }", size)
+    for names in ([], NAMES):
+        page.evaluate(
+            """(names) => [...document.querySelectorAll('.deckview.stacks .stackhead .title')]
+              .filter(t => t.getClientRects().length).forEach((t, i) => {
+                if (names[i]) t.textContent = names[i]; })""",
+            names,
+        )
+        for width in widths:
+            resize(page, {"width": width, "height": 800})
+            redrawn(page)
+            settled(page)
+            assert page.evaluate(TORN) == [], (width, names)
+            assert page.evaluate("() => document.documentElement.scrollWidth - innerWidth") <= 0, width
