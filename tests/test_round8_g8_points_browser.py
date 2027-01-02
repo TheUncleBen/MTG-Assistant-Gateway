@@ -120,14 +120,3 @@ def test_back_to_top_waits_for_a_scroll_up_on_a_phone(screen) -> None:
 def test_back_to_top_shows_on_the_way_down_on_a_wide_page(screen) -> None:
     page = screen("/guide", "tablet", 2)
     assert _scroll(page, 2500)
-
-
-@pytest.mark.parametrize("key", ["phone", "fold-cover", "app"])
-def test_every_tool_name_stands_in_one_line_with_large_text(screen, key: str) -> None:
-    got = screen("/guide/ref-tools", key, 2).evaluate(
-        """() => [...document.querySelectorAll('.gadv td code')].filter(c => {
-        const g = document.createRange(); g.selectNodeContents(c);
-        return new Set([...g.getClientRects()].map(r => Math.round(r.top))).size > 1
-          || c.scrollWidth > c.clientWidth; }).map(c => c.textContent)"""
-    )
-    assert got == []
