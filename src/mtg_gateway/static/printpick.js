@@ -907,7 +907,7 @@
     var fit = finishOn(p, st.finish);
     var pic = el("div", "ppbig");
     var src = p.image_normal || p.image_small;
-    if (src) { var i = el("img"); i.src = src; i.alt = shownName(p.name || o.name) + ", " + (p.set_name || "") + " printing"; pic.appendChild(i); }
+    if (src) { var i = el("img"); i.src = src; i.alt = shownName(p.name || o.name) + ", " + (p.set_name || "") + " printing"; i.setAttribute("data-no-name", ""); pic.appendChild(i); }
     else pic.appendChild(el("span", "ph", shownName(p.name || o.name)));
     pv.appendChild(pic);
     var info = el("div", "ppinfo");

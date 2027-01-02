@@ -348,7 +348,7 @@
       ph.innerHTML = "<span class='t'><span class='nm'></span></span>";
       words = ph.querySelector(".nm");
     }
-    words.textContent = name || "Image unavailable";
+    words.textContent = img.hasAttribute("data-no-name") ? "Image unavailable" : name || "Image unavailable";
     if (decorative) {
       ph.setAttribute("aria-hidden", "true");
     } else {

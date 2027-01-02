@@ -261,22 +261,25 @@
     if (waits) reveal(waits, b);
   }
   var PARTS = "input:not([type=hidden]), select, textarea, .msel-btn, .pickm-btn, summary, button, .btn, p, li, label, h3";
+  function overRow(body, end) {
+    var last = null, goesOn = false;
+    $$(PARTS, body).forEach(function (x) {
+      var q = x.getBoundingClientRect();
+      if (q.height < 8 || x.offsetParent === null) return;
+      if (q.top < end - 16 && q.bottom > end + 2) goesOn = true;
+      if (q.bottom <= end + 2 && (!last || q.bottom > last.bottom)) last = { at: x, top: q.top, bottom: q.bottom };
+    });
+    if (goesOn || !last || last.at === document.activeElement) return 0;
+    return end - (last.top + (last.bottom - last.top) * 0.6);
+  }
   function endInRow(b) {
     var s = scroller(b);
     if (!s) return;
     if (s.scrollHeight <= s.scrollTop + s.clientHeight + 1) return;
     var end = s.getBoundingClientRect().bottom, acts = s === b.panel && b.panel.querySelector(".acts");
     if (acts && acts.getBoundingClientRect().top < end - 16) return;
-    var last = null, goesOn = false, held = document.activeElement;
-    $$(PARTS, b.body).forEach(function (x) {
-      var q = x.getBoundingClientRect();
-      if (q.height < 8 || x.offsetParent === null) return;
-      if (q.top < end - 16 && q.bottom > end + 2) goesOn = true;
-      if (q.bottom <= end + 2 && (!last || q.bottom > last.bottom)) last = { at: x, top: q.top, bottom: q.bottom };
-    });
-    if (goesOn || !last || last.at === held) return;
-    var less = end - (last.top + (last.bottom - last.top) * 0.6);
-    if (s.clientHeight - less < LINES * line(b.body)) return;
+    var less = overRow(b.body, end);
+    if (!less || s.clientHeight - less < LINES * line(b.body)) return;
     var tall = b.panel.getBoundingClientRect().height;
     s.style.maxHeight = Math.floor(s.getBoundingClientRect().height - less) + "px";
     if (less <= 1 || b.panel.getBoundingClientRect().height <= tall - less / 2) return;
@@ -580,6 +583,6 @@
   window.MtgBox = {
     open: openBox, openElement: openElement, confirm: confirm, button: boxButton, setText: setText,
     close: function () { closeBox(true); }, isOpen: function () { return !!box; },
-    current: function () { return box; }, dress: dress, reload: reload, keepOrder: keepOrder
+    current: function () { return box; }, dress: dress, reload: reload, keepOrder: keepOrder, overRow: overRow
   };
 })();

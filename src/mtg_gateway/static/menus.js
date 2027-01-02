@@ -262,7 +262,7 @@
       var body = el("div", "stack");
       var n = info.cards || 0;
       body.appendChild(el("p", null, "This deletes the deck (" + n + " card" + (n === 1 ? "" : "s") + ") from your Archidekt account. "
-        + "Archidekt has no undo for a deleted deck. A snapshot stays under History, and History can make a new deck from it."));
+        + "A snapshot stays under History, and History can make a new deck from it. Archidekt has no undo for a deleted deck."));
       var input = textInput("", { maxlength: 200, placeholder: name, shorter: "Deck name|Name" });
       body.appendChild(field("Type the deck's name to confirm", input, "mb-typed"));
       var ok = Box.button("Delete this deck", "danger", function () {

@@ -91,6 +91,8 @@ CSS = """
 .fm .fm-why > span{flex:1 1 14rem;color:var(--text-muted);font-size:.9rem}
 .fm .ui-head.phead .acts .btn{margin:0}
 .fm .list-head{margin-top:1rem}
+@container (min-width:38.01em){ .fm .ui-table .fm-n{padding-right:14px} }
+.fm .ui-head.phead .acts .btn{padding-inline:min(.875rem,5.5vw)}
 .fm .ui-table a.tr:hover .t,.fm .ui-table a.tr:focus-visible .t{text-decoration:underline}
 .fm .ui-table a.tr:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .fm .ui-table .t{font-weight:700}
@@ -351,7 +353,7 @@ def threads_html(got: dict[str, Any], *, strip: str = "") -> str:
     )
     table = (
         ui.table_open(
-            "minmax(0,2.6fr) 9rem 5rem 11rem",
+            "minmax(0,2.6fr) 9rem calc(5rem + 14px) 11rem",
             "minmax(0,1fr) 11rem",
             "minmax(0,1fr)",
             cls="fm-threads stk",

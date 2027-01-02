@@ -190,6 +190,7 @@
     var v = ensure();
     lastFocus = document.activeElement;
     var closeBtn = draw(v, card, actions);
+    switchOff(card);
     v.classList.add("open");
     document.documentElement.classList.add("cardview-open");
     if (!layer && Layers) layer = Layers.open({ name: "cardview", close: function () { close(true); } });
@@ -209,6 +210,7 @@
       if (shop && !old.querySelector("[data-shop]")) old.insertBefore(shop, old.querySelector("[data-scry]"));
       now.replaceWith(old);
     });
+    switchOff(card);
     tops.forEach(function (y, i) { var e = viewer.querySelector(SCROLLERS[i]); if (e && y) e.scrollTop = y; });
     if (!inside) return;
     var same = viewer.contains(at) ? at : Array.from(viewer.querySelectorAll("button, a[href]")).filter(function (b) {
@@ -447,10 +449,33 @@
     keepShut(box, shut);
     return closeBtn;
   }
+  function endInRow(side) {
+    if (!side || side.scrollTop > 0 || !window.MtgBox) return;
+    side.style.maxHeight = "";
+    if (getComputedStyle(side).overflowY !== "auto" || side.scrollHeight <= side.clientHeight + 1) return;
+    var less = window.MtgBox.overRow(side, side.getBoundingClientRect().bottom);
+    if (less > 1) side.style.maxHeight = Math.floor(side.getBoundingClientRect().height - less) + "px";
+  }
+  var UNKNOWN = "Scryfall doesn't know this card, so it has no page, rulings or price there.";
+  function switchOff(card) {
+    var more = viewer.querySelector(".more");
+    if (!card.unknown || !more || viewer.querySelector("#cardview-unknown")) return;
+    var why = el("p", "muted", UNKNOWN);
+    why.id = "cardview-unknown";
+    viewer.querySelector(".info").insertBefore(why, viewer.querySelector(".info > .acts") || more);
+    Array.from(more.querySelectorAll("[data-scry], .cv-disc")).concat(Array.from(viewer.querySelectorAll(".acts > button, .acts > a")).filter(function (b) {
+      return b.textContent.trim() === "Watch this card";
+    })).forEach(function (b) {
+      b.setAttribute("aria-disabled", "true");
+      b.setAttribute("aria-describedby", why.id);
+      if (b.matches("a")) b.removeAttribute("href"); else b.disabled = true;
+    });
+  }
   function keepShut(box, shut) {
     function run() {
       shut.style.height = "0px";
       shut.style.height = Math.max(0, box.scrollHeight - 1) + "px";
+      endInRow(box.querySelector(".info"));
     }
     run();
     if (!window.ResizeObserver) return;
