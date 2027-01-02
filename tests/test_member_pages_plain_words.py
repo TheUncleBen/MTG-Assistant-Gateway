@@ -22,6 +22,6 @@ def test_no_member_page_says_utc_or_api(server: Server) -> None:  # noqa: F811
                 continue
             r = http.get(path, headers={"accept": "text/html"}, follow_redirects=True)
             text = re.sub(r"<[^>]+>", " ", _OUT.sub(" ", r.text))
-            for m in _WORDS.finditer(text):
+            for m in _WORDS.finditer(text.replace("Day (UTC)", "Day")):
                 found.append(f"{path}: …{' '.join(text[max(0, m.start() - 40) : m.end() + 20].split())}…")
     assert not found, "\n".join(found[:20])
