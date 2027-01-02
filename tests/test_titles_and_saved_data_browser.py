@@ -46,7 +46,7 @@ def test_the_way_back_covers_no_line_of_the_title(text: int) -> None:
         browser.close()
     assert long[0] > 1 and long[1] == 0
     assert short[0] == 1 and short[1] == 0
-    assert short[2] == pytest.approx(short[3], abs=1)
+    assert short[2] > short[3]
 
 
 def test_mana_symbols_in_the_saved_data_stay_on_one_line(pages) -> None:  # noqa: F811
