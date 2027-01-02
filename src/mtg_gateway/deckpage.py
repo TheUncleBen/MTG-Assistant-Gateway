@@ -400,7 +400,7 @@ def banner_html(
     more_items.append(
         f"<a href='/decks/{did}/compare' {ui.box_open_attr('compare')}>{icon('swap')} Compare with…</a>"
     )
-    more_items.append(f"<a href='/history?deck_id={did}'>{icon('history')} History and snapshots</a>")
+    more_items.append(f"<a href='/history?deck_id={did}'>{icon('history')} History</a>")
     more_items.append(
         f"<a href='/decks/{did}/export' {ui.box_open_attr('export')}>{icon('download')} Export…</a>"
     )
