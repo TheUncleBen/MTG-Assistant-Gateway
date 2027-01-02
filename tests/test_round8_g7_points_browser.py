@@ -50,6 +50,7 @@ def test_every_section_of_admin_settings_ends_with_the_way_back(site: Any, key: 
             assert section["y"] < back["y"] and back["h"] >= 43.9
             assert section["b"] - back["b"] <= (60 if large else 30), (section, back)
             assert back["x"] >= section["x"] and back["r"] <= section["r"]
+        assert {n for _w, n in page.evaluate(LINES, ".set-back > a")} == {1}
         last = page.locator(".set-back > a").last
         last.scroll_into_view_if_needed()
         last.click()
@@ -88,6 +89,11 @@ def test_a_name_beside_its_switch_takes_two_lines_at_most(site: Any, key: str) -
         for row in page.locator(".set-row.sw.name-over").all():
             name, switch = (row.locator(s).bounding_box() for s in (".set-label", ".set-ctl .track"))
             assert switch["y"] >= name["y"] + name["height"] - 1
+            widths = row.locator(".set-label").evaluate(
+                "(n) => { const g = document.createRange(); g.selectNodeContents(n);"
+                " return [...g.getClientRects()].map((r) => r.width); }"
+            )
+            assert min(widths) >= max(widths) * 0.6, widths
     with on_display(site, key, "/account/details/email", True) as page:
         assert [x for x in page.evaluate(LINES, ".ui-row.sw .lab") if x[1] > 2] == []
         assert [x for x in page.evaluate(LINES, ".ui-row.sw .help") if x[1] > 3] == []
@@ -127,10 +133,14 @@ def test_on_a_phone_the_picture_and_its_button_share_a_line_at_twice_the_text_si
 ) -> None:
     with on_display(site, key, "/account/details/profile?picture=1", True) as page:
         picture, button = (boxes(page, s)[0] for s in (".pr-box .big", "#pr-pick"))
-        text = boxes(page, ".pr-box .mtgbox-body > p, .pr-box p")[0]
-        bar = boxes(page, ".pr-box h2")[0]
+        text, bar = boxes(page, ".pr-box .body > p")[0], boxes(page, ".pr-box .body")[0]
+        line = page.evaluate(
+            "parseFloat(getComputedStyle(document.querySelector('.pr-box .body > p')).fontSize)"
+        )
+        assert page.evaluate("document.activeElement.closest('.pr-pick') !== null")
+        assert button["y"] >= bar["y"] and button["b"] <= bar["b"] - 20
         assert picture["r"] < button["x"] and picture["y"] < button["b"] and button["y"] < picture["b"]
-        assert text["b"] > bar["b"]
+        assert text["b"] - bar["y"] >= line * 1.4
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
@@ -163,6 +173,9 @@ def test_save_shares_the_line_of_the_first_name_in_the_app(site: Any, key: str, 
         helps = boxes(page, "#pr-f .help")[0]
         assert helps["y"] >= save["b"] - 1
         assert page.evaluate(LINES, "#pr-f .lab")[0][1] == 1
+        assert page.get_by_role("button", name="Save profile").count() == 1
+        if key in ("app", "fold-cover"):
+            assert save["h"] <= (72 if large else 46)
         picture, user = boxes(page, "#pr-f .pr-me")[0], boxes(page, "#pr-f .ui-row:not(.pr-pic)")[0]
         assert user["y"] - picture["b"] >= 6
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

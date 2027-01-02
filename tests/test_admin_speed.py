@@ -44,7 +44,9 @@ def test_the_card_says_why_each_slow_page_was_slow() -> None:
     assert "22 views, 2 slower than 3\u00a0s" in card
     assert "/users/{username}" not in _unbroken(card) and "Member page" in card
     assert "waiting for a turn with Archidekt" in card
-    assert "/decks/{deck_id}" not in _unbroken(card) and "Most of it: Archidekt answering slowly" in card
+    assert (
+        "/decks/{deck_id}" not in _unbroken(card) and "The largest part: Archidekt answering slowly" in card
+    )
     assert "Archidekt failed or asked to slow down 2 times" in card
     assert "a restart starts it again" in card
     empty = _speed_card(SpeedLog().summary())
@@ -92,7 +94,7 @@ def test_the_card_shows_the_identity_providers_share() -> None:
     card = _speed_card(d)
     assert "Identity provider" in card and "1.6\u00a0s asking whether members may still come in" in card
     assert "Identity provider: 0.8\u00a0s on average" in card
-    assert "Most of it: asking the identity provider" in card
+    assert "The largest part: asking the identity provider" in card
 
 
 async def test_a_page_views_identity_provider_time_is_logged(monkeypatch) -> None:

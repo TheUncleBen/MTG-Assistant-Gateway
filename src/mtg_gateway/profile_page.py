@@ -123,7 +123,9 @@ html body.app .acc #pr-f > .pr-pic{display:contents}
 html body.app .acc #pr-f > .pr-pic > .ctl{padding-bottom:.6rem}
 html body.app .acc #pr-f > .pr-pic > .lab{grid-area:1 / 1;align-self:center;margin:0}
 html body.app .acc #pr-f > .form-save{grid-area:1 / 2;margin:0;min-width:min-content}
-html body.app .acc #pr-f > .form-save > button{flex:0 1 auto;min-width:0;white-space:normal}
+@media (max-width:599.98px){html body.app .acc #pr-f .save-rest{position:absolute;width:1px;height:1px;
+  overflow:hidden;clip-path:inset(50%)}}
+html body.app .acc #pr-f > .form-save > button{position:relative;flex:0 1 auto;min-width:0;white-space:normal}
 .acc .pr-two{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
 
 .acc .pr-two > form{min-width:0}
@@ -131,13 +133,14 @@ html body.app .acc #pr-f > .form-save > button{flex:0 1 auto;min-width:0;white-s
   vertical-align:-2px}
 .acc .card .notice{margin:.5rem 0}
 .pr-box .pr-me{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:.75rem 0}
-.pr-box .pr-pick{flex:1 1 12em;min-width:0}
+.pr-box .pr-pick{position:relative;flex:1 1 12em;min-width:0}
 @media (min-width:600px){.pr-box .pr-pick{flex:0 1 auto}}
 @media (max-width:599.98px){.pr-box .pr-me{flex-wrap:nowrap;gap:.75rem}.pr-box .pr-pick{flex:1 1 0}
   .pr-box .pr-pick > .btn-plain{width:100%;justify-content:center}}
 @media (scripting:none){.pr-box #pr-pick,.pr-box #pr-filename{display:none}
   .pr-box .pr-file.pr-file{position:static;width:100%;height:auto;opacity:1}}
-.pr-box .pr-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.pr-box .pr-file{position:absolute;display:block;width:1px;height:1px;opacity:0;overflow:hidden}
+.pr-box .pr-pick:has(#pr-file:focus-visible) > .btn-plain{outline:2px solid var(--focus);outline-offset:2px}
 .pr-box .pr-name{color:var(--text-muted);font-size:.9rem;margin:.3rem 0 0;overflow-wrap:break-word}
 
 @media (max-width:599.98px){.acc .ui-row{grid-template-columns:minmax(0,1fr)}
@@ -334,9 +337,10 @@ def picture_box(csrf_in: str, username: str, *, open: bool, error: str = "") -> 
         f"<form id='pr-pic-f' method='post' action='/account/picture' enctype='multipart/form-data'>{csrf_in}"
         "<div class='pr-me'><span class='big' id='pr-preview' aria-hidden='true'>"
         f"{esc(_initial(username))}</span>"
-        "<div class='pr-pick'><input type='file' id='pr-file' name='picture' accept='image/jpeg,image/png' "
-        "class='pr-file' aria-label='Picture'>"
+        "<div class='pr-pick'>"
         f"<button type='button' class='btn-plain' id='pr-pick'>{icon('image')} Choose a picture…</button>"
+        "<input type='file' id='pr-file' name='picture' accept='image/jpeg,image/png' "
+        "class='pr-file' aria-label='Picture'>"
         "<p class='pr-name' id='pr-filename'>No picture chosen yet</p>"
         "<noscript><p class='muted small'>Choose the file above, then press Use this picture.</p></noscript>"
         "</div></div>"
@@ -470,8 +474,8 @@ def cards(
         + "<div class='ui-row full'><p class='lab'><label for='pr-bio'>Bio</label></p><div class='ctl'>"
         f"<textarea id='pr-bio' class='pr-bio' name='bio' rows='4' maxlength='{profile.BIO_MAX}'>{esc(bio)}"
         "</textarea></div></div>"
-        f"<div class='ui-actions form-save'><button class='primary'>Save profile</button>"
-        "</div>"
+        "<div class='ui-actions form-save'><button class='primary'>Save"
+        "<span class='save-rest'> profile</span></button></div>"
         "</form>"
         + _hist()
         + picture_box(

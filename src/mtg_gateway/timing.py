@@ -98,6 +98,7 @@ class SpeedLog:
                     "slow": sum(1 for r in rs if r.seconds > slow),
                     "p95": p95,
                     "max": times[-1],
+                    "mean": sum(times) / len(times),
                     "pacer": sum(r.pacer for r in rs) / len(rs),
                     "archidekt": sum(max(0.0, r.archidekt - r.pacer) for r in rs) / len(rs),
                     "failures": sum(r.failures for r in rs),
