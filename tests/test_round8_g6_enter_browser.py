@@ -131,3 +131,20 @@ def test_enter_held_down_stops_at_a_question_outside_a_box(browser, rows) -> Non
         page.keyboard.up("Enter")
         page.keyboard.press("Enter")
         assert page.evaluate("window.__gone") == 1
+
+
+def test_enter_held_on_clone_deck_opens_the_box_and_copies_nothing(browser, rows) -> None:
+    with at(browser, rows, "/decks/42", 1280, 800) as page:
+        sent: list[str] = []
+        page.route("**/decks/42/clone", lambda r: (sent.append(r.request.method), r.fulfill(status=204)))
+        opener = page.locator("button:visible, a:visible", has_text="Clone deck").first
+        opener.focus()
+        page.keyboard.down("Enter")
+        box(page).locator("input[type=text]").first.wait_for()
+        for _ in range(8):
+            page.keyboard.down("Enter")
+            redrawn(page)
+        page.keyboard.up("Enter")
+        assert sent == []
+        box(page).locator("input[type=text]").first.press("Enter")
+        poll(page, lambda: len(sent) == 1)
