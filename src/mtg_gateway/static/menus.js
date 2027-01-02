@@ -914,6 +914,7 @@
     if (!View || !View.open) { Menu.whenClosed(function () { location.href = "/cards?q=" + enc(name); }); return; }
     var search = el("a", "btn", "Search cards");
     search.href = "/cards?q=" + enc(name);
+    search.insertBefore(Menu.icon("search"), search.firstChild);
     View.openRead(View.fromElement(b), [search]);
   }
   window.addEventListener("click", function (e) {

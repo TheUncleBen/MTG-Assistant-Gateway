@@ -266,6 +266,7 @@
     if (waits) reveal(waits, b);
   }
   var PARTS = "input:not([type=hidden]), select, textarea, .msel-btn, .pickm-btn, summary, button, .btn, p, li, label, h3";
+  var WAITS = "input[type=checkbox][required]";
   function overRow(body, end) {
     var last = null, goesOn = false;
     $$(PARTS, body).forEach(function (x) {
@@ -274,7 +275,7 @@
       if (q.top < end - 16 && q.bottom > end + 2) goesOn = true;
       if (q.bottom <= end + 2 && (!last || q.bottom > last.bottom)) last = { at: x, top: q.top, bottom: q.bottom };
     });
-    if (goesOn || !last || last.at === document.activeElement) return 0;
+    if (goesOn || !last || last.at === document.activeElement || last.at.matches(WAITS) || last.at.querySelector(WAITS)) return 0;
     return end - (last.top + (last.bottom - last.top) * 0.6);
   }
   function endInRow(b) {

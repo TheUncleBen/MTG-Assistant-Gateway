@@ -213,7 +213,7 @@ def test_a_deck_delete_is_never_offered_apply_from_the_list(visit) -> None:
     delete = rows.filter(has=page.locator("input[data-risk=destructive]")).first
     delete.locator("a.kebab").click()
     items = [t.strip() for t in page.locator(MENU_ITEMS).all_inner_texts()]
-    assert "Reject" in items and "Review" in items and "Apply" not in items
+    assert "Reject…" in items and "Review" in items and "Apply" not in items
     page.keyboard.press("Escape")
     expect(page.locator(".ctxmenu")).to_have_count(0)
     rows.filter(has_text="Arcane Signet").first.locator("a.kebab").click()

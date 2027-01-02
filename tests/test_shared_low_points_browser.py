@@ -182,10 +182,10 @@ def test_two_sentences_in_a_box_stand_apart_and_nothing_is_drawn_below_them(visi
 
 def test_the_question_before_an_undo_is_as_high_as_its_words(visit) -> None:
     heights = []
-    for wide in ("brief", True):
+    for wide in (False, True):
         page = _box(visit, 360, wide=wide)
         heights.append(page.evaluate("() => document.querySelector('.mtgbox:has(#probe)').offsetHeight"))
-    assert heights[0] < 300 < heights[1], heights
+    assert heights[0] == heights[1] < 300, heights
 
 
 @pytest.mark.parametrize("text", [1, 2])

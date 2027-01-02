@@ -300,17 +300,17 @@ def test_the_order_of_the_printings_has_the_sort_picture(at: Callable[..., Any])
         assert prices[0] == "$0.95"
 
 
-def test_the_main_button_of_a_printing_stands_last(at: Callable[..., Any]) -> None:
+def test_the_main_button_of_a_printing_leads_where_they_stack(at: Callable[..., Any]) -> None:
     order = (
         "() => [...document.querySelectorAll('.ppacts > *')].filter(e => e.offsetWidth)"
         ".map(e => e.textContent)"
     )
     with at("/decks/42", 1280) as page:
         _printings(page)
-        assert page.evaluate(order) == ["Watch this printing", "Use this printing"]
+        assert page.evaluate(order) == ["Use this printing", "Watch this printing"]
         page.locator(".ppwatch").click()
         expect(page.locator(".ppwatched")).to_be_visible()
-        assert page.evaluate(order) == ["On your watchlist", "Open the watchlist", "Use this printing"]
+        assert page.evaluate(order) == ["Use this printing", "On your watchlist", "Open the watchlist"]
 
 
 def test_the_tags_of_a_printing_differ_from_their_tile(at: Callable[..., Any]) -> None:

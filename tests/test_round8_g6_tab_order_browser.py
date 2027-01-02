@@ -62,7 +62,7 @@ def test_tab_goes_down_through_stacked_buttons_and_back_in_a_wide_box(browser, r
         grow(page)
         pick(page, DECK, "Delete")
         field = box(page).locator("#mb-typed")
-        field.fill(field.get_attribute("placeholder"))
+        field.fill("Sample Commander Deck")
         redrawn(page)
         seen = []
         for _ in range(2):

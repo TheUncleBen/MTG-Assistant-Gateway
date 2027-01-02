@@ -53,7 +53,7 @@ def test_enter_deletes_nothing(browser, rows) -> None:
         page.on("request", lambda r: sent.append(r.url) if r.method == "POST" else None)
         pick(page, DECK, "Delete")
         field = box(page).locator("#mb-typed")
-        field.fill(field.get_attribute("placeholder"))
+        field.fill("Sample Commander Deck")
         sent.clear()
         field.press("Enter")
         redrawn(page)

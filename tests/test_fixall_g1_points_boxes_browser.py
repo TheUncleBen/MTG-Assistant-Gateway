@@ -107,9 +107,11 @@ def test_two_buttons_of_a_box_on_a_phone_are_equal_and_the_main_one_leads(
 ) -> None:
     page = go("/decks", width)
     _scale(page, mode)
-    no, yes = _box(page, "Rename this deck", 2, SAVE)["acts"]
-    assert no["w"] == pytest.approx(yes["w"], abs=1), (no, yes)
-    assert yes["b"] <= no["t"] or yes["l"] >= no["r"], (no, yes)
+    _box(page, "Rename this deck", 2, SAVE)
+    acts = page.locator(".mtgbox-scrim .acts")
+    yes, no = (acts.locator(s).bounding_box() for s in (".primary", "button:not(.primary)"))
+    assert no["width"] == pytest.approx(yes["width"], abs=1), (no, yes)
+    assert yes["y"] + yes["height"] <= no["y"] or yes["x"] >= no["x"] + no["width"], (no, yes)
 
 
 @pytest.mark.parametrize(
@@ -118,8 +120,8 @@ def test_two_buttons_of_a_box_on_a_phone_are_equal_and_the_main_one_leads(
         ("Add to deck", "Create"),
         ("Save changes", "Apply"),
         ("Delete everything", "Remove"),
-        ("Move here", "Replace"),
-        ("Stop watching", "Reject"),
+        ("Swap the two", "Replace"),
+        ("Withdraw", "Reject"),
     ],
 )
 def test_the_main_button_of_a_box_has_the_picture_of_its_verb(go, words: str, like: str) -> None:  # noqa: F811

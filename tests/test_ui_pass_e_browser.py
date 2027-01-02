@@ -357,7 +357,7 @@ def test_comment_menus_the_vote_button_and_the_post_reply_icon(server: Server) -
         assert abs(who["r"] - kebab["r"]) <= 2, (who, kebab)
         assert kebab["w"] >= 44 and kebab["h"] >= 44
         vote = page.locator("#comments .cmt .acts button.vote").first
-        assert vote.locator("svg.i path").get_attribute("d") == "M6 15l6-6 6 6"
+        assert vote.locator("svg.i path").get_attribute("d") == "M12 20V5M6 11l6-6 6 6"
         assert vote.get_attribute("aria-label").startswith("Vote up (")
         assert "+" not in vote.inner_text()
         open_page(page, f"{server.base}/forum/thread/700002")

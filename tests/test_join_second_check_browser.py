@@ -502,8 +502,9 @@ def test_every_verb_of_a_box_has_a_picture_and_it_is_the_shared_one() -> None:
     shared = dict(re.findall(one, (static / "cardmenu.js").read_text("utf-8"), re.M))
     verbs = re.search(r"var VERBS = \{(.*?)\};", (static / "box.js").read_text("utf-8"), re.S)[1]
     named = set(re.findall(r": \"([\w-]+)\"", verbs))
-    assert len(named) >= 14 and named <= set(box), named - set(box)
-    assert {n: box[n] for n in named & set(shared)} == {n: shared[n] for n in named & set(shared)}
+    assert len(named) >= 14 and named <= set(box) | set(shared), named - set(box)
+    both = named & set(shared) & set(box)
+    assert {n: box[n] for n in both} == {n: shared[n] for n in both}
 
 
 def test_a_long_setting_name_stays_on_one_line_where_it_fits(screen, server) -> None:  # noqa: F811

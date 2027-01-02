@@ -458,14 +458,14 @@
     if (low && low <= end && low > end - less - 4) return;
     if (less > 1) side.style.maxHeight = Math.floor(side.getBoundingClientRect().height - less) + "px";
   }
-  var UNKNOWN = "Scryfall doesn't know this card, so it has no page, rulings or price there.";
+  var UNKNOWN = "Scryfall doesn't know this card, so it has no page or rulings there.";
   function switchOff(card) {
     var more = viewer.querySelector(".more");
     if (!card.unknown || !more || viewer.querySelector("#cardview-unknown")) return;
     var why = el("p", "muted", UNKNOWN);
     why.id = "cardview-unknown";
     viewer.querySelector(".info").insertBefore(why, viewer.querySelector(".info > .acts") || more);
-    Array.from(more.querySelectorAll("[data-scry], .cv-disc")).concat(Array.from(viewer.querySelectorAll(".acts > button, .acts > a")).filter(function (b) {
+    Array.from(more.querySelectorAll("[data-scry], [aria-controls=cardview-rulings]")).concat(Array.from(viewer.querySelectorAll(".acts > button, .acts > a")).filter(function (b) {
       return b.textContent.trim() === "Watch this card";
     })).forEach(function (b) {
       b.setAttribute("aria-disabled", "true");
