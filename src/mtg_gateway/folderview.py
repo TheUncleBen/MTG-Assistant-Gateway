@@ -345,7 +345,7 @@ ul.decklist .deck.pkg-extra .info.plain{min-height:75px}
 .fv-area .empty{margin:0;color:var(--text-muted)}
 .fv-area ul.decklist{margin-bottom:0}
 ul.folderlist{display:grid;gap:10px;margin:0}
-ul.folderlist.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))}
+ul.folderlist.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(15rem,var(--name-room,0px))),1fr))}
 ul.folderlist.list{grid-template-columns:minmax(0,1fr);gap:.5rem}
 ul.folderlist .folder,ul.folderlist .folder a,ul.folderlist .text{min-width:0}
 ul.folderlist .folder a{display:flex;align-items:center;gap:.75rem;min-height:64px;
@@ -359,11 +359,10 @@ ul.folderlist .folder{container-type:inline-size}
 ul.folderlist .folder a.wide-word{flex-wrap:wrap;align-content:flex-start}
 ul.folderlist .folder a.wide-word .text{flex:1 1 100%}
 @container (max-width:16em){
-  ul.folderlist .folder a{flex-wrap:wrap;align-content:flex-start}
-  ul.folderlist .folder a .text{flex:1 1 100%} }
-html ul.folderlist .folder:has(> a.wide-word) > .kebab.ww-trail{
-  top:calc(1.85rem + 1px - var(--ctl) / 2) !important;right:.4rem !important}
-ul.folderlist .folder a.wide-word .ww-room{padding-right:0 !important}
+  ul.folderlist:not(.measured) .folder a{flex-wrap:wrap;align-content:flex-start}
+  ul.folderlist:not(.measured) .folder a .text{flex:1 1 100%} }
+ul.folderlist .folder > a.wide-word{padding-right:.85rem}
+ul.folderlist .folder > a.wide-word ~ .kebab{top:calc(1.85rem + 1px - var(--ctl) / 2);transform:none}
 ul.folderlist .folder a:hover{border-color:var(--text-muted)}
 ul.folderlist .folder a:hover .name{text-decoration:underline}
 ul.folderlist .folder a:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
