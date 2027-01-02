@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from .test_viewer_menus_printings_browser import at, browser, grow, picker, site
-from .waits import redrawn, settled
+from .waits import redrawn, resize, settled
 
 __all__ = ["browser", "site"]
 
@@ -81,3 +81,20 @@ def test_a_finish_stays_in_sight_when_the_buttons_grow(browser, site, width, hei
             redrawn(page)
             kind, seen, *where = page.evaluate(BEHIND)
             assert kind == "radio" and seen, (key, where)
+
+
+@pytest.mark.parametrize("change", [(0, -60), (0, 60), (-40, 0)])
+def test_a_new_window_size_leaves_the_pane_where_the_reader_scrolled_it(browser, site, change) -> None:
+    with at(browser, site, "/decks/42", 360, 780) as page:
+        picker(page, ", deck: true, onWatch: () => Promise.resolve()")
+        page.locator(".pptile").first.wait_for()
+        page.locator(".pptile").nth(2).click()
+        grow(page)
+        settled(page)
+        page.locator(".printpick .ppfin input").first.focus()
+        pane = "document.querySelector('.printpick .pppreview')"
+        page.evaluate(f"() => {{ {pane}.scrollTop = 0; }}")
+        redrawn(page)
+        resize(page, {"width": 360 + change[0], "height": 780 + change[1]})
+        redrawn(page)
+        assert page.evaluate(f"() => {pane}.scrollTop") == 0

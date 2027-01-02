@@ -1001,8 +1001,10 @@
     if (window.ResizeObserver) {
       if (st.actsSize) st.actsSize.disconnect();
       st.actsSize = new ResizeObserver(function () {
-        var at = document.activeElement;
+        var at = document.activeElement, was = st.actsWere, seen = window.innerWidth + "x" + window.innerHeight;
         pinActs(pv, acts);
+        st.actsWere = { high: acts.offsetHeight, seen: seen };
+        if (!was || was.seen !== seen || acts.offsetHeight <= was.high) return;
         if (at && pv.contains(at) && !acts.contains(at)) at.scrollIntoView({ block: "nearest" });
       });
       st.actsSize.observe(acts);
