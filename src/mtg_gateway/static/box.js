@@ -32,7 +32,7 @@
     ok: "check", done: "check", yes: "check",
     move: "moveto", swap: "swap", replace: "swap", compare: "swap",
     "delete": "trash", remove: "trash", clear: "trash", forget: "trash",
-    stop: "x", "stop watching": "eye-off", withdraw: "x", delist: "x", reject: "x", disconnect: "x", unlink: "x", revoke: "x", disable: "x", leave: "x",
+    stop: "x", "stop watching": "eye-off", withdraw: "x", delist: "x", reject: "x", disconnect: "x", unlink: "x", revoke: "lock", disable: "x", leave: "x",
     review: "proposals", open: "next", show: "next", check: "check", watch: "eye", "make it public": "user",
     post: "send", send: "send", report: "flag", next: "next", undo: "undo", put: "undo",
     bookmark: "bookmark", clone: "clone", copy: "copy", download: "download", "make the pdf": "download",

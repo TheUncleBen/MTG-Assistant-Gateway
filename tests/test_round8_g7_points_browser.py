@@ -361,3 +361,39 @@ def test_an_empty_list_and_the_line_of_visibility_have_the_room_of_the_other_car
         )
     assert looks[".ygrp > .ui-empty"] == looks[".yme"]
     assert looks["#visibility"] == looks[".toolbar.panel.compact"]
+
+
+@pytest.mark.parametrize("day", ["Dec 28, 2026", "May 30, 2026", "Mar 26, 2026"])
+@pytest.mark.parametrize("key", ["phone", "app", "fold-cover"])
+def test_the_day_of_a_card_with_a_very_long_word_stands_on_one_line(site: Any, key: str, day: str) -> None:
+    with on_display(site, key, "/history/models", True) as page:
+        page.evaluate(
+            "(d) => document.querySelectorAll('.mm-when .ui-when').forEach((e) => { e.textContent = d; })",
+            day,
+        )
+        redrawn(page)
+        assert page.locator(".mm-item.wide-word").count()
+        assert {n for _w, n in page.evaluate(LINES, ".mm-item .mm-when")} == {1}
+        rows = page.evaluate(
+            """() => [...document.querySelectorAll('.mm-item')].map((i) => {
+              const b = (s) => i.querySelector(s).getBoundingClientRect(), g = document.createRange();
+              g.selectNodeContents(i.querySelector('.mm-when'));
+              const w = g.getBoundingClientRect(), a = b('.mm-sum .chev'), d = b(':scope > .kebab svg');
+              return [i.classList.contains('wide-word') ? a.left - w.right : 9, a.right, d.left]; })"""
+        )
+        assert all(room >= 0 and arrow <= dots + 8 for room, arrow, dots in rows), rows
+        assert len({round(arrow) for _room, arrow, _dots in rows}) == 1, rows
+
+
+def test_revoke_has_one_picture_in_the_menu_and_in_its_box(show: Any) -> None:
+    page = show("/admin/users", LAPTOP)
+    page.locator(".tr.mem .kebab").first.click()
+    row = page.locator("[role=menuitem]", has_text="Revoke tokens and sessions").first
+    menu = row.locator("svg").inner_html()
+    row.click()
+    button = page.locator("button.danger, .btn-danger", has_text="Revoke tokens and sessions").locator(
+        "visible=true"
+    )
+    button.first.wait_for()
+    assert button.first.locator("svg").inner_html() == menu
+    page.keyboard.press("Escape")
