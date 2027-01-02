@@ -626,3 +626,34 @@ def test_an_opened_card_model_fits_its_frame_without_scripts(site: Any) -> None:
             assert not item.locator(".mm-acts > button:visible, .kebab:visible").count(), width
             ctx.close()
         browser.close()
+
+
+DETAILS_LINES = """() => [...document.querySelectorAll('.rv-page .ig-info > summary')]
+  .filter(s => s.getClientRects().length).map(s => {
+    const n = s.querySelector('.n'), d = s.querySelector('.disc'), b = e => e.getBoundingClientRect();
+    const words = document.createRange(); words.selectNodeContents(n);
+    const tops = new Set([...words.getClientRects()].map(r => Math.round(r.top)));
+    const probe = n.cloneNode(true);
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;width:max-content';
+    n.parentElement.append(probe);
+    const gap = parseFloat(getComputedStyle(n.parentElement).columnGap);
+    const need = b(probe).width + gap + b(d).width;
+    probe.remove();
+    return {below: b(d).top >= b(n).bottom - 3, lines: tops.size, wide: b(n).width / b(s).width,
+      fits: need <= b(s).width + 1, inside: b(d).right <= b(s).right + 1}; })"""
+
+
+@pytest.mark.parametrize("width", [320, PHONE, 412, 600, F673, 720, F884, OPEN])
+@pytest.mark.parametrize("large", [False, True])
+def test_a_count_without_room_beside_details_has_its_own_line_in_every_row(
+    show: Any, width: int, large: bool
+) -> None:
+    page = show(REPORT, width, large)
+    below = len(page.evaluate(DETAILS_LINES)) and not all(r["fits"] for r in page.evaluate(DETAILS_LINES))
+    poll(page, lambda: {r["below"] for r in page.evaluate(DETAILS_LINES)} == {below})
+    rows = page.evaluate(DETAILS_LINES)
+    assert len(rows) >= 3 and all(r["inside"] for r in rows), rows
+    if below:
+        assert all(r["wide"] > 0.99 for r in rows), rows
+    else:
+        assert all(r["lines"] == 1 for r in rows), rows
