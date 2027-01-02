@@ -326,12 +326,15 @@ async def test_a_refused_restore_says_what_was_saved(stack: Stack, step: int, of
     assert ("Categories saved before it stopped: “Ramp”, “Draw”" in str(told.value)) is offered
 
 
-async def test_a_version_is_not_kept_for_a_rest_that_is_not_offered(stack: Stack) -> None:
+@pytest.mark.parametrize("cut_off", [False, True])
+async def test_a_version_is_not_kept_for_a_rest_that_is_not_offered(stack: Stack, cut_off: bool) -> None:
     _token, snapshot, _want = await reprinted(stack, 3)
     db, sub, decks = stack.gw.db, stack.h.idp.user["sub"], stack.gw.decks
     pid = await stopped(stack, 4, snapshot)
     db.edit_proposal_result(pid, sub, lambda r: {**r, "sent_entries": 0, "categories_saved": []})
     db.edit_proposal_result(pid, sub, lambda r: {k: v for k, v in r.items() if k != "answer_lost"})
+    if cut_off:
+        db.edit_proposal_result(pid, sub, lambda r: {**r, "error": "interrupted", "read_back": "none"})
     assert not decks.describe(sub, pid).get("rest_offered")
     with db.tx() as c:
         c.execute("DELETE FROM job_runs")
