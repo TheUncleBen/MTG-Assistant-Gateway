@@ -264,7 +264,7 @@ def test_the_main_one_of_three_buttons_never_stands_below_the_others(go, width: 
 
 def test_the_room_between_two_groups_of_buttons_stays(go) -> None:  # noqa: F811
     page = go("/decks", 1280)
-    _box(page, "Your help request", 2, [["Delist", "btn"], ["Close", "btn"], ["Save", "primary"]])
+    _box(page, "Your help request", 2, [["Take it off", "btn"], ["Close", "btn"], ["Save", "primary"]])
     page.evaluate(
         """() => { const s = document.createElement('span'); s.className = 'dx-gap';
           s.style.flex = '1 1 auto';

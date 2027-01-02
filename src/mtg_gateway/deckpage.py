@@ -494,7 +494,7 @@ EXPORT_FILES = (
 EXPORT_LOSES = {
     "exp-arch": "Without the companion mark, notes, own mana values and chosen back faces.",
     "exp-main": "Names and counts only, without the maybeboard.",
-    "exp-side": "Without tags, the companion mark and notes.",
+    "exp-side": "Without tags, the companion mark, notes, own mana values and chosen back faces.",
 }
 
 
@@ -555,8 +555,8 @@ def export_box_html(deck: Deck, *, open: bool = False, pdf: bool = False) -> str
         "<p class='muted small'>Each file holds the deck as read now.</p>"
         "<p class='muted small xlost'>Plain .txt and MTGO .dek: names and counts only, without the "
         "maybeboard.</p>"
-        "<p class='muted small xlost'>Arena .txt: without categories, finishes, tags, notes and the "
-        "maybeboard.</p>"
+        "<p class='muted small xlost'>Arena .txt: without categories, finishes, tags, notes, own "
+        "mana values, chosen back faces and the maybeboard (a companion stays).</p>"
         f"<p class='muted small xlost'>Archidekt .txt: {EXPORT_LOSES['exp-arch'].lower()}</p>"
         f"<div class='files'>{files}</div></div>"
     )
@@ -899,7 +899,6 @@ DECK_CSS_A = (
   color:var(--text-muted);grid-column:auto}
 .toolbar .views .hint svg{width:max(20px, 1.4286em);height:max(20px, 1.4286em)}
 
-.mtgbox .body .fold textarea{margin-top:.5rem}
 .mtgbox .body .field + p{margin-top:.75rem}
 .mtgbox .body .field label{display:block;margin:0}
 .mtgbox .body .field input:not([type=file],[type=checkbox],[type=radio]),
@@ -4101,8 +4100,7 @@ html.cardview-open{overflow:hidden}
 .edhplay-toast .msg > span{display:block} .edhplay-toast .msg > span+span{margin-top:.3rem}
 .xcustom,.mtgbox .body .xcustom{margin:0 0 .5rem}
 .mtgbox .body .xlost{margin:0 0 .5rem}
-.mtgbox .body .xlost:has(+ .xlost){margin-bottom:.25rem}
-@container (max-width:15em){ .mtgbox .body .xlost:has(+ textarea){order:2;margin:.5rem 0 0} }
+.mtgbox .body .xpane > .small:has(+ .xlost){margin-bottom:.35rem}
 .xtabs.hubseg.seg-col{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
 .xtabs.hubseg.seg-col > *{justify-content:center !important;text-align:center;white-space:normal !important;
   padding-inline:.25rem}

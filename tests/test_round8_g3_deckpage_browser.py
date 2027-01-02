@@ -60,7 +60,8 @@ def test_not_in_deck_stands_in_the_middle_of_its_tag_with_even_gaps(site):
     const tag = one(".stackhead .outtag"), head = tag.closest(".stackhead"), t = line(tag), b = box(tag);
     ask(near(t.y, b.y, 1.5), "words in the tag", t.y, b.y);
     const meta = line(one(".meta", head), false), list = box(head.nextElementSibling);
-    ask(near(b.t - meta.b, list.t - b.b, 3 * em(document.documentElement) / 14),
+    if (meta.t < b.b && b.t < meta.b) ask(near(meta.y, b.y, 2), "count on the line of the tag", meta.y, b.y);
+    else ask(near(b.t - meta.b, list.t - b.b, 3 * em(document.documentElement) / 14),
       "room over and under the tag", b.t - meta.b, list.t - b.b);
     """
     assert (

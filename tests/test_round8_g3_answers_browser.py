@@ -172,9 +172,7 @@ def test_export_tabs_stand_in_even_halves_and_the_words_over_the_list(site):
     if (new Set(t.map((x) => Math.round(box(x).t))).size > 1)
       ask(Math.max(...w) - Math.min(...w) < 2, "widths of the tabs", ...w);
     const p = one("#export .xpane:not([hidden]) .xlost"), a = one("#export textarea");
-    const e = one("#export .body"), x = p.parentElement;
-    if (x.clientWidth > 15 * em(x)) ask(box(p).b <= box(a).t, "words over the list");
-    else ask(box(a).t + 1.6 * em(a) < box(e).b, "first line of the list in view", box(a).t, box(e).b);
+    ask(!!p && box(p).b <= box(a).t, "words over the list");
     """
     assert (
         faults(
@@ -207,3 +205,15 @@ def test_a_long_group_of_the_odds_takes_five_lines_at_most(site):
     ask(n <= 5, "lines", n);
     """
     assert faults(site, "/decks/50", [(360, 200)], js) == []
+
+
+def test_intended_formats_use_the_free_height_of_the_window(site):
+    js = """
+    one("#newpkg .pickm-btn").click();
+    await drawn();
+    await drawn();
+    const l = box(one("#newpkg .pickm-pop")), p = box(one("#newpkg"));
+    ask(l.b - l.t > 380, "height of the list", l.t, l.b);
+    ask(p.t >= 0 && p.b <= innerHeight, "box in the window", p.t, p.b);
+    """
+    assert faults(site, "/decks", [(1920, 100)], js, before=box_of("newpkg"), height=1080) == []
