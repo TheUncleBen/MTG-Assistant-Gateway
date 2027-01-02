@@ -132,7 +132,8 @@ def test_commander_goldfish_by_mouse(server: Server, width: int, scheme: str) ->
         shown = page.eval_on_selector_all(
             ".gf-controls button[data-act]", "l => l.filter(b => b.offsetParent).map(b => b.dataset.act)"
         )
-        assert shown == ["next", "untap", "reset", "draw"], shown
+        rest = ["next", "untap", "reset"]
+        assert shown == (["draw", *rest] if width == 390 else [*rest, "draw"]), shown
         assert _count(page, "hand") == 6 and _library(page) == total - 7
         cid = _open_card(page, "hand")
         _act(page, "Play to the battlefield")

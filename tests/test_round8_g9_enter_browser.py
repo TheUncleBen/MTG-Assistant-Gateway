@@ -8,7 +8,7 @@ from mtg_gateway import ui, waiting_strip
 
 from .test_overflow_sweep_browser import server
 from .test_round8_g9_look_browser import show
-from .waits import settled, still
+from .waits import poll, settled, still
 
 pytest.importorskip("playwright")
 
@@ -69,10 +69,7 @@ def test_enter_in_a_box_for_several_items_does_what_this_box_says(
         page.keyboard.press(key)
     chosen = page.evaluate("() => document.activeElement.value")
     page.keyboard.press("Enter")
-    for _ in range(200):
-        if sent:
-            break
-        page.wait_for_timeout(20)
+    poll(page, lambda: bool(sent))
     assert [s["do"] for s in sent] == [[does]], sent
     if field:
         assert sent[0][field] == [chosen], sent
@@ -104,10 +101,7 @@ def _bare(show, path: str):
 
 
 def _sent(page, sent) -> dict[str, list[str]]:
-    for _ in range(200):
-        if sent:
-            break
-        page.wait_for_timeout(20)
+    poll(page, lambda: bool(sent))
     assert len(sent) == 1, sent
     return sent[0]
 
