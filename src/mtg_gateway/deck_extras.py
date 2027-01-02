@@ -32,10 +32,8 @@ EXTRA_BOXES = (
     "contest",
     "withdraw",
 )
-PUBLIC_LINE = (
-    "{what} is public on Archidekt under your name. Your assistant can draft it, but it always waits for "
-    "you to confirm."
-)
+PUBLIC_NAME = "{what} is public on Archidekt under your name."
+PUBLIC_LINE = PUBLIC_NAME + " Your assistant can draft it, but it always waits for you to confirm."
 REPORT_LINE = "Your assistant can draft a report, but it always waits for you to confirm."
 HIST_LINE = "{what} is kept under History, and the result is read back to check."
 HELP_INTRO = (
@@ -63,10 +61,8 @@ PACKAGE_HIGH = "High risk when it adds more than 10 cards."
 PACKAGE_ROWS = "More rows than your low-risk limit also wait for you to confirm."
 LOCK_NOTE = "Only names that are category templates are kept; others are left out."
 CONTEST_WARN = "The review shows the old description and the new one; a snapshot of the deck is kept first."
-WITHDRAW_TEXT = (
-    "Your entry leaves the contest. You can enter again after withdrawing. The deck's description "
-    "stays as it is now."
-)
+WITHDRAW_FIRST = "Your entry leaves the contest."
+WITHDRAW_TEXT = "You can enter again after withdrawing. The deck's description stays as it is now."
 DELIST_TEXT = "It stays saved, so you can list it again later with the same words."
 REPORT_PLACEHOLDER = "Say what the moderators should look at"
 OK_MESSAGES = {
@@ -268,7 +264,9 @@ def delist_box_html(deck: Deck, csrf: str, *, open: bool = False, error: str = "
         f"<form id='dx-delist-f' method='post' action='/decks/{did}/help'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         "<input type='hidden' name='help_action' value='delist'></form>"
-        f"<p>{esc(DELIST_TEXT)}</p>" + _pub("A help request") + _err(error)
+        f"<p>{esc(DELIST_TEXT)}</p>"
+        + quiet_line("hand", PUBLIC_NAME.format(what="A help request"))
+        + _err(error)
     )
     return ui.box(
         "delist",
@@ -609,6 +607,14 @@ def package_box_html(
     )
 
 
+def no_template(cats: list[str]) -> str:
+    if not cats:
+        return "This card has no category in this deck"
+    if len(cats) == 1:
+        return f"This card's category, “{cats[0]}”, is not one of your category templates"
+    return f"None of this card's categories ({', '.join(cats)}) is one of your category templates"
+
+
 def lock_box_html(
     deck: Deck,
     csrf: str,
@@ -625,11 +631,7 @@ def lock_box_html(
     kept = [c for c in cats if templates is None or c in templates] if cats else []
     left = [c for c in cats if c not in kept]
     if name and templates is not None and not kept:
-        why = (
-            f"None of this card's categories ({esc(', '.join(cats))}) is one of your category templates"
-            if cats
-            else "This card has no category in this deck"
-        )
+        why = esc(no_template(cats))
         sentence = (
             f"{why}, so there is nothing to lock. Make a template first on "
             "<a class='tlink' href='/lists/templates'>Archidekt lists, Category templates</a>."
@@ -674,7 +676,7 @@ def lock_box_html(
             ),
             f"<a class='btn{' btn-primary' if nothing else ''}' href='/lists/templates' data-lock-make"
             f"{'' if nothing else ' hidden'}>"
-            f"{icon('tag')}Category templates</a>",
+            f"{icon('layers')}Category templates</a>",
         ],
         open=open,
         close_href=f"/decks/{did}",
@@ -749,6 +751,7 @@ def withdraw_box_html(
         f"<form id='dx-withdraw-f' method='post' action='/decks/{did}/contest' class='stack' novalidate>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         "<input type='hidden' name='entry_action' value='withdraw'>"
+        f"<p>{esc(WITHDRAW_FIRST)}</p>"
         + field(
             "dx-wc",
             "contest",
@@ -1308,9 +1311,8 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             if not kept:
                 raise DeckError(
                     "invalid",
-                    f"None of this card's categories ({', '.join(cats)}) is one of your category templates, "
-                    "so there is nothing to lock. Make a template first under Archidekt lists, "
-                    "Category templates.",
+                    f"{no_template(cats)}, so there is nothing to lock. Make a template first under "
+                    "Archidekt lists, Category templates.",
                 )
             out = await account_lists.hand_change(
                 decks, sub, "default_categories", {"op": "set", "card": hit.name, "categories": kept}

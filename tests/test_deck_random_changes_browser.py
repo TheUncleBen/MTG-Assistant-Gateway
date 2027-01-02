@@ -563,6 +563,8 @@ class Beside(Run):
 
     def judge(self, changes: list[Any]) -> None:
         now, self.sending = self.whole(), False
+        for rel, row in now.items():
+            self.had.setdefault(self.first.get(rel, rel), []).append(row)
         for rel in now.keys() - self.was.keys():
             self.own[rel] = now[rel]["copies"]
         added: dict[str, int] = {}
