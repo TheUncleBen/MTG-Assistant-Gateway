@@ -174,13 +174,17 @@ CSS = (
 :root{--chev:url(/static/chevron.svg)}
 @media (prefers-color-scheme:light){ :root:not([data-theme=dark]){--chev:url(/static/chevron-light.svg)} }
 :root[data-theme=light]{--chev:url(/static/chevron-light.svg)}
-html{font-size:14px;scroll-padding:var(--bar-room,60px) 0 var(--foot-room,max(120px,9rem));
+html{font-size:14px;--caret:0px;
+  scroll-padding:calc(var(--bar-room,60px) + var(--caret)) 0 var(--foot-room,max(120px,9rem));
   -webkit-text-size-adjust:100%;min-width:320px;font-family:Lato,"Helvetica Neue",Arial,Helvetica,sans-serif;
   line-height:1.15}
 @media (min-width:600px) and (max-width:899.98px) and (not ((pointer:coarse) or (hover:none))){
-  html{scroll-padding-top:var(--bar-room,max(60px,clamp(0px,(45rem + 20px - 100vw) * 1000,9.5rem)))} }
+  html{scroll-padding-top:calc(var(--caret)
+    + var(--bar-room,max(60px,clamp(0px,(45rem + 20px - 100vw) * 1000,9.5rem))))} }
 @media (width >= 900px){
-  html{scroll-padding-top:var(--bar-room,max(60px,clamp(0px,(58rem + 20px - 100vw) * 1000,9.5rem)))} }
+  html{scroll-padding-top:calc(var(--caret)
+    + var(--bar-room,max(60px,clamp(0px,(58rem + 20px - 100vw) * 1000,9.5rem))))} }
+html:has(textarea:focus){--caret:1rem}
 html.preload *,html.preload *::before,html.preload *::after{transition:none !important}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);
   font:inherit;font-size:1rem;line-height:1.35;transition:background-color .25s ease-in}
@@ -1217,7 +1221,7 @@ _RAIL_RULES = """
   body{b} .topbar .topsearch .suggest-list{
     width:min(27rem,calc(100cqw - 43px - max(44px,2.2857rem) - var(--bar-bell,0px)))}
   body{b} .topbar .topsearch .box{grid-template-columns:minmax(0,1fr)}
-  html:has(> body{b}){scroll-padding-top:var(--bar-room,66px)}
+  html:has(> body{b}){scroll-padding-top:calc(var(--bar-room,66px) + var(--caret))}
   body{b} .tabbar{display:flex;flex-direction:column;align-items:stretch;gap:.25rem;position:fixed;left:0;
     top:0;bottom:0;width:calc(var(--rail-w) + env(safe-area-inset-left));z-index:9;
     background:var(--toolbar-bg);
@@ -1357,9 +1361,7 @@ ul.decklist.grid > *{width:100%}
 ul.decklist.grid .info .name{text-wrap:balance}
 ul.decklist.grid .info .text{flex-basis:max(8rem,min(100%,var(--big)))}
 ul.decklist.grid .deck.wide-word .info .text{flex-basis:100%}
-ul.decklist.grid .thumb{width:100%;margin-inline:auto;max-width:max(calc(var(--tile-max,none) - 2px),
-  calc(100% - clamp(0px,calc((100% - var(--tile-max,none) - var(--fill,100px)) * 999),100%)))}
-html[data-card-size=s] ul.decklist.grid .thumb{--fill:40px}
+ul.decklist.grid .thumb{width:100%;max-width:none}
 html .cardgrid{--a:168px;--m:185px;--g:12.6px}
 html .deckview.grid .cards{--a:170px;--m:184px;--g:14px}
 html .deckview.stacks{--a:170px;--m:184px;--g:14px}
@@ -1619,7 +1621,8 @@ main.wrap.ui-narrow{max-width:calc(44rem + 2 * var(--gutter))}
 .hubseg.seg-scroll{display:flex!important;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;
   overscroll-behavior-x:contain;justify-content:flex-start;min-height:fit-content;overflow-y:hidden}
 .hubseg.seg-scroll > *{flex:none!important;white-space:nowrap!important}
-.hubseg.seg-peek:not(.seg-measure) > *{padding-inline:.2rem!important}
+.hubseg.seg-peek:not(.seg-measure) > *{padding-inline:.2rem!important;gap:.2rem;zoom:var(--seg-zoom,1)}
+.hubseg.seg-peek:not(.seg-measure) .cn{padding:0;min-width:0}
 .hubseg.seg-measure{display:flex!important;flex-wrap:nowrap!important}
 .hubseg.seg-measure > *{flex:none!important;white-space:nowrap!important;min-width:auto!important}
 .hubbar{display:flex;justify-content:center;margin:0 0 14px}

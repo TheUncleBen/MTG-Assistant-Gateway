@@ -175,10 +175,12 @@ html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
 .mtgbox .body textarea{max-height:min(50vh,50dvh)}
 @media (max-width:599.98px){ .mtgbox .body > .xtabs{flex:none}
   .mtgbox:not(.flow) .body .xpane textarea{field-sizing:content;max-height:none}
-  .mtgbox.flow:not(.pins) .body > .xpane textarea{max-height:max(12rem,min(50vh,50dvh))} }
+  .mtgbox.flow:not(.pins) .body > .xpane textarea{max-height:max(min(12rem,70vh),min(50vh,50dvh))} }
 .mtgbox.flow.pins .body textarea{field-sizing:content;max-height:none}
 @media (min-width:600px){ .mtgbox .body .xpane textarea{field-sizing:content;
   min-height:min(12rem,max(9rem,100vh - 19rem));
+  max-height:min(50vh,max(9rem,100vh - 19rem))} }
+@media (min-width:600px),(max-height:500px){ .mtgbox.flow.pins .body .xpane textarea{
   max-height:min(50vh,max(9rem,100vh - 19rem))} }
 .mtgbox .body .stack{display:flex;flex-direction:column;gap:.75rem}
 .mtgbox .body p{margin:0;line-height:1.45}

@@ -164,7 +164,7 @@ Guide.
 - The buttons on the Goldfish page are equal, the main one last; from 600 px on it never stands first.
 - The number corner of a deck's card pictures shows only for 2 or more copies. It is a triangle of
   15.2% of the card's width with a number of 5.5%, so it ends before the printed name.
-- On a phone a deck tile's picture fills its tile from edge to edge.
+- A deck tile's picture fills its tile from edge to edge, on every screen and in every size.
 - A grid of cards starts at the page's left edge; the room that is left over stands at its right.
 - The type line and the mana cost in an empty picture place get smaller together with the card's name.
 - The Maybeboard's heading looks like every other category's, with a "Not in deck" tag.
@@ -326,8 +326,8 @@ One look on every page: a grey track (`--seg-track`) with the chosen part as a r
   to one side. One row, always: parts equal in width when they all fit at the widest part's
   width, else at their own widths, else the row scrolls sideways (static/topbar.js picks). A part's
   words never wrap; a switch never breaks onto a second row. Where the chosen part fills the row, its side
-  room shrinks (`.seg-peek`) so that from 360 px on about two letters of the next part
-  are seen.
+  room shrinks (`.seg-peek`), and on the narrowest phones at large text its words too (to 0.8 at the least), so that about
+  two letters of the next part are seen.
 - The compact switch (`.ui-seg`; also `.sizeseg`, the search panel's `.segc`, `.budget`: Grid /
   List, S / M / L, a chart's range, a package's budget): the control height (44 px). It keeps its
   own width and ends its toolbar row on the Fold and a computer; nothing stretches it. Its parts
@@ -346,7 +346,8 @@ title needs one line only.
 
 In the stacks view a card keeps its size when only one category is left in view, and the gap between two
 stacks is the same on every screen: room that is left over stands at the right. Only a category's
-name of one long word (up to 12 letters) makes its column wider than a card.
+name of one long word makes its column wider than a card; such a word breaks only where the whole row is too
+narrow for it.
 
 On a deck's tile the menu button stands beside the text. Where it would cost a word its room, the button
 moves to the first line below the name that has room for both, or else to a line of its own (`trailOf` in

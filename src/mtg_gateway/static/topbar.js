@@ -377,10 +377,14 @@
   }
   function neighbour(n) {
     n.classList.remove("seg-peek");
+    n.style.removeProperty("--seg-zoom");
     var cur = n.querySelector("[aria-current=page], [aria-selected=true], [aria-pressed=true]");
     if (!cur || n.scrollWidth <= n.clientWidth + 1) return;
     var w = letters(cur.nextElementSibling);
-    if (w && cur.getBoundingClientRect().width + w > n.clientWidth) n.classList.add("seg-peek");
+    if (!w || cur.getBoundingClientRect().width + w <= n.clientWidth) return;
+    n.classList.add("seg-peek");
+    var fits = (n.clientWidth - 6) / (cur.getBoundingClientRect().width + letters(cur.nextElementSibling));
+    if (fits < 1) n.style.setProperty("--seg-zoom", String(Math.max(0.8, Math.floor(fits * 100) / 100)));
   }
   function centred(n) {
     var cur = n.querySelector("[aria-current=page], [aria-current=true], [aria-selected=true], [aria-pressed=true]") || n.querySelector("input:checked");
@@ -1212,10 +1216,9 @@
     full = full || todo.length > 0;
     todo.forEach(function (x) { x[0].style.setProperty("--above", x[1]); });
     Array.prototype.forEach.call(document.querySelectorAll(".deckview.stacks"), function (d) {
-      var w = 0, word = 0;
+      var w = 0;
       Array.prototype.forEach.call(d.querySelectorAll(".stackhead .title"), function (t) {
         if (!t.getClientRects().length) return;
-        word = Math.max(word, 12 * parseFloat(getComputedStyle(t).fontSize));
         var tw = document.createTreeWalker(t, NodeFilter.SHOW_TEXT), n, m, re = /\S+/g;
         while ((n = tw.nextNode())) {
           re.lastIndex = 0;
@@ -1235,7 +1238,6 @@
       d.style.removeProperty("--full-w");
       d.style.removeProperty("--cols");
       var pile = d.querySelector(".cards"), sw = pile && parseFloat(getComputedStyle(pile).maxWidth) || 187;
-      var scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 14;
       var held = d.style.maxWidth, count = d.style.columnCount, one = d.querySelector(".stack");
       d.style.maxWidth = d.style.columnCount = "";
       var wide = d.clientWidth;
@@ -1244,8 +1246,7 @@
       if (count) d.style.columnCount = count;
       if (apart) d.style.setProperty("--full-w", apart);
       if (inRow) d.style.setProperty("--cols", inRow);
-      var gap = parseFloat(getComputedStyle(d).columnGap) || 0, across = Math.max(1, Math.floor((wide + gap + 1) / (sw + gap)));
-      w = Math.min(w, wide - 3, Math.max(word, Math.min(sw * Math.max(1, scale), across > 2 ? Math.max(sw, (wide + gap) / 2 - gap - 2) : w)));
+      w = Math.min(w, wide - 3);
       var want = w > sw - 2 ? Math.ceil(w + 3) + "px" : "";
       if (want) d.style.setProperty("--head-w", want);
       if (was !== want) full = true;

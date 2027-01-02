@@ -160,13 +160,14 @@ def test_five_or_nine_tiles_go_three_a_row_never_four_and_one(site: Site, count:
 
 
 @pytest.mark.parametrize("width", [600, 800, 940])
-def test_a_last_row_of_two_tiles_keeps_the_columns_above_its_first_spanning_two(
+def test_a_last_row_of_two_tiles_keeps_the_columns_above_its_last_spanning_two(
     site: Site, width: int
 ) -> None:
     one, two, three, four, five = rects(site(tiles(5, width)), "#kept > .wdg")
     assert four["left"] == pytest.approx(one["left"], abs=1)
-    assert four["right"] == pytest.approx(two["right"], abs=1)
-    assert five["left"] == pytest.approx(three["left"], abs=1)
+    assert four["right"] == pytest.approx(one["right"], abs=1)
+    assert five["left"] == pytest.approx(two["left"], abs=1)
+    assert five["right"] == pytest.approx(three["right"], abs=1)
 
 
 def test_a_tiles_side_padding_stops_at_its_100_percent_size_on_a_phone(site: Site) -> None:

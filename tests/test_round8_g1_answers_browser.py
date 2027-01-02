@@ -264,3 +264,73 @@ def test_cards_of_the_binder_use_their_whole_tile_on_a_phone(visit: Any) -> None
         " - l.querySelector('.meta').getBoundingClientRect().width)"
     )
     assert got and max(got) < 2
+
+
+@pytest.mark.parametrize("path", ["/lists/templates", "/lists/defaults", "/lists/tags"])
+def test_the_part_switch_shows_two_letters_of_the_next_part_on_the_smallest_phone(
+    visit: Any, path: str
+) -> None:
+    page = visit(path, 320, 2)
+    settled(page)
+    got = page.evaluate(
+        """() => { const n = document.querySelector('.hubseg'), r = n.getBoundingClientRect(),
+            c = n.querySelector('[aria-current=page]'), b = c.getBoundingClientRect(),
+            t = document.createTreeWalker(c.nextElementSibling, 4).nextNode(), g = document.createRange();
+          g.setStart(t, 0); g.setEnd(t, 2);
+          return [b.left - r.left, r.right - g.getBoundingClientRect().right, b.height]; }"""
+    )
+    assert got[0] >= 0 and got[1] >= 0 and got[2] >= 44, got
+
+
+@pytest.mark.parametrize("size", ["s", "m", "l"])
+@pytest.mark.parametrize(
+    ("width", "text"),
+    [(320, 1), (360, 1), (600, 1), (673, 1), (820, 1), (820, 2), (1280, 1), (1280, 2), (1920, 1)],
+)
+def test_the_picture_of_a_deck_fills_its_tile_on_every_screen(
+    visit: Any, width: int, text: int, size: str
+) -> None:
+    page = visit("/decks", width, text, touch=width < 1000, size=size)
+    settled(page)
+    bare = page.evaluate(
+        """() => [...document.querySelectorAll('ul.decklist.grid > li')].map(k => {
+          const a = k.getBoundingClientRect(), h = k.querySelector('.thumb').getBoundingClientRect();
+          return [h.left - a.left, a.right - h.right]; })"""
+    )
+    assert bare and max(x for pair in bare for x in pair) <= 2, bare
+
+
+@pytest.mark.parametrize(("width", "height"), [(360, 300), (640, 300), (780, 360), (1280, 500)])
+def test_a_long_export_keeps_its_list_lower_than_a_very_low_window(
+    visit: Any, width: int, height: int
+) -> None:
+    page = visit("/decks/42/export", width, 2, touch=width < 1000)
+    resize(page, {"width": width, "height": height})
+    area = page.locator("#export .xpane:visible textarea").first
+    area.evaluate("(e) => { e.value = Array(100).fill('1 Sol Ring').join('\\n'); }")
+    redrawn(page)
+    assert area.bounding_box()["height"] < height
+    copy = page.locator("#export button:visible", has_text="Copy").first
+    copy.scroll_into_view_if_needed()
+    box = copy.bounding_box()
+    assert box["y"] >= 0 and box["y"] + box["height"] <= height
+
+
+@pytest.mark.parametrize("size", ["s", "m", "l"])
+@pytest.mark.parametrize(("width", "text"), [(600, 1), (820, 1), (1280, 1), (1280, 2), (1920, 1), (1920, 2)])
+def test_a_very_long_one_word_heading_of_a_stack_stays_whole(
+    visit: Any, width: int, text: int, size: str
+) -> None:
+    page = visit("/decks/42?view=stacks", width, text, touch=width < 1000, size=size)
+    page.locator(".stackhead .title").first.evaluate(
+        "(e) => { e.textContent = 'Landfallandrampsynergiesforall'; }"
+    )
+    resize(page, {"width": width - 1, "height": 900})
+    settled(page)
+    got = page.evaluate(
+        """() => { const e = document.querySelector('.stackhead .title'), g = document.createRange();
+          g.selectNodeContents(e);
+          return [new Set([...g.getClientRects()].map(r => Math.round(r.top))).size,
+            document.documentElement.scrollWidth - innerWidth]; }"""
+    )
+    assert got[0] == 1 and got[1] <= 0, got
