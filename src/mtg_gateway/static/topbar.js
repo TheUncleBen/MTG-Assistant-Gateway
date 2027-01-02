@@ -1204,8 +1204,8 @@
       if (held) d.style.maxWidth = held;
       if (count) d.style.columnCount = count;
       var gap = parseFloat(getComputedStyle(d).columnGap) || 0, across = Math.max(1, Math.floor((wide + gap + 1) / (sw + gap)));
-      w = Math.min(w, wide - 1, Math.max(word, Math.min(sw * Math.max(1, scale), across > 2 ? Math.max(sw, (wide + gap) / 2 - gap - 2) : w)));
-      var want = w > sw ? Math.ceil(w + 1) + "px" : "";
+      w = Math.min(w, wide - 3, Math.max(word, Math.min(sw * Math.max(1, scale), across > 2 ? Math.max(sw, (wide + gap) / 2 - gap - 2) : w)));
+      var want = w > sw - 2 ? Math.ceil(w + 3) + "px" : "";
       if (want) d.style.setProperty("--head-w", want);
       if (was !== want) full = true;
     });
