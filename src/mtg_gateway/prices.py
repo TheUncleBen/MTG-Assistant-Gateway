@@ -988,9 +988,20 @@ class PriceService:
     def _has_list(c: Any, sub: str, name: str) -> bool:
         return bool(c.execute("SELECT 1 FROM watch_lists WHERE sub = ? AND name = ?", (sub, name)).fetchone())
 
+    @staticmethod
+    def _refuse_twin(c: Any, sub: str, name: str, but: str = "") -> None:
+        for row in c.execute("SELECT name FROM watch_lists WHERE sub = ?", (sub,)):
+            if row[0] != but and row[0].casefold() == name.casefold():
+                raise DeckError(
+                    "invalid",
+                    f"You already have a list called “{row[0]}”. Two names can't differ only in capitals. "
+                    "Use that list, or pick another name.",
+                )
+
     def _room_for_list(self, c: Any, sub: str, name: str) -> None:
         if not name or self._has_list(c, sub, name):
             return
+        self._refuse_twin(c, sub, name)
         if c.execute("SELECT COUNT(*) FROM watch_lists WHERE sub = ?", (sub,)).fetchone()[0] >= MAX_LISTS:
             raise DeckError("invalid", f"You can have at most {MAX_LISTS} lists. Delete one to add another.")
 
@@ -1018,6 +1029,7 @@ class PriceService:
                     "there and delete this list.",
                 )
             if new_name != name:
+                self._refuse_twin(c, sub, new_name, name)
                 c.execute("DELETE FROM watch_lists WHERE sub = ? AND name = ?", (sub, name))
                 self._ensure_list(c, sub, new_name, int(now()))
                 c.execute(
