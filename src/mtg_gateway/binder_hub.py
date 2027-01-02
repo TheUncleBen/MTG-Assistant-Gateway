@@ -228,9 +228,9 @@ def library_html(
 def _defaults_words(d: dict[str, float]) -> str:
     parts = []
     if d.get("drop") is not None:
-        parts.append(f"{d['drop']:g}% under")
+        parts.append(f"{d['drop']:g}% below")
     if d.get("rise") is not None:
-        parts.append(f"{d['rise']:g}% over")
+        parts.append(f"{d['rise']:g}% above")
     if d.get("pct") is not None:
         parts.append(f"a day's move over {d['pct']:g}%")
     return "Alerts: " + (" · ".join(parts) if parts else "none")
@@ -623,11 +623,11 @@ def boxes_html(
             close_href=back,
         ) + ui.box(
             "bn-delete",
-            "Delete list",
+            f"Delete “{view.list}”?",
             _box_form(
                 "delete",
                 f"<input type='hidden' name='name' value='{esc(view.list)}'>"
-                f"<p>Delete “{esc(view.list)}”? Its cards stay in your binder and watchlist, in no list.</p>",
+                f"<p>Its cards stay in your binder and watchlist, in no list.</p>",
                 csrf,
                 PATH,
             ),
@@ -704,6 +704,9 @@ CSS = """
 .bn-lib .yrow.wlrow a.lbl{display:flex;align-items:center;gap:.8rem;flex:1 1 auto;min-width:0;
   min-height:var(--ctl);
   color:inherit;text-decoration:none}
+@container (max-width:28em){
+  .bn-lib .yrow.wlrow > :is(a.lbl,.bn-dd){margin-block:-.45rem}
+  .bn-lib .yrow.wlrow > a.lbl > span{padding-block:.45rem} }
 .bn-lib .yrow.wlrow a.lbl svg.i{width:max(20px,1.4em);height:max(20px,1.4em);flex:none;
   color:var(--orange-text)}
 .bn-lib .yrow.wlrow a.lbl span{min-width:0;overflow-wrap:break-word}

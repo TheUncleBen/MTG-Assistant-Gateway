@@ -19,7 +19,7 @@
   }
   var unsure = {};
   function waiting(button) { return Object.keys(unsure).some(function (id) { return unsure[id] === button; }); }
-  function holds(notice) { return $$("button", notice).some(waiting); }
+  function holds(notice) { return $$("button", notice).some(function (b) { return b.saveId || waiting(b); }); }
   function strip(text, kind, actions, about) {
     if (!notes) { say(text); return null; }
     var stack = $(".own-notes", notes);
@@ -50,9 +50,9 @@
     return d;
   }
   function open(told, name) { if (told) told.setAttribute("data-before", name || ""); }
-  function failed(d, name, id) {
+  function failed(d, name, id, pressed) {
     var what = (name || "the card") + " was not changed";
-    var why = d && d.error, undo = id && unsure[id] ? [unsure[id]] : [];
+    var why = d && d.error, undo = id && unsure[id] ? [unsure[id]] : pressed && !pressed.isConnected ? [pressed] : [];
     if (why === "saved_before") { open(strip(d.message, "error", undo, name)); return; }
     if (why === "accepted") { open(strip(name + ": " + d.message, "error", undo, name), name); return; }
     if (d && d.may_have_changed) { open(strip(d.message, "error", undo, name), name); return; }
@@ -197,6 +197,7 @@
       if (same || done || !$(TOAST)) return;
       var note = strip(kept || text, "ok", actions, about);
       if (note) note.removeAttribute("role");
+      if (!(actions || []).length) open(note, about);
     }).observe(document.body, { childList: true });
   }
   function undone(undo) {
@@ -218,7 +219,7 @@
       var row = d.ok && d.added && d.added[0];
       if (d.error === "still_there") { known(ifGone); undone(undo); strip(d.message, "ok", [], name); if (list) search(); return; }
       if (!row && d.may_have_changed) { known(ifGone); var toast = undo.closest(".toast"); if (toast) toast.remove(); undone(undo); failed(d, name); return; }
-      if (!row) { undo.disabled = false; failed(d.ok ? { message: "Archidekt did not take the card back." } : d, name, ifGone); return; }
+      if (!row) { undo.disabled = false; failed(d.ok ? { message: "Archidekt did not take the card back." } : d, name, ifGone, undo); return; }
       known(ifGone);
       undone(undo);
       if (row.went_to === "existing") { joined(row, removed, name, d.finish_note); if (again) drawStored(name, true); return; }
@@ -439,9 +440,11 @@
     if (ty) {
       ty.textContent = "";
       [item.getAttribute("data-setline"), cond && (COND[cond] || cond), lang !== "EN" && row.lang_name].filter(Boolean).forEach(function (part, n, all) {
+        var text = part + (n < all.length - 1 ? "\u00A0\u00B7" : "");
+        if (!n) { ty.appendChild(document.createTextNode(text + (all.length > 1 ? " " : ""))); return; }
         var s = document.createElement("span");
-        s.className = "brk"; s.textContent = part + (n < all.length - 1 ? "\u00A0\u00B7" : "");
-        if (n) ty.appendChild(document.createTextNode(" "));
+        s.className = "brk"; s.textContent = text;
+        if (n > 1) ty.appendChild(document.createTextNode(" "));
         ty.appendChild(s);
       });
     }
