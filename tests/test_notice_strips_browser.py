@@ -253,7 +253,7 @@ def test_every_notice_keeps_its_x_its_words_and_its_buttons_in_the_strip(
         assert row.locator("form.qty output").inner_text().strip() == "1"
         row.locator("form.qty button[value=dec]").click()
         page.locator("#col-notes .notice[data-strip]", has_text="Removed").wait_for()
-        _check(f"Undo @{width} {zoom}", page.evaluate(STRIPS), expect="Removed", touch=touch)
+        _check(f"Undo @{width} {zoom}", page.evaluate(STRIPS), expect="removed from", touch=touch)
         page.locator("#col-notes .notice[data-strip] button", has_text="Undo").click()
         page.locator("#col-notes .notice[data-strip]", has_text="back in your binder").wait_for()
         page.context.clear_cookies()

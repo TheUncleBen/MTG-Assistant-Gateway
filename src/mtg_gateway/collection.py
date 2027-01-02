@@ -88,6 +88,7 @@ LEFT_OUT_FILES_MAX = 200
 LEFT_OUT_FILES_EACH = 5
 MAX_PAGES_FOR_EXPORT = 100
 WHOLE_READ_SIZE = 200
+WHOLE_READ_AGAIN = 2
 FILTERED_PAGES = 5
 PAGE_SIZE = COLLECTION_PAGE_SIZE
 HELD_ADDED_ROWS = COLLECTION_PAGE_SIZE
@@ -363,8 +364,29 @@ def _mark(word: str) -> str | None:
     return None if word.strip().casefold() in _NOT_A_MARK else finish_word(word)
 
 
+_TREATMENTS = {
+    "alternate art",
+    "alternative art",
+    "borderless",
+    "extended",
+    "extended art",
+    "full art",
+    "old border",
+    "old frame",
+    "retro",
+    "retro frame",
+    "showcase",
+    "showcase frame",
+    "textless",
+}
+
+
 def _names_foil(category: str) -> bool:
-    return category.strip().casefold().endswith((" foil", "-foil", " etched"))
+    return bool({"foil", "foiled", "etched"} & set(re.split(r"[\s_-]+", category.strip().casefold())))
+
+
+def _names_treatment(category: str) -> bool:
+    return " ".join(re.sub(r"[\s_-]+", " ", category.casefold()).split()) in _TREATMENTS
 
 
 _ROUND_FOIL = re.compile(
@@ -477,7 +499,9 @@ def parse_collection_import(text: str) -> list[dict[str, Any]]:
                     "condition": "",
                 }
             )
-            if not any(marks) and (given := next(filter(_names_foil, c.categories), "")):
+            if not any(marks) and (
+                given := next((n for n in c.categories if _names_foil(n) or _names_treatment(n)), "")
+            ):
                 items[-1]["foil_category"] = given.strip()[:40]
     if not items:
         raise CollectionError("invalid", "No cards were found in that text.")
@@ -918,10 +942,14 @@ class CollectionService:
         reads.append(noted)
         try:
             before = self._writes.get(sub, 0)
-            rows, complete = await self._read_all(sub)
-            if self._writes.get(sub, 0) != before:
-                with contextlib.suppress(CollectionError):
-                    rows, complete = await self._read_all(sub)
+            rows, complete, steady = await self._read_all(sub)
+            for again in range(WHOLE_READ_AGAIN):
+                if steady and (again or self._writes.get(sub, 0) == before):
+                    break
+                try:
+                    rows, complete, steady = await self._read_all(sub)
+                except CollectionError:
+                    break
         finally:
             self._while_read[sub] = [n for n in reads if n is not noted]
             if not self._while_read[sub]:
@@ -936,8 +964,9 @@ class CollectionService:
             if not out["has_next"]:
                 return
 
-    async def _read_all(self, sub: str) -> tuple[list[dict[str, Any]], bool]:
+    async def _read_all(self, sub: str) -> tuple[list[dict[str, Any]], bool, bool]:
         uid = self._user_id(sub)
+        counts: set[int] = set()
         rows: list[dict[str, Any]] = []
         tags: list[dict[str, Any]] = []
         for page in range(1, BINDER_READ_PAGES + 1):
@@ -953,9 +982,11 @@ class CollectionService:
             read = [row_out(r) for r in records]
             collection_tags.name_rows(read, records, tags)
             rows += read
+            if isinstance(body.get("count"), int):
+                counts.add(body["count"])
             if not body.get("next"):
-                return rows, True
-        return rows, False
+                return rows, True, counts <= {len({r.get("id") for r in rows})}
+        return rows, False, True
 
     async def summary(self, sub: str) -> dict[str, Any]:
         out = await self.page(sub, page=1)
@@ -1968,9 +1999,14 @@ def import_result_html(result: dict[str, Any], keep_file: Callable[[str], str] |
             f"collection cards: {rows(group['rows'])}."
         )
     for group in result.get("foil_categories") or []:
+        instead = (
+            "To choose the printing, add its set and number."
+            if _names_treatment(group["category"])
+            else "For a finish, use round brackets."
+        )
         notes.append(
             f"Added as Normal, because “{group['category']}” in square brackets was read as a category: "
-            f"{rows(group['rows'])}. For a finish, use round brackets."
+            f"{rows(group['rows'])}. {instead}"
         )
     for group in result.get("two_finishes") or []:
         notes.append(
@@ -2350,12 +2386,12 @@ def _kebab(name: str, rid: str) -> str:
 
 
 def _stepper(r: dict[str, Any], csrf_in: str, rid: str) -> str:
-    name = _esc(r["name"])
+    name, copies = _esc(r["name"]), str(int(r["quantity"]))
     return (
         f"<form method='post' action='/collection' class='qty ui-step' data-id='{rid}'>{csrf_in}"
         f"{form_number()}"
         f"<button name='action' value='dec' aria-label='One fewer {name}' title='One fewer'>{icon('minus')}"
-        f"</button><output aria-label='Copies'>{int(r['quantity'])}</output>"
+        f"</button><output aria-label='Copies' data-digits='{len(copies)}'>{copies}</output>"
         f"<button name='action' value='inc' aria-label='One more {name}' title='One more'>{icon('plus')}"
         "</button></form>"
     )
@@ -3333,7 +3369,12 @@ ul.collgrid > li.cc{container-type:inline-size}
 ul.collgrid .ui-step{max-width:100%}
 ul.collgrid .ui-step.ui-step.ui-step.ui-step > button{flex:0 1 var(--ctl-icon);min-width:44px}
 .collection .ui-step > :is(output,.n){flex:none;padding:0 .25rem}
+ul.collgrid output[data-digits='3']{font-size:min(1em,(100cqi - 92px) / 1.76)}
+ul.collgrid output[data-digits='4']{font-size:min(1em,(100cqi - 92px) / 2.34)}
+.collection ul.collgrid .ui-step > output:is([data-digits='3'],[data-digits='4']){
+  padding:0 min(.25rem,max(1px,(100cqi - 88px - 2.4em) / 2))}
 @container (max-width:10.5em){
+  ul.collgrid .meta > .ty{overflow-wrap:normal}
   ul.collgrid .meta{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
     align-content:start}
   ul.collgrid .meta > .nm{display:contents}
@@ -3431,6 +3472,7 @@ ul.colllist .prc .s{font-weight:400}
   transition:width .4s ease}
 .notice.importing .iprog::-moz-progress-bar{background:var(--orange);border-radius:4px}
 .notice.importing .iacts{display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:.5rem;flex:1 1 100%}
+@media (scripting:none){ .notice.importing .iacts{flex-wrap:wrap} }
 .notice.importing .iacts form{margin:0;display:flex;flex:1 1 17em;max-width:18em}
 .notice.importing .iacts .btn{margin:0;flex:1 1 auto;justify-content:center}
 ul.colllist .thumb{width:34px;height:48px;border-radius:3px;object-fit:cover;background:var(--surface-3);
@@ -3714,6 +3756,47 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             return "err=lookup"
         return bulk_notice(sub, "error", said or outage("unavailable", again=True), left=left)
 
+    def to_put_back(row: dict[str, Any], tags: list[dict[str, Any]]) -> dict[str, Any]:
+        ids, _missing = collection_tags.ids_for([str(t) for t in row.get("tags") or []], tags)
+        return {
+            "name": row["name"],
+            "set": row.get("set") or "",
+            "collector_number": row.get("collector_number") or "",
+            "scryfall_id": row.get("scryfall_id") or "",
+            "card_id": row.get("archidekt_card_id"),
+            "quantity": row.get("quantity") or 1,
+            "finish": row.get("finish") or "nonfoil",
+            "condition": row.get("condition") or "",
+            "language": row.get("lang") or "EN",
+            "tag_ids": ids,
+            "tags": list(row.get("tags") or []),
+            "purchase_price": row.get("purchase_price"),
+        }
+
+    async def removed_notice(sub: str, row: dict[str, Any]) -> str:
+        text = f"“{row['name']}” removed from your binder."
+        tags: list[dict[str, Any]] = []
+        if row.get("tags"):
+            try:
+                tags = await service.tags(sub)
+            except CollectionError:
+                row = {**row, "tags_unread": True}
+        if row.get("tags_unread"):
+            text += " Undo brings it back without its tags, because they could not be read from Archidekt."
+        return bulk_notice(sub, "ok", text, undo=_keep_undo(sub, [to_put_back(row, tags)]))
+
+    async def unsure_notice(sub: str, rid: int, exc: CollectionError) -> str:
+        if exc.record is None:
+            return bulk_notice(sub, "error", str(exc))
+        row = await service.removed_out(sub, exc.record)
+        try:
+            tags = await service.tags(sub) if row.get("tags") else []
+        except CollectionError:
+            tags = []
+        item = {**to_put_back(row, tags), "if_gone": rid}
+        text = f"“{row['name']}”: {exc} {LOOKS_FIRST}"
+        return bulk_notice(sub, "error", text, undo=_keep_undo(sub, [item]))
+
     async def bulk_change(sub: str, data: dict[str, str]) -> str:
         doing = data.get("do", "")
         rows = bulk_rows(data)
@@ -3766,28 +3849,11 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             )
             return f" {TAGS_UNREAD}" if unread else ""
 
-        def to_put_back(row: dict[str, Any]) -> dict[str, Any]:
-            ids, _missing = collection_tags.ids_for([str(t) for t in row.get("tags") or []], tags)
-            return {
-                "name": row["name"],
-                "set": row.get("set") or "",
-                "collector_number": row.get("collector_number") or "",
-                "scryfall_id": row.get("scryfall_id") or "",
-                "card_id": row.get("archidekt_card_id"),
-                "quantity": row.get("quantity") or 1,
-                "finish": row.get("finish") or "nonfoil",
-                "condition": row.get("condition") or "",
-                "language": row.get("lang") or "EN",
-                "tag_ids": ids,
-                "tags": list(row.get("tags") or []),
-                "purchase_price": row.get("purchase_price"),
-            }
-
         for n, (rid, name, shown) in enumerate(rows):
             try:
                 if doing == "remove":
                     out = await service.remove(sub, rid, name=name, seen=shown)
-                    kept.append(to_put_back(out["removed"]))
+                    kept.append(to_put_back(out["removed"], tags))
                 else:
                     got = await service.update(sub, rid, fields, name=name, check_tags=False)
                     changed[rid] = got["row"]
@@ -3815,7 +3881,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                         if exc.record is not None:
                             row = row_out(exc.record)
                             collection_tags.name_rows([row], [exc.record], tags)
-                            kept.append({**to_put_back(row), "if_gone": rid})
+                            kept.append({**to_put_back(row, tags), "if_gone": rid})
                             text += f" {LOOKS_FIRST}"
                     return bulk_notice(
                         sub,
@@ -4761,17 +4827,20 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 name = _clean(data.get("name"), 200)
                 if action == "remove":
                     seen = str(data.get("seen") or "")
-                    await service.remove(sub, rid, name=name, seen=int(seen) if is_digits(seen) else None)
-                    code = "ok=removed"
+                    out = await service.remove(
+                        sub, rid, name=name, seen=int(seen) if is_digits(seen) else None
+                    )
                 else:
-                    await service.set_quantity(sub, rid, delta=1 if action == "inc" else -1, name=name)
-                    code = ""
+                    out = await service.set_quantity(sub, rid, delta=1 if action == "inc" else -1, name=name)
+                code = await removed_notice(sub, out["removed"]) if out.get("removed") else ""
             else:
                 code = "err=invalid"
         except CollectionError as exc:
             if exc.in_flight is not None:
                 said = f"{refusals.sentence(exc)} {unsure_words(exc.in_flight)}"
                 code = bulk_notice(sub, "error", said)
+            elif exc.accepted and action in ("dec", "remove"):
+                code = await unsure_notice(sub, _rid(data.get("id")), exc)
             elif exc.accepted or exc.kind == "changed":
                 code = bulk_notice(sub, "error", str(exc))
             elif exc.kind in ("not_linked", "auth"):
