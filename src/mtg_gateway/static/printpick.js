@@ -814,7 +814,11 @@
     clearPicture();
   }
   function pinActs(pv, acts) {
-    acts.style.position = acts.offsetHeight > pv.clientHeight * (wide() ? 0.6 : 0.5) ? "static" : "";
+    var loose = acts.offsetHeight > pv.clientHeight * (wide() ? 0.6 : 0.5);
+    acts.style.position = loose ? "static" : "";
+    var pinned = loose ? 0 : acts.offsetHeight + 6;
+    pv.style.setProperty("--pinned", pinned + "px");
+    return pinned;
   }
   function scrollClear(pic, acts) {
     [st.pv, st.box].forEach(function (pane) {
@@ -998,7 +1002,13 @@
     pv.appendChild(acts);
     if (window.ResizeObserver) {
       if (st.actsSize) st.actsSize.disconnect();
-      st.actsSize = new ResizeObserver(function () { pinActs(pv, acts); });
+      st.actsSize = new ResizeObserver(function () {
+        var at = document.activeElement, was = st.actsWere, seen = window.innerWidth + "x" + window.innerHeight;
+        var pinned = pinActs(pv, acts);
+        st.actsWere = { pinned: pinned, seen: seen };
+        if (!was || was.seen !== seen || pinned <= was.pinned) return;
+        if (at && pv.contains(at) && !acts.contains(at)) at.scrollIntoView({ block: "nearest" });
+      });
       st.actsSize.observe(acts);
       st.actsSize.observe(pv);
     }

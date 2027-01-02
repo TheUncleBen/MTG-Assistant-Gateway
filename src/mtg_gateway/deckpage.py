@@ -4466,6 +4466,8 @@ html.printpick-open{overflow:hidden}
 .pppreview .ppacts{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;position:sticky;bottom:0;
   z-index:1;padding-block:.5rem 4px;background:var(--surface)}
 .pppreview .ppacts button{margin:0}
+.pppreview{scroll-padding-bottom:var(--pinned,0px)}
+.pppreview .ppacts > *{scroll-margin-bottom:calc(-1 * var(--pinned,0px))}
 .pppreview .ppback{display:none}
 .pppreview .ppacts .btn-primary{order:-1}
 @container ppside (min-width:22.5em){
