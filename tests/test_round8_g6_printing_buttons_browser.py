@@ -29,3 +29,35 @@ def test_the_buttons_of_every_printing_are_in_sight_at_large_text(browser, site,
             page.locator(".pptile").nth(n).evaluate("(e) => e.click()")
             redrawn(page)
             assert page.evaluate(HIDDEN) == [], n
+
+
+BEHIND = """() => { const e = document.activeElement, r = e.getBoundingClientRect();
+  const a = document.querySelector('.printpick .ppacts').getBoundingClientRect();
+  const b = document.querySelector('.printpick .pppreview').getBoundingClientRect();
+  return [e.type, r.top >= b.top - 1 && r.bottom <= a.top + 1, r.top, r.bottom, a.top]; }"""
+
+
+@pytest.mark.parametrize(
+    "width,height,big",
+    [(1024, 768, True), (1280, 800, True), (1366, 730, True), (1920, 600, True), (1280, 729, True)]
+    + [(1280, 600, False)],
+)
+def test_a_finish_chosen_with_the_keyboard_is_in_sight(browser, site, width, height, big) -> None:
+    with at(browser, site, "/decks/42", width, height) as page:
+        picker(page, ", deck: true, onWatch: () => Promise.resolve()")
+        page.locator(".pptile").first.wait_for()
+        if big:
+            grow(page)
+        settled(page)
+        page.locator(".pptile").nth(2).evaluate("(e) => e.click()")
+        redrawn(page)
+        assert page.evaluate("() => document.querySelector('.printpick .pppreview').scrollTop") == 0
+        page.locator(".printpick .ppwatch").focus()
+        for key in ("Shift+Tab", "ArrowDown", "ArrowDown", "ArrowUp"):
+            page.keyboard.press(key)
+            redrawn(page)
+            kind, seen, *where = page.evaluate(BEHIND)
+            assert kind == "radio" and seen, (key, where)
+        page.keyboard.press("Tab")
+        redrawn(page)
+        assert page.evaluate(HIDDEN) == []

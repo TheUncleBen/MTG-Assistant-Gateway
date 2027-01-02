@@ -814,7 +814,9 @@
     clearPicture();
   }
   function pinActs(pv, acts) {
-    acts.style.position = acts.offsetHeight > pv.clientHeight * (wide() ? 0.6 : 0.5) ? "static" : "";
+    var loose = acts.offsetHeight > pv.clientHeight * (wide() ? 0.6 : 0.5);
+    acts.style.position = loose ? "static" : "";
+    pv.style.setProperty("--pinned", (loose ? 0 : acts.offsetHeight + 6) + "px");
   }
   function scrollClear(pic, acts) {
     [st.pv, st.box].forEach(function (pane) {
