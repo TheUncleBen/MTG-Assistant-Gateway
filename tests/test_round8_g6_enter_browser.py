@@ -92,3 +92,24 @@ def test_enter_held_down_stops_at_the_question(browser, rows) -> None:
             redrawn(page)
         page.keyboard.up("Enter")
         assert [u for u in sent if u.endswith("/folders")] == [] and box(page).is_visible()
+
+
+def test_enter_sends_no_red_form(browser, rows) -> None:
+    with at(browser, rows, "/decks/42") as page:
+        sent: list[str] = []
+        page.route("**/decks/42/delete", lambda r: (sent.append(r.request.method), r.fulfill(status=204)))
+        page.locator(".banner .deckmenu").click()
+        page.locator(".ctxmenu [role=menuitem]", has_text="Delete").first.click()
+        field = page.locator("input[data-typed]:visible")
+        field.fill(field.get_attribute("data-typed") or "")
+        field.press("Enter")
+        redrawn(page)
+        assert sent == [] and field.is_visible()
+        page.evaluate(
+            """() => { const f = document.createElement('form'), i = document.createElement('input');
+              const b = document.createElement('button'); b.textContent = 'Save'; f.append(i, b);
+              f.addEventListener('submit', (e) => { e.preventDefault(); window.__saved = true; });
+              document.activeElement.closest('.mtgbox').querySelector('.body').append(f); i.focus(); }"""
+        )
+        page.keyboard.press("Enter")
+        assert page.evaluate("window.__saved === true")

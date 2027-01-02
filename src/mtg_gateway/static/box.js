@@ -249,6 +249,14 @@
     else bring(b);
     b.at = s ? s.scrollTop : 0;
   }
+  function inSight(b) {
+    var held = document.activeElement, s = scroller(b);
+    if (!s || !held || !b.body.contains(held) || s.scrollHeight <= s.clientHeight + 1) return;
+    var foot = parseFloat(b.panel.style.getPropertyValue("--pin")) || 0, at = held.getBoundingClientRect();
+    if ((at.top + at.bottom) / 2 <= s.getBoundingClientRect().bottom - foot) return;
+    if (!b.panel.hasAttribute("tabindex")) b.panel.tabIndex = -1;
+    b.panel.focus({ preventScroll: true });
+  }
   function moved(b) {
     var s = scroller(b);
     if (s && b.at !== undefined && Math.abs(s.scrollTop - b.at) > 2) b.used = true;
@@ -380,6 +388,7 @@
     watchFit(b);
     b.focusFirst();
     show(b);
+    inSight(b);
     if (Layers) b.layer = Layers.open({ name: "box", entry: !o.fromAddress, close: function () { if (box === b) closeBox(true, true); } });
     return b;
   }
@@ -567,6 +576,11 @@
     if (!box || !box.panel.contains(e.target)) return;
     var main = $$(".primary, .btn-primary", box.panel).filter(function (x) { return x.form === form && x.offsetParent; })[0];
     if (main) main.click();
+  });
+  document.addEventListener("keydown", function (e) {
+    var form = e.key === "Enter" && !e.isComposing && e.target.matches("input:not([type=button]):not([type=submit]):not([type=reset]):not([type=file])") && e.target.form;
+    var first = form && Array.prototype.filter.call(form.elements, function (x) { return x.type === "submit"; })[0];
+    if (first && first.matches(".danger, .btn-danger, .btn-outline-danger")) e.preventDefault();
   });
   document.addEventListener("keydown", function (e) { if (box && e.key === "Escape" && !box.panel.contains(e.target)) closeBox(); });
   document.addEventListener("click", function (e) {

@@ -120,3 +120,23 @@ def test_all_pictures_in_the_rows_of_the_viewer_are_orange(browser, rows) -> Non
               document.querySelector('.cardview').append(e); return getComputedStyle(e).color; }"""
         )
         assert drawn.evaluate("(e) => getComputedStyle(e).color") == want
+
+
+@pytest.mark.parametrize("name", ["Delete", "Compare", "Rename"])
+@pytest.mark.parametrize(("width", "height"), [(360, 640), (480, 700)])
+def test_a_box_keeps_no_focus_out_of_sight(browser, rows, name: str, width: int, height: int) -> None:
+    with at(browser, rows, "/decks/42", width, height, **PHONE) as page:
+        grow(page)
+        page.locator(".banner .deckmenu:visible, .banner .controls button:visible").last.click()
+        page.locator(".ctxmenu [role=menuitem]", has_text=name).first.click()
+        page.locator(".mtgbox:visible").wait_for()
+        settled(page)
+        seen = page.evaluate(
+            """() => { const x = document.activeElement, p = x.closest('.mtgbox');
+              const r = x.getBoundingClientRect();
+              const acts = p.querySelector('.acts'), pinned = getComputedStyle(acts).position === 'sticky';
+              const low = pinned ? acts.getBoundingClientRect().top : p.getBoundingClientRect().bottom;
+              return [x === p || (r.top + r.bottom) / 2 <= low, x.tagName, x.id, r.top, r.bottom, low,
+                p.className]; }"""
+        )
+        assert seen[0], seen

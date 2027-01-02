@@ -634,7 +634,7 @@
       body.appendChild(el("p", null, "This deletes, on Archidekt:"));
       var ul = el("ul");
       if (c.decks) ul.appendChild(el("li", null, plural(c.decks, "deck") + ": " + (c.decks === 1 ? "it" : "each")
-        + " gets a snapshot under History first (no copy on Archidekt, and a snapshot can't be restored onto a deleted deck)"));
+        + " gets a snapshot under History first, and History can make a new deck from it (no copy on Archidekt)"));
       if (c.packages) ul.appendChild(el("li", null, plural(c.packages, "card package") + ": no snapshot or copy, " + (c.packages === 1 ? "it is" : "they are") + " lost"));
       ul.appendChild(el("li", null, c.folders ? plural(c.folders, "folder") + " inside it, and the folder itself" : "The folder itself"));
       body.appendChild(ul);

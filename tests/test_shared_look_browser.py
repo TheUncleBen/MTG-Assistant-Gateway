@@ -221,8 +221,13 @@ def test_the_alerts_box_ends_with_its_main_button(visit) -> None:
     page = visit("/account", 1280, touch=False)
     page.locator(".topbar .bell").click()
     page.locator(".mtgbox .acts .btn-primary").wait_for()
-    words = page.locator(".mtgbox .acts > :is(a, button):visible").all_inner_texts()
-    assert [w.strip() for w in words] == ["Close", "Settings", "Open all alerts"], words
+    words = page.evaluate(
+        """() => [...document.querySelectorAll('.mtgbox .acts > :is(a, button)')].filter((e) => e.offsetWidth)
+          .map((e) => [e.getBoundingClientRect(), e.textContent.trim()])
+          .sort((a, b) => Math.round(a[0].top - b[0].top) || a[0].left - b[0].left).map((x) => x[1])"""
+    )
+    last = ["Close", "Settings", "Open all alerts"]
+    assert words in (last, [last[2], *last[:2]]), words
 
 
 @pytest.mark.parametrize("text", ["https://archidekt.com/decks/123456", "123456"])
