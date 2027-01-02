@@ -1374,6 +1374,7 @@
       });
     }).then(done, done);
   }
+  var RULES_BROKEN = "The deck now breaks its format's rules: ";
   var NO_RETRY = ["not_found", "unknown_cards", "invalid", "forbidden", "too_large", "not_linked"];
   function doubted(err) { return !!err && !!err.unsent && !err.lost && !err.signedOut; }
   function notSavedText(what, err) { return err && err.whole ? err.message : what + (doubted(err) ? ": " : " not saved: ") + whyNot(err) + "."; }
@@ -3600,7 +3601,10 @@
   }
   function applyAnswer(d, changes, opts) {
     var note = opts.note, saved = note || "Saved. Snapshot kept under History.";
-    var warns = (opts.warnings || []).concat(d.warnings || []).filter(function (w, i, all) { return typeof w === "string" && w && all.indexOf(w) === i; });
+    var warns = (opts.warnings || []).concat(d.warnings || []).filter(function (w, i, all) {
+      if (typeof w !== "string" || !w || all.indexOf(w) !== i) return false;
+      return w.indexOf(RULES_BROKEN) !== 0 || !all.slice(i + 1).some(function (later) { return typeof later === "string" && later.indexOf(RULES_BROKEN) === 0; });
+    });
     var how = warns.length ? { warn: true, sticky: true } : {};
     if (d.already && d.already.length) {
       saved += " " + alreadyText(d);
@@ -4415,7 +4419,7 @@
         }
         if (zoneOf(card) === "main") more.push(finishItems(card));
         if (window.MtgDeckExtras && document.getElementById("lock")) {
-          more.push(menuItem("Lock categories", "lock", function () {
+          more.push(menuItem("Lock categories…", "lock", function () {
             closeMenu();
             window.MtgDeckExtras.open("lock", { card: name, cats: catsToLock(card) });
           }));
@@ -4715,9 +4719,10 @@
       });
       return parts;
     }
+    function isOf(ch, c) { return frontFace(ch.card_name) === frontFace(c.getAttribute("data-card")) && (!ch.relation_id || relNow(ch.relation_id) === rowRel(c)); }
     function unpick(changes) {
       picked().forEach(function (c) {
-        if (!changes.some(function (ch) { return frontFace(ch.card_name) === frontFace(c.getAttribute("data-card")) && (!ch.relation_id || relNow(ch.relation_id) === rowRel(c)); })) return;
+        if (!changes.some(function (ch) { return isOf(ch, c); })) return;
         c.classList.remove("picked");
         c.setAttribute("aria-pressed", "false");
       });
@@ -4727,8 +4732,9 @@
       if (changes.length <= PART || changes[0].action !== "remove") { runParts(changes, what); return; }
       askRemoval(changes.length).then(function (yes) { if (yes) runParts(changes, what); });
     }
-    function runParts(changes, what) {
-      var parts = inParts(changes), group = parts.length > 1 ? ++groups : 0, saved = 0, total = changes.length;
+    function runParts(changes, what, before) {
+      var parts = inParts(changes), group = before ? before.group : parts.length > 1 ? ++groups : 0;
+      var saved = before ? before.saved : 0, total = before ? before.total : changes.length, rest = changes;
       status.className = "status";
       status.textContent = "Saving to Archidekt…";
       refresh();
@@ -4739,6 +4745,7 @@
       var next = function (i) {
         var part = parts[i];
         changes = part;
+        rest = [].concat.apply([], parts.slice(i));
         return saveEdit(part, { group: group, agreed: group > 0, warnings: warnings.slice() }).then(function (d) {
           if (i === parts.length - 1 || !d || !d.applied) return d;
           saved += part.length;
@@ -4776,6 +4783,7 @@
         var truth = truthText(changes, err);
         status.textContent = !err || err.cancelled ? some : some + (err.unknown ? unknownText("", changes) : truth ? truth : (doubted(err) ? "The change: " : some ? "The others were not saved: " : "Could not save: ") + whyNot(err) + ".");
         var acts = err && err.unknown ? unknownActions(err).slice(0, 1) : (err && err.signedOut ? [signInAction()] : []).concat(saved ? historyLink() : []);
+        if (err && !err.cancelled && !err.unknown && !err.signedOut && !err.answer && !doubted(err) && NO_RETRY.indexOf(err.code) < 0) acts.push(retryRest(rest, what, { group: group, saved: saved, total: total }));
         if (acts.length) {
           var line = el("div"), said = el("span", "", status.textContent), row = el("span");
           said.style.flex = "1 1 12rem";
@@ -4789,6 +4797,16 @@
         }
         refresh();
       });
+    }
+    function retryRest(rest, what, before) {
+      var again = el("button", "btn", "Try again");
+      again.type = "button";
+      again.addEventListener("click", function () {
+        var still = picked(), left = rest.filter(function (ch) { return still.some(function (c) { return isOf(ch, c); }); });
+        if (!left.length) { status.textContent = ""; status.className = "status"; refresh(); return; }
+        runParts(left, what, before);
+      });
+      return again;
     }
     function byNameZone(c) { return frontFace(c.getAttribute("data-card")) + "|" + zoneOf(c); }
     function byRow(c) { return byNameZone(c) + "|" + (rowRel(c) || ""); }
@@ -4898,7 +4916,7 @@
     viewBtn.setAttribute("aria-haspopup", "dialog");
     viewBtn.appendChild(icon("layers"));
     viewBtn.appendChild(document.createTextNode("View"));
-    viewBtn.appendChild(el("span", "chev", "\u2304"));
+    if (Menu) { var down = Menu.icon("chev"); down.classList.add("chev"); viewBtn.appendChild(down); }
     viewBtn.addEventListener("click", openViewSheet);
     var vgrp = own && deckId ? el("span", "vgrp", "") : null;
     (vgrp || controls).appendChild(viewBtn);
@@ -5400,7 +5418,9 @@
     function addBox(back) {
       var form = el("form", "catform");
       var input = textInput("");
-      form.appendChild(field("Name", input, "catname"));
+      input.placeholder = "e.g. Removal";
+      input.setAttribute("data-ph", "Removal");
+      form.appendChild(field("Category name", input, "catname"));
       var sw = el("div", "ds-sw");
       sw.setAttribute("role", "group");
       sw.setAttribute("aria-label", "Switches of the new category");
@@ -5941,7 +5961,7 @@
     if (d.can) shareItems.push(item("Export…", "download", openBox("export")));
     if (!PDF_IN_EXPORT && d.can && document.getElementById("pdf")) shareItems.push(item("Registration PDF…", "pdf", extras("pdf")));
     shareItems.push(link("Open on Archidekt", "external", "https://archidekt.com/decks/" + id, { ext: true }));
-    var look = [head("Look into it"), link("Deck stats", "report", "/decks/" + id + "#stats"), link("Deck reports", "stats", "/reports?deck_id=" + id)];
+    var look = [head("Look into it"), link("Deck stats", "stats", "/decks/" + id + "#stats"), link("Deck reports", "report", "/reports?deck_id=" + id)];
     look.push(link("History", "history", "/history?deck_id=" + id));
     if (d.can) look.push(item("Compare with…", "layers", function () { window.MtgDeckCompare({ id: d.id, name: d.name, focus: btn }); }));
     if (Menu.enabled && Menu.enabled() && window.MtgDeckWatch) look.push(item("Watch deck price", "eye", function () { window.MtgDeckWatch(d.id); }));

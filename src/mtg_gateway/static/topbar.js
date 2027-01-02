@@ -2120,17 +2120,13 @@
       [".ctxmenu .headrow .head > .nm", ".headrow"], [".mm-item .mm-sum > .mm-t > .nm", ".mm-item"],
       ["ul.decklist.grid .deck .info .name", ".deck"], ["ul.decklist.grid .deck .info .sub", ".deck"], ["ul.decklist.grid .deck .info .fmt", ".deck"], ["ul.colllist .tr.row .cardc .name", ".tr.row"],
       ["ul.colllist .tr.row .cardc .tagrow .t", ".tr.row"],
-      ["ul.folderlist .folder > a .text > .name", "a"], ["section.profile .who > .uname", "section.profile"],
+      ["section.profile .who > .uname", "section.profile"],
       [".ui-row > .lab > label", ".ui-row", function (r) { return !!r.querySelector(":scope > .ctl .switch"); }],
       [".cardgrid:not(.collgrid) .nm > span:first-child", ".cardgrid .nm"],
       ["ul.rows .row > .n > .name", "ul.rows .row > .n"], [".row.brew .bd > .n > .name", ".n"], [".set-row.sw > .set-text > .sl > .set-label", ".set-row"],
       [".lp-tag .lp-tagc > .t", ".tr"]];
     var KEBAB = { ".deck": [":scope > .kebab"], "h2": [":scope > .kebab"], ".mm-item": [":scope > .kebab", ".mm-when"],
-      "ul.folderlist .folder > a": [":scope > .kebab"], ".cardgrid:not(.collgrid) .nm": [":scope > .kebab"] };
-    function folderRoom(row) {
-      if (!row.matches("ul.folderlist .folder > a")) return 0;
-      return row.getBoundingClientRect().width - 2 * fit.css(row).padL;
-    }
+      ".cardgrid:not(.collgrid) .nm": [":scope > .kebab"] };
     function stackRoom(row) {
       var ph = row.parentElement, c = fit.css(row);
       if (!row.matches(".deckview.stacks .c > .ph > .t")) return 0;
@@ -2252,7 +2248,7 @@
       return textOf(r) + "|" + fit.css(r.names[0]).s.fontSize;
     }
     function judge(r) {
-      var box = boxOf(r), ph = box.closest(".ph"), width = (ph && ph.parentElement || box).clientWidth, size = parseFloat(fit.css(r.names[0]).s.fontSize), key = keyOf(r), room = Math.max(fit.inner(box), stackRoom(r.row), folderRoom(r.row));
+      var box = boxOf(r), ph = box.closest(".ph"), width = (ph && ph.parentElement || box).clientWidth, size = parseFloat(fit.css(r.names[0]).s.fontSize), key = keyOf(r), room = Math.max(fit.inner(box), stackRoom(r.row));
       r.waited = !!r.held; r.held = false;
       if (r.on) {
         if (!r.why) return;
@@ -2283,7 +2279,7 @@
       Object.keys(KEBAB).forEach(function (k) {
         if (!spec && row.matches(k) && (!KEBAB[k][2] || KEBAB[k][2](row))) spec = KEBAB[k];
       });
-      var k = spec && (row.matches("a") ? row.parentElement : row).querySelector(spec[0]);
+      var k = spec && row.querySelector(spec[0]);
       if (!k) return null;
       if (row.matches("h2")) {
         if (besideFits(r.names[0], k)) return trail(k, r.names[0], false, false);
@@ -2297,7 +2293,7 @@
         if (besideFits(e, k)) return trail(k, e, false, false);
         least = e;
       }
-      var next = row.matches("a") ? null : row.nextElementSibling;
+      var next = row.nextElementSibling;
       if (least && !(row.matches(".cardgrid .nm") && next && next.getClientRects().length && next.textContent.trim() && besideFits(next, k)))
         return trail(k, least, false, true);
       least = next;
@@ -2359,7 +2355,7 @@
       var high = t.k.getBoundingClientRect().height;
       var top = (t.below ? q.bottom - box.top - high : t.last ? q.bottom - box.top - lh / 2 - high / 2 : q.top - parseFloat(t.down || 0) - box.top + Math.min(q.height, lh) / 2 - high / 2).toFixed(1) + "px";
       var down = "0px";
-      if (r.row.matches(".deck, .folder > a")) top = Math.max(Math.min(parseFloat(top), box.height - high), parseFloat(top) - lh / 2 + 1).toFixed(1) + "px";
+      if (r.row.matches(".deck")) top = Math.max(Math.min(parseFloat(top), box.height - high), parseFloat(top) - lh / 2 + 1).toFixed(1) + "px";
       else if (r.row.matches(".cardgrid .nm") && !t.below && !t.last) {
         var clear = clearOf(r.names[0], end - t.k.getBoundingClientRect().width, parseFloat(top) + box.top, lh / 2 - 1) - box.top;
         if (t.line.matches(".mana")) down = Math.max(0, clear - parseFloat(top)).toFixed(1) + "px";

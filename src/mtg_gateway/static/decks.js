@@ -373,3 +373,51 @@
     if (t.type === "checkbox" || t.type === "radio" || t.tagName === "SELECT") { clearTimeout(timer); refresh(); }
   });
 })();
+
+(function () {
+  "use strict";
+  var main = document.querySelector("main") || document.body, root = document.documentElement, seen = null, queued = false;
+  if (!document.querySelector("[data-decks-src], ul.folderlist")) return;
+  function px(s, k) { return parseFloat(s[k]) || 0; }
+  function wordOf(name) {
+    var most = 0, walk = document.createTreeWalker(name, NodeFilter.SHOW_TEXT), g = document.createRange(), t, m;
+    while ((t = walk.nextNode())) {
+      for (var re = /\S+/g; (m = re.exec(t.nodeValue));) {
+        g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
+        most = Math.max(most, Array.prototype.reduce.call(g.getClientRects(), function (n, q) { return n + q.width; }, 0));
+      }
+    }
+    return most;
+  }
+  function lay() {
+    queued = false;
+    var list = main.querySelector("ul.folderlist");
+    if (watch && seen !== list) {
+      if (seen) watch.unobserve(seen);
+      if (list) watch.observe(list);
+      seen = list;
+    }
+    if (!list || !list.clientWidth) return;
+    var rows = Array.prototype.slice.call(list.querySelectorAll(":scope > .folder > a"));
+    if (!rows.length) return;
+    var word = Math.ceil(Math.max.apply(null, rows.map(function (a) { return wordOf(a.querySelector(".name")); }))) + 1;
+    var a = getComputedStyle(rows[0]), pad = 2 * px(a, "paddingLeft") + px(a, "borderLeftWidth") + px(a, "borderRightWidth");
+    var dots = rows[0].parentElement.querySelector(":scope > .kebab");
+    var under = word + pad, beside = under + rows[0].querySelector(".ic").offsetWidth + px(a, "columnGap") + (dots ? dots.offsetWidth : 0);
+    var least = Math.max(15 * px(getComputedStyle(root), "fontSize"), beside);
+    var small = list.classList.contains("grid") && root.getAttribute("data-card-size") === "s";
+    var on = small || list.clientWidth < least - 0.5;
+    list.style.setProperty("--name-room", (small ? under : beside) + "px");
+    list.classList.add("measured");
+    rows.forEach(function (row) { row.classList.toggle("wide-word", on); });
+  }
+  function later() { if (!queued) { queued = true; requestAnimationFrame(lay); } }
+  var watch = window.ResizeObserver ? new ResizeObserver(later) : null;
+  lay();
+  if (window.MutationObserver) {
+    new MutationObserver(lay).observe(main, { childList: true, characterData: true, subtree: true });
+    new MutationObserver(lay).observe(root, { attributes: true, attributeFilter: ["data-card-size"] });
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
+  window.addEventListener("resize", later);
+})();

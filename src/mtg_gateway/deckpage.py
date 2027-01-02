@@ -396,8 +396,8 @@ def banner_html(
     more_items = []
     if own and csrf:
         more_items.append(f"<a href='/decks/{did}/settings'>{icon('settings')} Deck settings</a>")
-    more_items.append(f"<a href='/decks/{did}#stats'>{icon('report')} Deck stats</a>")
-    more_items.append(f"<a href='/reports?deck_id={did}'>{icon('stats')} Deck reports</a>")
+    more_items.append(f"<a href='/decks/{did}#stats'>{icon('stats')} Deck stats</a>")
+    more_items.append(f"<a href='/reports?deck_id={did}'>{icon('report')} Deck reports</a>")
     more_items.append(
         f"<a href='/decks/{did}/compare' {ui.box_open_attr('compare')}>{icon('layers')} Compare with…</a>"
     )
@@ -3489,6 +3489,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
     .toolbar.compact form.quick{flex-basis:100%}
     .toolbar.compact .viewbtn{flex:1 0 auto}
   }
+  .toolbar.compact .viewbtn > .chev{flex:none;color:var(--orange-text)}
   .toolbar.compact .controls > .viewbtn{margin-left:auto}
   .toolbar.compact .toolmore{display:inline-flex;flex:0 0 auto;margin:0;width:var(--ctl);min-width:var(--ctl);
     min-height:var(--ctl);padding:0;justify-content:center}
