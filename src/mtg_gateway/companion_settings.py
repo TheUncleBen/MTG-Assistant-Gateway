@@ -1239,7 +1239,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         row = state.db.get_proposal(pid, sub)
         if (
             row is None
-            or row.get("state") not in ("applied", "failed")
+            or row.get("state") != "applied"
             or str(row.get("deck_id")) != str(deck.id)
             or not deletes_categories(row)
             or not row.get("snapshot_id")
@@ -1366,7 +1366,9 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
     async def main_is_so(sub: str, deck_id: str, sent: dict[str, str]) -> bool:
         stored = main_values(await decks.get_own_deck(sub, deck_id))
         posted = posted_main_values(sent)
-        if not stored["edh_bracket"] and FORMAT_IDS.get(stored["deck_format"]) != FORMAT_IDS["commander"]:
+        if not stored["edh_bracket"] and not any(
+            is_commander(name) for name in (stored["deck_format"], posted.get("deck_format"))
+        ):
             posted.pop("edh_bracket", None)
         return all(
             " ".join(v.split()) in (" ".join(stored[k].split()), sent.get(f"was_{k}"))
@@ -1694,7 +1696,12 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                     elif why == modes.CATEGORY_COUNTS_CONFIRM and action == "delete" and move_n and not bare:
                         notes.append(modes.category_words("move_counts", n=move_n))
                     elif why != modes.CATEGORY_DELETE_CONFIRM:
-                        notes.append(modes.CATEGORY_DELETING.get(why, why))
+                        said = modes.CATEGORY_DELETING.get(why, why)
+                        notes.append(
+                            said
+                            if unused
+                            else said.replace("Deleting it can", f"Deleting “{title_name}” can")
+                        )
                     if unused:
                         title = modes.category_words("unused_title", name=title_name, n=len(unused_names))
                         notes.append(modes.category_names_line(unused_names))
@@ -2186,7 +2193,10 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             if lost and now and asked and all(now["was"][k] == v for k, v in asked.items()):
                 title = now["was"]["name"] or UNNAMED_DECK
                 told = f"{message} {SNAPSHOT_KEPT}" if written.get("snapshot_id") else message
-                back = {"undo": pid} if row.get("snapshot_id") else {}
+                back = {}
+                if row.get("snapshot_id"):
+                    state.db.edit_proposal_result(pid, sub, lambda was: {**(was or {}), "told_saved": True})
+                    back = {"undo": pid}
                 return JSONResponse(
                     {"ok": True, "message": told, **now, "title": title, **back}, headers=NO_STORE
                 )
@@ -2218,7 +2228,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             row is None
             or snap is None
             or row.get("kind") != "details"
-            or row.get("state") not in ("applied", "failed")
+            or not (row.get("state") == "applied" or (row.get("result") or {}).get("told_saved"))
             or str(row.get("deck_id")) != str(deck.id)
         ):
             return json_refusal(
@@ -2228,7 +2238,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         made = {k: as_main(k, v) for k, v in row["changes"].items() if k in MAIN_WORDS}
         had = main_values(before)
         text = before.description or ""
-        for step in state.db.page_session(sub, snap["id"]):
+        for step in state.db.page_session(sub, snap["id"], told_saved=True):
             if step["id"] == pid:
                 break
             earlier = state.db.get_proposal(step["id"], sub) or {}

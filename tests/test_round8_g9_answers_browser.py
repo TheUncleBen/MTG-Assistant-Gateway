@@ -17,7 +17,8 @@ CARD = (
     " const torn = [...t.data.matchAll(/\\S+/g)].filter(m => { g.setStart(t, m.index);"
     " g.setEnd(t, m.index + m[0].length); return new Set([...g.getClientRects()].map(q => Math.round(q.top)))"
     ".size > 1; }).length, add = at('.add'), box = c.getBoundingClientRect();"
-    " return {name: t.data, beside: ['.nm > span', '.ty', '.add'].every(q => at(q).left >= pic.right),"
+    " return {name: t.data, beside: ['.nm > span', '.ty'].every(q => at(q).left >= pic.right)"
+    " && (add.left >= pic.right || add.top >= pic.bottom - 1 && Math.abs(add.left - box.left) < 1),"
     " under: n.top >= pic.bottom - 1, torn, end: box.right - add.right, pic: pic.width,"
     " top: n.top - pic.top, order: [at('.ty').top - n.bottom, add.top - at('.ty').bottom]}; })"
 )

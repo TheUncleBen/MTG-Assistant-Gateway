@@ -793,12 +793,13 @@ button:disabled{opacity:1;cursor:wait}
     if (applySet && n >= 2 && p.writes_enabled && !busy) {
       var all = el("button", confirming ? "primary" : "", confirming ? "Apply " + n + " changes" : "Apply " + n);
       all.type = "button"; all.id = "apply-all";
-      all.disabled = confirming;
-      if (confirming) setTimeout(function () { all.disabled = busy; }, ARM_DELAY_MS);
+      all.disabled = true;
+      setTimeout(function () { if (!busy) all.disabled = false; }, ARM_DELAY_MS);
+      all.onkeydown = function (e) { if (e.repeat) e.preventDefault(); };
       all.onclick = function () { if (!confirming) { confirming = true; renderAlso(); $("also").focus(); } else applyAll(); };
       if (confirming) {
         var cancel = el("button", "", "Cancel"); cancel.type = "button";
-        cancel.onclick = function () { confirming = false; renderAlso(); var a = $("apply-all"); (a || $("also")).focus(); };
+        cancel.onclick = function () { confirming = false; renderAlso(); var a = $("apply-all"); if (a) a.disabled = false; (a || $("also")).focus(); };
         acts.appendChild(cancel);
       }
       if (w.review_all_url && !confirming) acts.appendChild(reviewAll(w));

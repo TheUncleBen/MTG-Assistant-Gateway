@@ -3491,14 +3491,17 @@ class Database:
             return None
         return {"snapshot_id": str(row[0]), "after_fingerprint": str(row[1])}
 
-    def page_session(self, owner_sub: str, snapshot_id: str) -> list[dict[str, Any]]:
+    def page_session(
+        self, owner_sub: str, snapshot_id: str, *, told_saved: bool = False
+    ) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._conn.execute(
                 "SELECT id, kind, diff_text, applied_at, created_at FROM proposals "
-                "WHERE owner_sub = ? AND snapshot_id = ? AND state = 'applied' "
+                "WHERE owner_sub = ? AND snapshot_id = ? "
+                "AND (state = 'applied' OR (? AND json_extract(result_json, '$.told_saved'))) "
                 "AND created_by_client = '__browser__' AND kind IN ('edit', 'details', 'categories') "
                 "ORDER BY created_at, rowid",
-                (owner_sub, snapshot_id),
+                (owner_sub, snapshot_id, told_saved),
             ).fetchall()
         return [dict(r) for r in rows]
 

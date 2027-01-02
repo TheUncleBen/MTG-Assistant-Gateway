@@ -193,6 +193,45 @@ async def test_a_save_told_as_saved_after_a_lost_answer_can_be_undone(stack: Sta
     undone = (await member.http.post(SETTINGS, data=back)).json()
     assert undone["ok"], undone
     assert stack.ark.decks[42]["name"] == "Early"
+    again = (await member.http.post(SETTINGS, data={**back, "undo": undone["undo"]})).json()
+    assert again["ok"] and stack.ark.decks[42]["name"] == "New", again
+
+
+async def test_undo_after_a_save_with_a_lost_answer_goes_back_to_that_save(stack: Stack, member):
+    trouble = Trouble(stack)
+    for name in ("Early", "New", "Third"):
+        form = await main_form(member)
+        if name == "New":
+            trouble.arm("read_back")
+        got = (await member.http.post(SETTINGS, data={**form, "name": name, "json": "1"})).json()
+        assert got["ok"]
+    back = {"csrf": form["csrf"], "json": "1", "undo": got["undo"]}
+    assert (await member.http.post(SETTINGS, data=back)).json()["ok"]
+    assert stack.ark.decks[42]["name"] == "New"
+
+
+async def test_a_bracket_cleared_elsewhere_is_not_called_saved(stack: Stack, member):
+    deck = stack.ark.decks[42]
+    deck["edhBracket"] = 3
+    form = {**await main_form(member), "edh_bracket": "4"}
+    assert (await member.http.post(SETTINGS, data=form)).status_code == 303
+    assert deck["edhBracket"] == 4
+    deck["deckFormat"], deck["edhBracket"] = 2, None
+    stack.ark.bump(42)
+    assert (await member.http.post(SETTINGS, data=form)).status_code == 400
+    assert deck["edhBracket"] is None
+
+
+async def test_the_question_of_a_deleted_category_names_it(stack: Stack, member):
+    ramp = category(stack, "Ramp")
+    for card in stack.ark.decks[42]["cards"]:
+        if "Ramp" in (card.get("categories") or []):
+            card["categories"] = ["Ramp", "Maybeboard"]
+    stack.ark.bump(42)
+    form = {**await delete_form(stack, member), "move_ok": "1", "move_to": "", "no_category": "1"}
+    assert form["delete"] == str(ramp["id"])
+    told = html.unescape((await member.http.post(CATS, data=form)).text)
+    assert "Deleting “Ramp” can change" in told and "Deleting it can" not in told.split("<main", 1)[-1]
 
 
 async def small_form(stack: Stack, b, what: str) -> tuple[str, dict[str, str]]:

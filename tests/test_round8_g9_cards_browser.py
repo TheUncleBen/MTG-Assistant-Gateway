@@ -273,6 +273,11 @@ def test_the_proposal_card_shows_one_main_button_while_it_asks(chat) -> None:
     card.locator("#also-actions button", has_text="Cancel").click()
     assert card.locator("#approve").is_visible()
     assert card.locator("body").evaluate("() => document.activeElement.id") == "apply-all"
+    card.locator("#apply-all").evaluate(
+        "e => { const k = new KeyboardEvent('keydown', {key: 'Enter', repeat: true, bubbles: true,"
+        " cancelable: true}); if (e.dispatchEvent(k)) e.click(); }"
+    )
+    assert card.locator("#also-actions button", has_text="Cancel").count() == 0
 
 
 def test_the_account_card_names_lists_and_the_binder(chat) -> None:
