@@ -120,7 +120,7 @@ def groups(csrf: str, *, admin: bool, app: bool) -> list[tuple[int, str, list[Ro
                     _row("Scan cards", "camera", native="openCamera"),
                     _row("Reload", "refresh", native="reload"),
                     _row("Open a copied link", "link", native="openCopiedLink"),
-                    _row("Change gateway", "swap", native="changeGateway"),
+                    _row("Change gateway", "login", native="changeGateway"),
                     _row("Check for app updates", "download", value=app_version(), native="checkForUpdates"),
                 ],
             )
@@ -162,7 +162,7 @@ def hub_html(state: Any, sub: str, csrf: str, *, admin: bool) -> str:
         + "<form class='ysignout' method='post' action='/logout'>"
         f"<input type='hidden' name='csrf' value='{html.escape(csrf)}'>"
         "<button type='submit' class='btn' data-busy-text='Signing out…'>"
-        f"{icon('x')}<span>Sign out</span></button>"
+        f"{icon('logout')}<span>Sign out</span></button>"
         f"<p class='muted small'>{html.escape(DRAFTS_CLEARED)}</p>"
         "</form></div>"
     )

@@ -32,11 +32,12 @@
     var you = tr.hasAttribute("data-you");
     var items = [];
     if (tr.hasAttribute("data-disabled")) items.push(item("Enable", "check", function () { post(act, { action: "enable" }); }));
-    else if (!you) items.push(link("Disable…", "x", tr.getAttribute("data-box-disable"), { danger: true }));
+    items.push(link("Activity", "activity", tr.getAttribute("data-activity")));
+    items.push(sep());
+    if (!you && !tr.hasAttribute("data-disabled")) items.push(link("Disable…", "x", tr.getAttribute("data-box-disable"), { danger: true }));
     items.push(item("Revoke tokens and sessions…", "lock", function () { ask("revoke", name, you, act); }, { danger: true }));
     if (tr.hasAttribute("data-linked")) items.push(item("Unlink Archidekt…", "link", function () { ask("unlink", name, you, act); }, { danger: true }));
-    items.push(link("Activity", "activity", tr.getAttribute("data-activity")));
-    if (!you) { items.push(sep()); items.push(link("Delete data…", "trash", tr.getAttribute("data-box-delete"), { danger: true })); }
+    if (!you) items.push(link("Delete data…", "trash", tr.getAttribute("data-box-delete"), { danger: true }));
     Menu.open({ head: name, label: "Member: " + name, items: items, focusBack: $(".kebab", tr) || tr }, x, y);
   }
   function ask(action, name, you, act) {
@@ -47,7 +48,7 @@
       text: you
         ? "You are signed out here too, and your connected assistants lose access until you connect them again."
         : "“" + name + "” is signed out of every browser and app, and their connected assistants lose access until they connect them again. Their account stays.",
-      ok: "Revoke tokens and sessions", cancel: "Keep them"
+      ok: "Revoke tokens and sessions", icon: "lock", cancel: "Keep them"
     } : {
       title: you ? "Unlink Archidekt?" : "Unlink the Archidekt account of “" + name + "”?",
       text: you
@@ -57,7 +58,7 @@
     };
     Menu.whenClosed(function () {
       Box.confirm({
-        title: words.title, text: words.text, ok: words.ok, cancel: words.cancel, danger: true, focus: "cancel",
+        title: words.title, text: words.text, ok: words.ok, icon: words.icon, cancel: words.cancel, danger: true, focus: "cancel",
         onOk: function () { post(act, { action: action }); return true; }
       });
     });

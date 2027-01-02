@@ -55,7 +55,7 @@
       var search = document.createElement("a");
       search.className = "btn";
       search.href = "/cards?q=" + enc(name);
-      search.textContent = "Search cards";
+      search.append(Card.icon("search"), " Search cards");
       View.openRead({ name: name, img: "", type: sub ? sub.textContent : "" }, [search]);
       return;
     }

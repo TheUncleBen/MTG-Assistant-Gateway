@@ -35,17 +35,17 @@ async def test_admins_see_who_added_each_model_and_can_remove_any(gw: Harness) -
         assert "All card models\u00a0<span class='ui-sub'>3</span>" in text and "Added by bram" in text
         assert "Each model is used only in its owner's solo tests. Only admins see who added it." in text
         assert "<b>Bad name" not in r.text and "&lt;b&gt;Bad name" in r.text
-        assert "aria-label='Remove the model of Sol Ring added by bram'" not in text
+        assert "aria-label='Remove the card model of Sol Ring added by bram'" not in text
         href = "/admin/models?remove=sol+ring&by=user-9"
         assert f"href='{href}' aria-label='Actions for Sol Ring' aria-haspopup='menu'" in text
         box = html.unescape((await b.http.get(href, headers=NAVIGATE)).text)
         assert "<div class='ui-box mtgbox' id='remove' role='dialog'" in box and "data-open>" in box
-        assert "Remove the model of “Sol Ring”?" in box
+        assert "Remove the card model of “Sol Ring”?" in box
         assert "“bram” added it. bram's solo tests stop using it. " in box
         assert "This can't be undone." in box
         assert (
             "<button type='submit' class='danger' form='rmf' "
-            "aria-label='Remove the model of Sol Ring added by bram'>Remove model</button>" in box
+            "aria-label='Remove the card model of Sol Ring added by bram'>" in box
         )
         csrf = await b.csrf("/admin/models")
         one = {"csrf": csrf, "card_key": "sol ring", "added_by": "user-9"}
@@ -117,7 +117,7 @@ async def test_an_account_without_a_name_is_named_in_words_on_the_list(gw: Harne
         text = html.unescape((await b.http.get("/admin/models", headers=NAVIGATE)).text)
         assert "Added by a member with no name" in text and "user-8</span>" not in text
         box = html.unescape((await b.http.get("/admin/models?remove=opt&by=user-8", headers=NAVIGATE)).text)
-        assert "aria-label='Remove the model of Opt added by a member with no name'" in box
+        assert "aria-label='Remove the card model of Opt added by a member with no name'" in box
     finally:
         await b.aclose()
 

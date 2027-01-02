@@ -1,0 +1,271 @@
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from .kept_browser import one_browser  # noqa: F401
+from .test_round8_g7_pages_browser import (
+    APP,
+    F600,
+    F673,
+    F720,
+    F800,
+    F884,
+    LAPTOP,
+    OPEN,
+    PHONE,
+    REPORT,
+    boxes,
+    lines,
+    on_display,
+    poll,
+    same_widths,
+    show,
+    site,
+)
+from .waits import redrawn
+
+pytest.importorskip("playwright")
+
+__all__ = ["show", "site"]
+
+LINES = """(sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).map((e) => {
+  const g = document.createRange(); g.selectNodeContents(e); const tops = [];
+  for (const r of g.getClientRects()) {
+    if (r.width > 1 && !tops.some((t) => Math.abs(t - r.top) < r.height / 2)) tops.push(r.top); }
+  return [e.textContent.trim(), tops.length]; })"""
+
+
+@pytest.mark.parametrize("large", [False, True])
+@pytest.mark.parametrize("key", ["phone", "app", "fold-cover"])
+def test_every_section_of_admin_settings_ends_with_the_way_back(site: Any, key: str, large: bool) -> None:
+    with on_display(site, key, "/admin/settings", large) as page:
+        page.evaluate("document.querySelectorAll('.set-group > details').forEach((d) => { d.open = true; })")
+        redrawn(page)
+        sections = boxes(page, ".set-group")
+        backs = boxes(page, ".set-back > a")
+        assert len(sections) == len(backs) > 5
+        for section, back in zip(sections, backs, strict=True):
+            assert section["y"] < back["y"] and back["h"] >= 43.9
+            assert section["b"] - back["b"] <= (60 if large else 30), (section, back)
+            assert back["x"] >= section["x"] and back["r"] <= section["r"]
+        last = page.locator(".set-back > a").last
+        last.scroll_into_view_if_needed()
+        last.click()
+        poll(
+            page, lambda: page.evaluate("document.querySelector('.set-nav').getBoundingClientRect().top") >= 0
+        )
+        top = page.evaluate("document.querySelector('.set-nav').getBoundingClientRect().top")
+        bar = page.evaluate("document.querySelector('header').getBoundingClientRect().bottom")
+        assert bar - 1 <= top <= 400, (bar, top)
+        assert page.evaluate("document.activeElement.classList.contains('set-nav')")
+
+
+def test_wider_screens_keep_their_sections_without_the_way_back(show: Any) -> None:
+    for width in (F600, LAPTOP):
+        assert boxes(show("/admin/settings", width), ".set-back > a") == []
+
+
+@pytest.mark.parametrize("key", ["app", "fold-cover", "fold-600", "fold-673", "fold-884"])
+def test_a_save_button_on_its_own_line_takes_the_line(site: Any, key: str) -> None:
+    with on_display(site, key, "/admin/settings", True) as page:
+        alone = page.evaluate(
+            """() => [...document.querySelectorAll('.save-head.save-under')].map((h) => {
+              const b = h.querySelector('.primary').getBoundingClientRect(), r = h.getBoundingClientRect();
+              return [b.width, r.width]; })"""
+        )
+        assert alone
+        assert all(button >= row - 1 for button, row in alone), alone
+
+
+@pytest.mark.parametrize("key", ["phone", "app", "fold-cover"])
+def test_a_name_beside_its_switch_takes_two_lines_at_most(site: Any, key: str) -> None:
+    with on_display(site, key, "/admin/settings", True) as page:
+        poll(page, lambda: page.locator(".name-over").count() > 0)
+        long = [x for x in page.evaluate(LINES, ".set-row.sw .set-label") if x[1] > 2]
+        assert long == []
+        for row in page.locator(".set-row.sw.name-over").all():
+            name, switch = (row.locator(s).bounding_box() for s in (".set-label", ".set-ctl .track"))
+            assert switch["y"] >= name["y"] + name["height"] - 1
+    with on_display(site, key, "/account/details/email", True) as page:
+        assert [x for x in page.evaluate(LINES, ".ui-row.sw .lab") if x[1] > 2] == []
+        assert [x for x in page.evaluate(LINES, ".ui-row.sw .help") if x[1] > 3] == []
+
+
+@pytest.mark.parametrize("key", ["phone", "fold-cover"])
+def test_a_long_card_name_runs_over_its_menu_button(site: Any, key: str) -> None:
+    with on_display(site, key, "/admin/models", True) as page:
+        poll(page, lambda: page.locator(".name-over").count() > 0)
+        row = page.locator(".tr.model.name-over").first
+        name, menu = (row.locator(s).bounding_box() for s in (".title > .t", ".kebab"))
+        assert menu["y"] >= name["y"] + name["height"] - 1
+        assert name["x"] + name["width"] >= menu["x"] + menu["width"] - 24
+        row.locator(".kebab").click()
+        page.locator(".ctxmenu:visible, .menu:visible").first.wait_for()
+
+
+@pytest.mark.parametrize("key", ["phone", "app", "fold-cover"])
+def test_the_title_of_email_and_alerts_never_ends_in_one_word(site: Any, key: str) -> None:
+    with on_display(site, key, "/account/details/email", True) as page:
+        for width in range(240, 420, 12):
+            page.evaluate("(w) => { document.querySelector('h1').style.width = w + 'px'; }", width)
+            last = page.evaluate(
+                """() => { const h = document.querySelector('h1'), t = h.firstChild;
+                  const g = document.createRange();
+                  const top = (w) => { const i = t.data.indexOf(w); g.setStart(t, i);
+                    g.setEnd(t, i + w.length);
+                    return g.getBoundingClientRect().top; };
+                  return [top('on'), top('Archidekt')]; }"""
+            )
+            assert abs(last[0] - last[1]) <= 2, (width, last)
+
+
+@pytest.mark.parametrize("key", ["app", "phone", "fold-cover"])
+def test_on_a_phone_the_picture_and_its_button_share_a_line_at_twice_the_text_size(
+    site: Any, key: str
+) -> None:
+    with on_display(site, key, "/account/details/profile?picture=1", True) as page:
+        picture, button = (boxes(page, s)[0] for s in (".pr-box .big", "#pr-pick"))
+        text = boxes(page, ".pr-box .mtgbox-body > p, .pr-box p")[0]
+        bar = boxes(page, ".pr-box h2")[0]
+        assert picture["r"] < button["x"] and picture["y"] < button["b"] and button["y"] < picture["b"]
+        assert text["b"] > bar["b"]
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+@pytest.mark.parametrize("width", [F600, LAPTOP])
+def test_the_box_for_a_new_picture_keeps_its_button_beside_the_picture(show: Any, width: int) -> None:
+    page = show("/account/details/profile?picture=1", width)
+    picture, pick, button = (boxes(page, s)[0] for s in (".pr-box .big", ".pr-pick", "#pr-pick"))
+    assert picture["r"] < button["x"] and picture["y"] < button["b"] and button["y"] < picture["b"]
+    assert pick["w"] <= button["w"] * 1.5
+
+
+@pytest.mark.parametrize("width", [PHONE, LAPTOP])
+def test_an_empty_part_has_the_edge_of_its_group(show: Any, width: int) -> None:
+    page = show("/account/assistants", width)
+    looks = page.evaluate(
+        """() => ['.ygrp .rows', '.ygrp > .ui-empty'].map((s) => { const c = getComputedStyle(
+          document.querySelector(s)); 
+          return [c.borderTopColor, c.borderTopWidth, c.borderTopLeftRadius]; })"""
+    )
+    assert looks[0] == looks[1]
+
+
+@pytest.mark.parametrize("large", [False, True])
+@pytest.mark.parametrize("key", ["app", "fold-cover", "fold-720", "fold-open"])
+def test_save_shares_the_line_of_the_first_name_in_the_app(site: Any, key: str, large: bool) -> None:
+    with on_display(site, key, "/account/details/profile", large) as page:
+        name, save = boxes(page, "#pr-f .lab")[0], boxes(page, "#pr-f .form-save button")[0]
+        assert abs((name["y"] + name["b"]) / 2 - (save["y"] + save["b"]) / 2) <= 2, (name, save)
+        assert name["r"] <= save["x"]
+        helps = boxes(page, "#pr-f .help")[0]
+        assert helps["y"] >= save["b"] - 1
+        assert page.evaluate(LINES, "#pr-f .lab")[0][1] == 1
+        picture, user = boxes(page, "#pr-f .pr-me")[0], boxes(page, "#pr-f .ui-row:not(.pr-pic)")[0]
+        assert user["y"] - picture["b"] >= 6
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+@pytest.mark.parametrize("width", [F600, F720, F884])
+def test_the_six_tiles_of_the_overview_stand_in_pairs(show: Any, width: int) -> None:
+    tiles = boxes(show("/admin", width), ".ui-widgets > .wdg")
+    assert [len(line) for line in lines(tiles)] == [2, 2, 2]
+    same_widths(tiles)
+
+
+@pytest.mark.parametrize("width", [PHONE, LAPTOP])
+def test_one_line_stands_between_the_sections_and_the_first_part(show: Any, width: int) -> None:
+    page = show(REPORT, width)
+    edges = page.evaluate(
+        """() => { const j = document.querySelector('.rv-jump'), n = j.nextElementSibling;
+          return [getComputedStyle(j).borderBottomWidth, getComputedStyle(n).borderTopWidth]; }"""
+    )
+    assert edges[0] == "0px" and edges[1] != "0px"
+
+
+@pytest.mark.parametrize("width", [APP, F673, LAPTOP])
+def test_the_lines_of_a_tile_stand_at_one_distance(show: Any, width: int) -> None:
+    page = show(REPORT, width)
+    gaps = page.evaluate(
+        """() => { const t = [...document.querySelectorAll('.wdg .tx.ui-dots')]
+            .find((e) => /need opponents/.test(e.textContent));
+          t.style.width = '6em'; t.classList.remove('balanced'); const g = document.createRange(), ys = [];
+          for (const s of t.children) { g.selectNodeContents(s);
+            for (const r of g.getClientRects()) if (r.width > 1) ys.push(r.top); }
+          const y = [...new Set(ys.map(Math.round))].sort((a, b) => a - b);
+          return y.slice(1).map((v, i) => v - y[i]); }"""
+    )
+    assert len(gaps) >= 2 and max(gaps) - min(gaps) <= 1.5, gaps
+
+
+def test_an_opened_card_model_has_filled_dots(show: Any) -> None:
+    page = show("/history/models", LAPTOP)
+    assert page.evaluate("getComputedStyle(document.querySelector('.mm-does')).listStyleType") == "disc"
+
+
+@pytest.mark.parametrize("large", [False, True])
+@pytest.mark.parametrize("width", [F600, LAPTOP])
+def test_tick_box_button_and_menu_of_a_proposal_stand_in_the_middle(
+    show: Any, width: int, large: bool
+) -> None:
+    page = show("/proposals", width, large)
+    rows = page.evaluate(
+        """() => [...document.querySelectorAll('.pr-table .tr:not(.th)')].filter((t) =>
+            t.querySelector('.act') && t.querySelector('.chk')).map((t) => {
+          const m = (s) => { const r = t.querySelector(s).getBoundingClientRect();
+            return (r.top + r.bottom) / 2; };
+          const a = t.querySelector('.act').getBoundingClientRect(),
+            w = t.querySelector('.title, .m').getBoundingClientRect();
+          return [m('.chk'), m('.act > :first-child'), (w.top + w.bottom) / 2, a.top >= w.bottom - 1]; })"""
+    )
+    assert len(rows) >= 2
+    for tick, button, middle, under in rows:
+        assert abs(tick - middle) <= 3, rows
+        assert under or abs(button - tick) <= 1.5, rows
+
+
+@pytest.mark.parametrize("large", [False, True])
+@pytest.mark.parametrize("width", [PHONE, APP])
+def test_the_day_of_a_card_model_runs_on_under_the_arrow(show: Any, width: int, large: bool) -> None:
+    page = show("/history/models", width, large)
+    page.evaluate(
+        "document.querySelectorAll('.mm-when .ui-when').forEach((e) => { e.textContent = 'Dec 25, 2026'; })"
+    )
+    redrawn(page)
+    found = page.evaluate(LINES, ".mm-item:not(.wide-word) .mm-when")
+    assert len(found) >= 2 and all(n == 1 for _t, n in found), found
+    clear = page.evaluate(
+        """() => [...document.querySelectorAll('.mm-item:not(.wide-word) .mm-sum')].every((s) => {
+          const a = s.querySelector('.chev').getBoundingClientRect(),
+            w = s.querySelector('.mm-when').getBoundingClientRect();
+          return a.bottom <= w.top + 6; })"""
+    )
+    assert clear
+
+
+@pytest.mark.parametrize(
+    "width,large", [(APP, False), (F720, True), (F800, True), (OPEN, True), (LAPTOP, True)]
+)
+def test_two_pick_lists_on_a_row_of_their_own_are_equal(show: Any, width: int, large: bool) -> None:
+    page = show("/notifications", width, large)
+    search, picks = boxes(page, ".ui-tools .search")[0], boxes(page, ".ui-tools .f")
+    assert len(picks) == 2
+    if picks[0]["y"] >= search["b"] - 1:
+        same_widths(picks)
+
+
+def test_the_way_to_card_search_has_its_picture(show: Any) -> None:
+    page = show(REPORT, LAPTOP)
+    page.evaluate(
+        """() => { const t = document.createElement('div'); t.className = 'rv-cards';
+          t.innerHTML = "<div class='tr' data-card='Opt' tabindex='0'><span class='title'>Opt</span></div>";
+          document.querySelector('.rv-page').prepend(t); }"""
+    )
+    row = page.locator(".rv-cards .tr[data-card]").first
+    row.click()
+    link = page.locator("a.btn", has_text="Search cards").first
+    link.wait_for()
+    assert link.locator("svg").count() == 1
+    page.keyboard.press("Escape")

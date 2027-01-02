@@ -380,10 +380,10 @@ async def test_save_applies_at_once_and_the_panel_says_so(stack: Stack) -> None:
         assert "Undo this change</button>" in review
         history = (await b.http.get("/history", headers=NAV)).text
         assert f" data-review='/proposals/{pid}'" in history
-        assert f"<a class='ui-cap' href='/proposals/{pid}'>The change it was taken before</a>" not in history
+        assert f"<a class='ui-cap' href='/proposals/{pid}'>Open the change after it</a>" not in history
         snap_id = re.search(r"name='snapshot_id' value='([^']+)'", history).group(1)
         opened = (await b.http.get(f"/history?open=s-{snap_id}", headers=NAV)).text
-        assert f"<a class='ui-cap' href='/proposals/{pid}'>The change it was taken before</a>" in opened
+        assert f"<a class='ui-cap' href='/proposals/{pid}'>Open the change after it</a>" in opened
     finally:
         await b.aclose()
 
