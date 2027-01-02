@@ -80,7 +80,7 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
   transition:transform .22s cubic-bezier(.2,.8,.3,1)}
 .mtgbox-scrim.in > .mtgbox{transform:none}
 .mtgbox.wide{width:min(100%,56rem)}
-@media (max-width:599.98px){ .mtgbox.wide > .body:has(> .loading:only-child){min-height:min(21rem,50vh)} }
+@media (max-width:599.98px){ .mtgbox.wide > .body:has(> .loading:only-child){flex-basis:100vh} }
 .mtgbox{--th:1.25rem;--tp:max(.45rem, calc((44px - 1.3 * var(--th)) / 2));
   --xt:max(0px, calc(var(--tp) + .65 * var(--th) - var(--ctl) / 2));
   --shut-w:max(var(--ctl-icon), var(--ctl));--shut-h:var(--ctl);--shut-top:calc(.75rem + var(--xt));

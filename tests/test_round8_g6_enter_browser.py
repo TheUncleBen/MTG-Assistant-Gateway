@@ -113,3 +113,21 @@ def test_enter_sends_no_red_form(browser, rows) -> None:
         )
         page.keyboard.press("Enter")
         assert page.evaluate("window.__saved === true")
+
+
+def test_enter_held_down_stops_at_a_question_outside_a_box(browser, rows) -> None:
+    with at(browser, rows, "/decks") as page:
+        page.evaluate(
+            """() => { const a = document.createElement('button'), b = document.createElement('button');
+              window.__asked = window.__gone = 0; a.textContent = 'Delete'; b.textContent = 'Yes';
+              a.onclick = () => { window.__asked++; a.after(b); b.focus(); };
+              b.onclick = () => { window.__gone++; };
+              document.querySelector('main').prepend(a); a.focus(); }"""
+        )
+        for _ in range(5):
+            page.keyboard.down("Enter")
+            redrawn(page)
+        assert page.evaluate("[window.__asked, window.__gone]") == [1, 0]
+        page.keyboard.up("Enter")
+        page.keyboard.press("Enter")
+        assert page.evaluate("window.__gone") == 1

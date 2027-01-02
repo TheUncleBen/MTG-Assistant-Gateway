@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from .test_round8_g6_boxes_browser import BREWS, DECK, box, pick
+from .test_round8_g6_boxes_browser import BREWS, DECK, FOLDER, box, pick
 from .test_round8_g6_cards_browser import PHONE
 from .test_row_menus_browser import browser, rows
 from .test_viewer_menus_printings_browser import at, grow, picker, site
@@ -160,3 +160,34 @@ def test_an_opened_price_history_shows_that_more_follows(browser, site) -> None:
             page.keyboard.press("Escape")
             redrawn(page)
     assert not any(ends.values()), ends
+
+
+@pytest.mark.parametrize("row", [DECK, FOLDER])
+def test_a_box_that_loads_keeps_no_focus_out_of_sight(browser, rows, row: str) -> None:
+    with at(browser, rows, BREWS if row == DECK else "/decks", 360, 640, **PHONE) as page:
+        grow(page)
+        pick(page, row, "Delete")
+        box(page).locator("#mb-typed").wait_for(state="attached")
+        settled(page)
+        redrawn(page)
+        seen = page.evaluate(
+            """() => { const x = document.activeElement, p = x.closest('.mtgbox').getBoundingClientRect();
+              const r = x.getBoundingClientRect();
+              return [x.matches('.mtgbox') || (r.top + r.bottom) / 2 <= p.bottom, x.id, r.top, p.bottom]; }"""
+        )
+        assert seen[0], seen
+
+
+@pytest.mark.parametrize(("width", "height"), [(360, 640), (412, 860)])
+def test_export_keeps_its_height_when_the_text_comes(browser, rows, width: int, height: int) -> None:
+    with at(browser, rows, BREWS, width, height, **PHONE) as page:
+        held: list = []
+        page.route("**/export", lambda r: held.append(r))
+        pick(page, DECK, "Export")
+        poll(page, lambda: bool(held))
+        settled(page)
+        before = box(page).bounding_box()["height"]
+        held[0].continue_()
+        box(page).locator("textarea").wait_for()
+        settled(page)
+        assert abs(box(page).bounding_box()["height"] - before) <= 2

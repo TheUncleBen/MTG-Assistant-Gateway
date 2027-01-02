@@ -251,8 +251,9 @@
   }
   function inSight(b) {
     var held = document.activeElement, s = scroller(b);
-    if (!s || !held || !b.body.contains(held) || s.scrollHeight <= s.clientHeight + 1) return;
+    if (!s || !held || held === b.panel || !s.contains(held) || s.scrollHeight <= s.clientHeight + 1) return;
     var foot = parseFloat(b.panel.style.getPropertyValue("--pin")) || 0, at = held.getBoundingClientRect();
+    if (foot && held.closest(".acts")) return;
     if ((at.top + at.bottom) / 2 <= s.getBoundingClientRect().bottom - foot) return;
     if (!b.panel.hasAttribute("tabindex")) b.panel.tabIndex = -1;
     b.panel.focus({ preventScroll: true });
@@ -319,6 +320,8 @@
       var top = scroller(b);
       if (top) top.scrollTop = 0;
       show(b); endInRow(b); show(b);
+      if (b.fresh) inSight(b);
+      b.fresh = false;
     }
     fade(b);
   }
@@ -342,7 +345,7 @@
     var kids = function () { if (ro && body) Array.prototype.forEach.call(body.children, function (x) { ro.observe(x); }); };
     if (ro) { ro.observe(b.panel); if (body) ro.observe(body); }
     kids();
-    var mo = new MutationObserver(function () { kids(); again(); });
+    var mo = new MutationObserver(function () { b.fresh = true; kids(); again(); });
     $$(".acts, .body", b.panel).forEach(function (x) { mo.observe(x, { childList: true, subtree: true, characterData: true }); });
     b.unfit = function () { mo.disconnect(); if (ro) ro.disconnect(); };
     fit(b);
@@ -372,7 +375,6 @@
     });
     panel.addEventListener("keydown", function (e) {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeBox(); return; }
-      if (e.key === "Enter" && e.repeat && e.target.closest("button, a, summary")) { e.preventDefault(); return; }
       if (e.key === "Enter") pressMain(panel, e);
       if (e.key !== "Tab") return;
       var f = $$(FOCUSABLE, panel).filter(function (x) { return x.offsetParent !== null && !x.closest("[hidden]"); });
@@ -580,6 +582,12 @@
     var main = $$(".primary, .btn-primary", box.panel).filter(function (x) { return x.form === form && x.offsetParent; })[0];
     if (main) main.click();
   });
+  var pressed = null;
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter") return;
+    if (!e.repeat) pressed = e.target;
+    else if (e.target !== pressed && e.target.closest("button, a, summary")) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
   document.addEventListener("keydown", function (e) {
     var form = e.key === "Enter" && !e.isComposing && e.target.matches("input:not([type=button]):not([type=submit]):not([type=reset]):not([type=file])") && e.target.form;
     var first = form && Array.prototype.filter.call(form.elements, function (x) { return x.type === "submit"; })[0];
