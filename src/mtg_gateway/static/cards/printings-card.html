@@ -39,10 +39,7 @@
   </div>
   <p class="note hidden" id="asof" role="status"></p>
   <div class="scroll"><div class="grid" id="grid" role="list"></div><div id="morebox"></div></div>
-  <div class="detail flow hidden" id="detail" role="region" aria-label="One printing">
-    <h1 id="dname"></h1><p class="cap" id="dcap"></p>
-    <div class="body"><div id="dpic"></div><div><p class="text" id="dtext"></p><div class="actions" id="dacts"></div></div></div>
-  </div>
+  /*@VIEW_HTML@*/
   <p class="note hidden" id="note"></p>
   <div class="actions" id="actions"></div>
   <div class="status hidden" id="status" role="status" aria-live="polite"></div>
@@ -50,14 +47,15 @@
 <script>
 /*@BRIDGE@*/
 /*@FIELDS_JS@*/
+/*@VIEW_JS@*/
 /*@COLORS_JS@*/
 /*@ROOMY_JS@*/
 (function () {
   "use strict";
   var B = Bridge, el = B.el, $ = B.$;
   var MAX_TILES = 400, PAGE = 8;
-  var all = [], picked = null, viewing = null, cardName = "", oracleId = "", link = "";
-  var limit = PAGE, one = false, textCache = {};
+  var all = [], picked = null, cardName = "", oracleId = "", link = "";
+  var limit = PAGE, one = false;
   var failed = 0, loaded = 0, listMode = false;
   var NO_PICTURES = "Pictures could not load; the set and number are listed.";
 
@@ -139,61 +137,19 @@
   }
   function redraw() { limit = PAGE; draw(); }
   function view(c) {
-    viewing = c;
-    $("dname").textContent = B.oneName(c.name || cardName) + " · " + setLabel(c);
-    $("dcap").textContent = [c.set_name || "", c.released_at ? "released " + B.day(c.released_at + "T00:00") : "", finishWords(c)]
-      .filter(Boolean).join(" · ");
-    var pic = $("dpic"); pic.replaceChildren();
-    var p = pics(c), img = B.picture(p[0], "big", p[1], { sizes: sizesFor(true), large: p[2] });
-    img.sizes = "(max-width: 520px) 92vw, 400px"; img.loading = "eager";
-    pic.appendChild(img);
-    rulesText(c);
-    var acts = $("dacts"); acts.replaceChildren();
     var use = el("button", "primary", picked === c ? "Picked" : "Use this printing"); use.type = "button"; use.id = "use";
     use.disabled = picked === c;
     use.onclick = function () { pick(c); };
-    if (typeof c.scryfall_uri === "string" && c.scryfall_uri.indexOf("https://scryfall.com/") === 0) {
-      var s = el("a", "link", "Open on Scryfall"); s.href = "#";
-      s.onclick = function (e) { e.preventDefault(); B.openLink(c.scryfall_uri, function (t) { B.setStatus(t, ""); }); };
-      acts.appendChild(s);
-    }
-    acts.appendChild(use);
-    $("detail").className = "detail flow";
-    $("card").className = "card viewing";
-    $("back").focus();
-    B.reportSize();
-  }
-  function rulesText(c) {
-    var t = $("dtext"), key = c.scryfall_id || ("name:" + (c.name || cardName));
-    var head = [c.type_line || "", c.mana_cost || ""].filter(Boolean).join("  ");
-    if (textCache[key]) { t.className = "text"; B.mana(t, textCache[key]); return; }
-    t.className = "text wait"; B.mana(t, head ? head + "\n\nLoading the rules text…" : "Loading the rules text…");
-    var url = c.scryfall_id ? "https://api.scryfall.com/cards/" + encodeURIComponent(c.scryfall_id)
-      : "https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(c.name || cardName);
-    fetch(url, { credentials: "omit", headers: { Accept: "application/json" } })
-      .then(function (res) { return res.json(); })
-      .then(function (j) {
-        var faces = Array.isArray(j.card_faces) && j.card_faces.length ? j.card_faces : [j];
-        var text = faces.map(function (f) {
-          var top = (f.name || "") + (f.mana_cost ? "  " + f.mana_cost : "") + "\n" + (f.type_line || "");
-          var pt = f.power != null ? "\n" + f.power + "/" + f.toughness : (f.loyalty != null ? "\nLoyalty " + f.loyalty : "");
-          return top + "\n\n" + (f.oracle_text || "") + pt;
-        }).join("\n\n— — —\n\n");
-        if (j.object === "error") text = head;
-        textCache[key] = text;
-        if (viewing === c) { t.className = "text"; B.mana(t, text); B.reportSize(); }
-      })
-      .catch(function () { if (viewing === c) { t.className = "text"; B.mana(t, head); B.reportSize(); } });
-  }
-  function closeView() {
-    viewing = null;
-    $("detail").className = "detail flow hidden";
-    $("card").className = "card";
-    B.reportSize();
+    B.view({
+      title: B.oneName(c.name || cardName) + " · " + setLabel(c), name: c.name || cardName, uid: c.scryfall_id,
+      facts: [c.set_name || "", c.released_at ? "released " + B.day(c.released_at + "T00:00") : "", finishWords(c)],
+      head: [c.type_line || "", c.mana_cost || ""].filter(Boolean).join("  "), pics: pics(c), button: use,
+      link: typeof c.scryfall_uri === "string" && c.scryfall_uri.indexOf("https://scryfall.com/") === 0 ? c.scryfall_uri : ""
+    });
   }
   function pick(c) {
     picked = c;
-    closeView();
+    B.closeView();
     draw();
     B.setStatus("Picked: " + describe(c), "ok");
     renderActions();
@@ -257,8 +213,6 @@
       .catch(function () { B.setStatus("The printings could not be loaded (no connection to the gateway). The newest sets are in the assistant's message.", "err"); });
   }
   $("filter").addEventListener("input", redraw);
-  $("back").prepend(B.icon("back"));
-  $("back").onclick = closeView;
   $("bigger").onclick = function () {
     one = !one;
     $("bigger").textContent = one ? "Smaller pictures" : "Bigger pictures";

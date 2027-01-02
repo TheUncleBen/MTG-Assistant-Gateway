@@ -354,6 +354,7 @@ ul.folderlist .folder a{display:flex;align-items:center;gap:.75rem;min-height:64
   color:var(--text);
   text-decoration:none}
 ul.folderlist.list .folder a{min-height:52px}
+ul.folderlist.list .name{font-size:1.143rem}
 ul.folderlist .folder a{height:100%;box-sizing:border-box}
 ul.folderlist .folder{container-type:inline-size}
 ul.folderlist .folder a.wide-word{flex-wrap:wrap;align-content:flex-start}

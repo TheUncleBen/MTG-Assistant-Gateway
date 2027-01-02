@@ -12,6 +12,18 @@ from .theme import esc as _esc
 
 VIEWS = ("grid", "list")
 
+CROSS_CSS = """
+.sp-xlink-sm{display:none;margin:.75rem 0 0}
+@media (max-width:599.98px){ .sp-xlink-sm{display:block} .sp-xlink-sm .btn{display:flex;
+  justify-content:center;margin:0} }
+"""
+
+
+def cross_small(text: str, href: str, icon_name: str) -> str:
+    link = f"<a class='btn btn-plain' href='{_esc(href)}'>{icon(icon_name)} {_esc(text)}</a>"
+    return f"<p class='sp-xlink-sm'>{link}</p>"
+
+
 CARDS_CSS = """
 .ui-head + .cs-panel{margin-top:.5rem}
 .cs-panel .fg.mv{container-type:inline-size}
@@ -206,6 +218,7 @@ html[data-card-size=l] .cardlist{--w-pic:56.7px}
 .adform .msg.err{color:var(--red-text);font-weight:700}
 .adform .note{font-size:.9rem;color:var(--text-muted)}
 .cs-hint{margin:0 0 .9rem}
+.cs-out:not(:has(:is(.cardgrid,.cardlist) > *)) > .cs-hint{display:none}
 .cs-hint .h-mouse,.cs-hint .h-pic{display:none}
 .cs-hint .h-pic svg.i{vertical-align:-.15em}
 html[data-card-size=s] .cs-hint .h-pic,html:has(.cardlist) .cs-hint .h-pic{display:inline}
@@ -496,7 +509,7 @@ def filters_html(f: cq.Filters, *, view: str, total: int | None = None, folded: 
         + "</div></details>"
     )
     sheet = sp.filters_sheet(
-        main + more,
+        main + more + cross_small("Search decks instead", "/search", "decks"),
         show_html="<button type='button' class='btn-primary sp-show'>Show cards</button>",
         clear_html="<button type='button' class='sp-clear'>Clear filters</button>",
         folded=folded if FOLD_FILTERS_WIDE else None,

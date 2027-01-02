@@ -684,9 +684,9 @@ def test_the_review_pages_rows_give_their_words_the_room(browser) -> None:
 
 
 @pytest.mark.parametrize("font", FONTS)
-def test_the_close_button_of_an_opened_card_covers_no_word_of_its_title(browser, font: str) -> None:
+def test_the_way_back_of_an_opened_card_covers_no_word_of_its_title(browser, font: str) -> None:
     look = """n => { const h = document.getElementById('dname'); if (n) h.textContent = n;
-      const b = document.getElementById('close').getBoundingClientRect(), g = document.createRange();
+      const b = document.getElementById('back').getBoundingClientRect(), g = document.createRange();
       g.selectNodeContents(h);
       return [...g.getClientRects()].filter(q => q.width > 1 && Math.min(q.right, b.right) - Math.max(q.left, b.left) > 1 &&
         Math.min(q.bottom, b.bottom) - Math.max(q.top, b.top) > 1).map(q => Math.round(q.right - b.left)); }"""

@@ -494,7 +494,7 @@ def test_deck_card_groups_by_category_and_shows_rules_text_on_tap() -> None:
             assert "<b>not markup</b>" in card.locator("#dtext").inner_text().replace("\xa0", " ")
             assert card.locator("#dname").inner_text().replace("\xa0", " ").startswith("1× ")
             _shot(page, "deck-detail-dark-600")
-            card.locator("#close").click()
+            card.locator("#back").click()
             assert card.locator("#detail").get_attribute("class") == "detail hidden"
             card.locator("a.link", has_text="Open in the app").click()
             page.wait_for_function("() => window.log.some(m => m.method === 'ui/open-link')", timeout=5_000)

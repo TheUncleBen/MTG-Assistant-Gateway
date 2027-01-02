@@ -186,9 +186,9 @@ def new_deck_box_html(
         + (" disabled" if key == "empty" and scan_name else "")
         + f">{icon(ic)}<span>{label}</span></button>"
         for key, label, ic in (
-            ("empty", "Empty", "x"),
+            ("empty", "Empty", "page"),
             ("paste", "Paste a list", "edit"),
-            ("file", "From a file", "download"),
+            ("file", "From a file", "upload"),
         )
     )
     body = (
@@ -786,6 +786,8 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
                     new_deck={"values": values, "error_html": new_deck_error_html(exc)},
                     status=400,
                 )
+            if (state.db.get_proposal(p["proposal_id"], sub) or {}).get("changes", {}).get("details"):
+                return RedirectResponse(f"/proposals/{p['proposal_id']}", status_code=303)
             return await apply_now(sub, p["proposal_id"], ok="created")
 
         return await made_once(

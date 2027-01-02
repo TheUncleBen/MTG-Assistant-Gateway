@@ -108,7 +108,7 @@ async def test_tools_carry_their_cards_and_the_cards_declare_only_what_they_load
     assert "https://cards.scryfall.io" in csp[PRINTINGS_CARD_URI]["resourceDomains"]
     assert csp[PRINTINGS_CARD_URI]["connectDomains"] == ["https://mtg.test", "https://api.scryfall.com"]
     assert csp[DECK_CARD_URI]["connectDomains"] == ["https://mtg.test", "https://api.scryfall.com"]
-    assert "connectDomains" not in csp[PICKER_CARD_URI] or not csp[PICKER_CARD_URI]["connectDomains"]
+    assert csp[PICKER_CARD_URI]["connectDomains"] == ["https://api.scryfall.com"]
     assert not csp[ACCOUNT_CARD_URI].get("resourceDomains") and not csp[ACCOUNT_CARD_URI].get(
         "connectDomains"
     )
