@@ -584,7 +584,7 @@ REPORTS_PAGE_CSS = (
 .reports-page .kd-trend.changes li{grid-template-columns:minmax(0,1fr) auto 2.4rem}
 .reports-page .ui-table .stin{display:inline-flex}
 @container (max-width:45em){ .reports-page .ui-table .stin{margin-top:.2rem} }
-.reports-page .wdg .go .btn{padding-inline:.75rem}
+@media (max-width:1279.98px){ .reports-page .wdg .go:has(> :nth-child(2)) > .btn.btn{padding-inline:.75rem} }
 .reports-page .wdg .big .as-one{display:inline-flex;align-items:baseline;column-gap:.35rem}
 .reports-page .kd-trend li span:first-child{overflow-wrap:break-word;min-width:0;color:var(--text-muted)}
 .reports-page .kd-trend b{font-variant-numeric:tabular-nums;color:var(--text)}

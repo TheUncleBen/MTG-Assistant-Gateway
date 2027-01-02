@@ -11,7 +11,7 @@ from mtg_gateway import browse, cardsearch_view, companion_settings, deck_bulk, 
 from .test_binder_lists_pages_browser import LINE, _box, _box_of
 from .test_binder_lists_search_browser import listed
 from .test_look_points_browser import site, visit
-from .waits import redrawn, reload_page, settled, sized
+from .waits import open_page, redrawn, reload_page, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -801,7 +801,7 @@ def test_the_dots_of_a_binder_row_lie_over_no_word(site, width: int, text: int, 
     ctx.route(f"{server.base}/collection?*", sized_page)
     page = ctx.new_page()
     try:
-        page.goto(f"{server.base}/collection?view=list")
+        open_page(page, f"{server.base}/collection?view=list")
         if scripts:
             settled(page)
             redrawn(page)

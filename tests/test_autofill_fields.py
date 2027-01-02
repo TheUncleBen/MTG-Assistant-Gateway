@@ -113,7 +113,7 @@ async def test_no_page_field_reads_as_a_payment_cards(stack: Stack) -> None:
         r = await b.http.post(
             POST, data={"csrf": csrf, "action": "delete", "delete": str(_ids(page)["Ramp"])}, headers=NAV
         )
-        assert r.status_code == 200 and "Delete the category" in r.text, r.text
+        assert r.status_code == 200 and "Delete category" in r.text, r.text
         bad += [f"category delete: {x}" for x in payment_words(r.text)]
         box = custom_add_box(
             "0" * 32, {"values": {"name": "Homebrew", "id": 1}, "decks": [{"id": 42, "name": "D"}]}

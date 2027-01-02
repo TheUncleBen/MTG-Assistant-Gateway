@@ -362,7 +362,7 @@ def test_the_buttons_of_the_categories_are_equally_wide_without_scripts(show, wi
     )
     plain.add_cookies(page.context.cookies())
     page = plain.new_page()
-    page.goto(show.base + "/decks/50/settings")
+    open_page(page, show.base + "/decks/50/settings", idle=False)
     page.evaluate(TEXT_SCALE, 2)
     form = page.locator("#catform").evaluate(BOX)
     boxes = [b.evaluate(BOX) for b in page.locator("#catform .acts > .btn").all()]
