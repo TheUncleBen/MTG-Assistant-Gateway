@@ -326,6 +326,17 @@
     fit(b);
   }
 
+  var WRITES = "input:not([type]), input[type=text], input[type=url], input[type=email], input[type=number], input[type=password], input[type=search], textarea";
+  function pressMain(panel, e) {
+    var at = e.target;
+    if (e.defaultPrevented || e.isComposing || e.repeat || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!at.matches(WRITES) || at.matches("textarea, [type=search], [role=combobox]") || at.form) return;
+    if ($$(WRITES, panel).filter(function (x) { return x.getClientRects().length; }).length !== 1) return;
+    var main = $$(".acts .primary", panel).filter(function (x) { return x.getClientRects().length && !x.disabled; });
+    if (main.length !== 1) return;
+    e.preventDefault();
+    main[0].click();
+  }
   function mount(b, o) {
     closeBox(true, false);
     if (leaving) finish(leaving);
@@ -339,6 +350,7 @@
     });
     panel.addEventListener("keydown", function (e) {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeBox(); return; }
+      if (e.key === "Enter") pressMain(panel, e);
       if (e.key !== "Tab") return;
       var f = $$(FOCUSABLE, panel).filter(function (x) { return x.offsetParent !== null && !x.closest("[hidden]"); });
       if (!f.length) { e.preventDefault(); return; }

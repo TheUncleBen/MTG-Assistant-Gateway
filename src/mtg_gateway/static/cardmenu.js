@@ -411,7 +411,7 @@
     }
     ask();
   }
-  var anchor = null, SHORT_MENU = 6;
+  var anchor = null, SHORT_MENU = 6, FEW_ROWS = 5;
   function hasWords(b) { return !!b && !!b.textContent && !!b.textContent.trim(); }
   function openMenu(s, x, y) {
     close(false);
@@ -441,7 +441,7 @@
     m.style.left = "8px";
     document.body.appendChild(m);
     var at = anchor || (s.anchor && s.anchor.getBoundingClientRect ? s.anchor.getBoundingClientRect() : null);
-    var pad = 8, gap = 4, w = m.offsetWidth, h = m.offsetHeight, x0 = x, up = false;
+    var pad = 8, gap = 4, w = m.offsetWidth, h = m.offsetHeight, x0 = x, up = false, over = false, bottom = 0, top = pad;
     function across() {
       var xx = x0, from = (Layers && Layers.side && !phone() ? Layers.side() : 0) + pad;
       if (window.innerWidth - pad - from < w) from = pad;
@@ -452,13 +452,14 @@
       if (Math.abs(m.offsetWidth - w) >= 0.5) { w = m.offsetWidth; across(); }
       h = m.offsetHeight;
       if (up) m.style.top = (at.top - gap - h) + "px";
+      if (over) m.style.top = Math.max(top, bottom - h) + "px";
     }
     across();
     fit();
     fadeInto(m);
     if (window.ResizeObserver) new ResizeObserver(function () { if (menu === m) fit(); }).observe(m);
     var bar = document.querySelector("header.topbar"), barEnd = bar ? bar.getBoundingClientRect().bottom : 0;
-    var top = Math.max(pad, barEnd + pad);
+    top = Math.max(pad, barEnd + pad);
     if (top > window.innerHeight / 2) top = pad;
     var end = window.innerHeight;
     if (under) {
@@ -472,7 +473,13 @@
     var sheet = phone() && !under;
     if (at && !sheet) {
       var below = end - pad - (at.bottom + gap), above = at.top - gap - top;
-      if (h <= below || below >= above) {
+      var room = end - pad - top, side = Math.max(below, above), fifth = $$("[role=menuitem]", m)[FEW_ROWS - 1];
+      if (h > side && (h <= room || (fifth && fifth.offsetTop + fifth.offsetHeight > side))) {
+        over = true;
+        bottom = end - pad;
+        m.style.top = Math.max(top, bottom - h) + "px";
+        m.style.maxHeight = room + "px";
+      } else if (h <= below || below >= above) {
         m.style.top = (at.bottom + gap) + "px";
         m.style.maxHeight = Math.max(below, 0) + "px";
       } else {
