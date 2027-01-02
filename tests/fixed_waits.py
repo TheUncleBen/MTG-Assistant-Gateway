@@ -15,6 +15,11 @@ FIXED_WAITS = [
         "proves that the late answer of a deletion does not leave the page: nothing appears to wait for",
     ),
     (
+        "tests/test_round8_g9_enter_browser.py",
+        "page.wait_for_timeout(400)",
+        "proves that Enter on a ticked row sends nothing: nothing appears to wait for",
+    ),
+    (
         "tests/test_round8_g6_drafts_browser.py",
         "page.wait_for_timeout(300)",
         "proves that a late first read does not paint over a press: nothing appears to wait for",

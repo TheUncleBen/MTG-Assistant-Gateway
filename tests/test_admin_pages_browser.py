@@ -13,6 +13,8 @@ from .waits import open_page, page_ready
 
 pytest.importorskip("playwright")
 
+MAIN_BUTTON = ".acts button:is(.primary, .danger, .btn-primary, .btn-danger)"
+
 SIZES = [(344, "light"), (390, "dark"), (810, "light"), (810, "dark"), (1280, "light"), (1280, "dark")]
 PAGES = [
     "/admin",
@@ -154,7 +156,7 @@ def test_a_members_row_menu_and_the_two_boxes(server: Server, width: int, theme:
         assert box.is_visible() and "Disable “bob”?" in box.inner_text()
         assert page.evaluate(MEASURE) == []
         _shot(page, f"admin-users-disable-{width}-{theme}.png")
-        last = box.locator(".acts button").last
+        last = box.locator(MAIN_BUTTON).last
         assert last.inner_text().strip() == "Disable account" and "danger" in (
             last.get_attribute("class") or ""
         )
@@ -236,7 +238,7 @@ def test_revoke_and_unlink_ask_in_the_box_and_warn_on_your_own_row(server: Serve
         box.wait_for(state="visible")
         assert box.locator("h2").inner_text() == "Revoke the tokens and sessions of “bob”?"
         assert page.evaluate("() => document.activeElement.textContent.trim()") == "Keep them"
-        last = box.locator(".acts button").last
+        last = box.locator(MAIN_BUTTON).last
         assert last.inner_text().strip() == "Revoke tokens and sessions"
         assert "danger" in (last.get_attribute("class") or "")
         assert page.evaluate(MEASURE) == []
@@ -248,7 +250,7 @@ def test_revoke_and_unlink_ask_in_the_box_and_warn_on_your_own_row(server: Serve
         box.wait_for(state="visible")
         assert box.locator("h2").inner_text() == "Unlink the Archidekt account of “bob”?"
         assert page.evaluate("() => document.activeElement.textContent.trim()") == "Keep it"
-        assert box.locator(".acts button").last.inner_text().strip() == "Unlink Archidekt"
+        assert box.locator(MAIN_BUTTON).last.inner_text().strip() == "Unlink Archidekt"
         page.keyboard.press("Escape")
         page.wait_for_function(gone)
         assert posts == []

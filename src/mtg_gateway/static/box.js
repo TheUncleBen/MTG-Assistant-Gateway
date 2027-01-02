@@ -249,6 +249,15 @@
     else bring(b);
     b.at = s ? s.scrollTop : 0;
   }
+  function inSight(b) {
+    var held = document.activeElement, s = scroller(b);
+    if (!s || !held || held === b.panel || !s.contains(held) || s.scrollHeight <= s.clientHeight + 1) return;
+    var foot = parseFloat(b.panel.style.getPropertyValue("--pin")) || 0, at = held.getBoundingClientRect();
+    if (foot && held.closest(".acts")) return;
+    if ((at.top + at.bottom) / 2 <= s.getBoundingClientRect().bottom - foot) return;
+    if (!b.panel.hasAttribute("tabindex")) b.panel.tabIndex = -1;
+    b.panel.focus({ preventScroll: true });
+  }
   function moved(b) {
     var s = scroller(b);
     if (s && b.at !== undefined && Math.abs(s.scrollTop - b.at) > 2) b.used = true;
@@ -311,6 +320,8 @@
       var top = scroller(b);
       if (top) top.scrollTop = 0;
       show(b); endInRow(b); show(b);
+      if (b.fresh) inSight(b);
+      b.fresh = false;
     }
     fade(b);
   }
@@ -334,7 +345,7 @@
     var kids = function () { if (ro && body) Array.prototype.forEach.call(body.children, function (x) { ro.observe(x); }); };
     if (ro) { ro.observe(b.panel); if (body) ro.observe(body); }
     kids();
-    var mo = new MutationObserver(function () { kids(); again(); });
+    var mo = new MutationObserver(function () { b.fresh = true; kids(); again(); });
     $$(".acts, .body", b.panel).forEach(function (x) { mo.observe(x, { childList: true, subtree: true, characterData: true }); });
     b.unfit = function () { mo.disconnect(); if (ro) ro.disconnect(); };
     fit(b);
@@ -379,6 +390,7 @@
     watchFit(b);
     b.focusFirst();
     show(b);
+    inSight(b);
     if (Layers) b.layer = Layers.open({ name: "box", entry: !o.fromAddress, close: function () { if (box === b) closeBox(true, true); } });
     return b;
   }
@@ -561,11 +573,25 @@
   }
   document.addEventListener("keydown", function (e) {
     var form = e.key === "Enter" && !e.isComposing && !e.defaultPrevented && e.target.matches("input") && e.target.form;
-    if (!form || !form.querySelector("[formmethod=dialog]")) return;
+    if (!form) return;
+    var inside = !!box && box.panel.contains(e.target);
+    var first = [].filter.call(form.elements, function (x) { return x.type === "submit"; })[0];
+    if (!first || first.formMethod !== "dialog" && !(inside && first.hasAttribute("data-box-open"))) return;
     e.preventDefault();
-    if (!box || !box.panel.contains(e.target)) return;
+    if (!inside) return;
     var main = $$(".primary, .btn-primary", box.panel).filter(function (x) { return x.form === form && x.offsetParent; })[0];
     if (main) main.click();
+  });
+  var pressed = null;
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter") return;
+    if (!e.repeat) pressed = e.target;
+    else if (e.target !== pressed && !e.target.matches("textarea") && !e.target.isContentEditable) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  document.addEventListener("keydown", function (e) {
+    var form = e.key === "Enter" && !e.isComposing && e.target.matches("input:not([type=button]):not([type=submit]):not([type=reset]):not([type=file])") && e.target.form;
+    var first = form && Array.prototype.filter.call(form.elements, function (x) { return x.type === "submit"; })[0];
+    if (first && first.matches(".danger, .btn-danger, .btn-outline-danger")) e.preventDefault();
   });
   document.addEventListener("keydown", function (e) { if (box && e.key === "Escape" && !box.panel.contains(e.target)) closeBox(); });
   document.addEventListener("click", function (e) {

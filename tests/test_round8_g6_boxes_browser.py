@@ -151,7 +151,7 @@ def test_deleting_a_category_says_and_offers_the_same_as_on_the_deck_page(browse
         pickers.select_option(label="Stay, without a category")
         expect(button).to_be_enabled()
         expect(ask.locator("[data-move-warn]")).to_contain_text(
-            "listed by their type or their other category"
+            "listed by their type or their other category, unless that category is kept out of the deck."
         )
         button.click()
         poll(page, lambda: bool(sent))

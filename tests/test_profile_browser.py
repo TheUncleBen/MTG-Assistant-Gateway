@@ -13,6 +13,7 @@ from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
 from .waits import bell_read, expect, form_aged, open_page, resize, settled
 
+MAIN_BUTTON = ".acts button:is(.primary, .danger, .btn-primary, .btn-danger)"
 TEXT = (
     ".acc h2, .acc .ui-row .lab, .acc .ui-row .help, .acc .ui-row label, .acc .btn, .acc button, "
     ".acc #archidekt-only p, .acc .muted, .acc .notice, .col-vis .t, .col-vis .btn, .col-vis button, "
@@ -230,7 +231,7 @@ def test_make_it_public_asks_once_more_and_private_is_one_press(server: Server) 
         box = page.locator("#col-vis")
         box.wait_for(state="visible")
         assert "Make your binder public?" in box.inner_text()
-        final = box.locator(".acts button").last
+        final = box.locator(MAIN_BUTTON).last
         assert final.inner_text().strip() == "Make it public" and "primary" in (
             final.get_attribute("class") or ""
         )

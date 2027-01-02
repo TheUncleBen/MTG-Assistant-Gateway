@@ -13,7 +13,6 @@
     plus: "<path d='M12 5v14M5 12h14'/>",
     minus: "<path d='M5 12h14'/>",
     x: "<path d='M6 6l12 12M18 6L6 18'/>",
-    search: "<circle cx='11' cy='11' r='7'/><path d='M20 20l-4-4'/>",
     external: "<path d='M14 4h6v6M20 4l-9 9'/><path d='M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5'/>",
     bookmark: "<path d='M6 3h12v18l-6-4-6 4z'/>",
     check: "<path d='M5 12l4 4L19 6'/>",
@@ -481,7 +480,9 @@
     var sheet = phone() && !under;
     if (at && !sheet) {
       var below = end - pad - (at.bottom + gap), above = at.top - gap - top;
-      var room = end - pad - top, side = Math.max(below, above), fifth = $$("[role=menuitem]", m)[FEW_ROWS - 1];
+      var room = end - pad - top, side = Math.max(below, above), fifth = $$("[role=menuitem]", m).filter(function (x, i, all) {
+        return !i || x.offsetTop + x.offsetHeight > all[i - 1].offsetTop + all[i - 1].offsetHeight;
+      })[FEW_ROWS - 1];
       if (h > side && (h <= room || (fifth && fifth.offsetTop + fifth.offsetHeight > side))) {
         over = true;
         bottom = end - pad;

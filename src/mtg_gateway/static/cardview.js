@@ -450,15 +450,17 @@
     return closeBtn;
   }
   function endInRow(side) {
-    if (!side || side.scrollTop > 0 || !window.MtgBox) return;
+    if (!side || !window.MtgBox) return;
+    var at = side.scrollTop;
     side.style.maxHeight = "";
-    if (getComputedStyle(side).overflowY !== "auto" || side.scrollHeight <= side.clientHeight + 1) return;
+    if (getComputedStyle(side).overflowY !== "auto" || side.scrollHeight <= side.scrollTop + side.clientHeight + 1) return;
     var end = side.getBoundingClientRect().bottom, less = window.MtgBox.overRow(side, end);
     var main = side.querySelector(".acts .btn-primary"), low = main ? main.getBoundingClientRect().bottom : 0;
     if (low && low <= end && low > end - less - 4) return;
     if (less > 1) side.style.maxHeight = Math.floor(side.getBoundingClientRect().height - less) + "px";
+    if (side.scrollTop !== at) side.scrollTop = at;
   }
-  var UNKNOWN = "Scryfall doesn't know this card, so it has no page or rulings there.";
+  var UNKNOWN = "Scryfall has no page, no rulings and no price to watch for this card.";
   function switchOff(card) {
     var more = viewer.querySelector(".more");
     if (!card.unknown || !more || viewer.querySelector("#cardview-unknown")) return;

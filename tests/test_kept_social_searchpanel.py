@@ -141,7 +141,7 @@ async def test_a_stored_change_list_comes_back_in_the_spelling_amend_takes(stack
     assert not any("card_name" in c for c in got), got
 
 
-def test_the_view_sheet_button_has_the_eye_and_a_filters_button_the_funnel() -> None:
+def test_the_view_sheet_button_has_tiles_and_a_filters_button_the_funnel() -> None:
     def button(word: str) -> str:
         row = sp.name_row(
             label="Name",
@@ -154,8 +154,8 @@ def test_the_view_sheet_button_has_the_eye_and_a_filters_button_the_funnel() -> 
         )
         return next(b for b in re.findall(r"<button.*?</button>", row) if "sp-open" in b)
 
-    assert icon("eye") in button("View") and icon("filter") not in button("View")
-    assert icon("filter") in button("Filters") and icon("eye") not in button("Filters")
+    assert icon("grid") in button("View") and icon("filter") not in button("View")
+    assert icon("filter") in button("Filters") and icon("grid") not in button("Filters")
 
 
 class _Tags(HTMLParser):

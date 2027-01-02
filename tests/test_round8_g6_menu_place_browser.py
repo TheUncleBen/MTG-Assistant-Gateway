@@ -53,3 +53,21 @@ def test_a_menu_that_fits_beside_its_button_leaves_the_button_free(browser, rows
         button = opener.bounding_box()
         assert got["more"] <= 1, got
         assert got["top"] >= button["y"] + button["height"] or got["bottom"] <= button["y"], got
+
+
+def test_two_buttons_on_one_row_count_as_one_of_the_five(browser, rows) -> None:
+    with at(browser, rows, BREWS, 1280, 720) as page:
+        got = page.evaluate(
+            """() => { const menu = window.MtgMenu, b = document.createElement('button');
+              b.textContent = 'Here'; b.style.cssText = 'position:fixed;left:400px;top:60px;height:40px';
+              document.body.append(b);
+              const item = (i) => { const e = document.createElement('button');
+                e.setAttribute('role', 'menuitem'); e.textContent = 'Row ' + i;
+                e.style.cssText = 'height:125px;flex:none'; return e; };
+              const pair = document.createElement('div'); pair.style.cssText = 'display:flex;flex:none';
+              pair.append(item(1), item(2));
+              const m = menu.open({ label: 'Rows', anchor: b,
+                items: [pair, item(3), item(4), item(5), item(6), item(7), item(8)] });
+              return [m.getBoundingClientRect().top, b.getBoundingClientRect().bottom]; }"""
+        )
+        assert got[0] < got[1], got

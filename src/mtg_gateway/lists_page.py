@@ -92,7 +92,7 @@ TAB_ICONS = {
     "templates": "layers",
     "defaults": "list",
     "tags": "tag",
-    "pins": "bookmark",
+    "pins": "pin",
     "custom": "image",
     "btags": "tag",
 }
@@ -1086,7 +1086,7 @@ def pin_row(p: dict[str, Any], csrf: str) -> str:
     menu = kebab_menu(
         name,
         [
-            ("Open card", "eye", f"/cards?q={quote(name)}", {}),
+            ("Open card", "card", f"/cards?q={quote(name)}", {}),
             ("Printings…", "image", f"/cards?q={quote(name)}", {"data-printing": "1"}),
             ("Add to deck…", "plus", f"/cards?q={quote(name)}", {}),
             None,

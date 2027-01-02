@@ -599,7 +599,7 @@ def settings_body(
         )
         form = (
             f"<form method='post' action='/admin/settings#g-{group}' novalidate>"
-            f"<input type='hidden' name='csrf' value='{html.escape(csrf)}'>"
+            f"{ui.ENTER_SAVES}<input type='hidden' name='csrf' value='{html.escape(csrf)}'>"
             f"<input type='hidden' name='group' value='{group}'>"
             f"{page_read.field({k: live.get(k) for k in keys if not live.locked(k)})}{fields}{save}</form>"
         )

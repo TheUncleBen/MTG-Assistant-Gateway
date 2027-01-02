@@ -2624,6 +2624,7 @@ def details_box_html(
     sub = ui.facts((_set_line(r), r.get("set_name") or ""))
     body = (
         f"<form method='post' action='/collection' id='col-detailsform' class='detailsform' data-id='{rid}'>"
+        "<button type='submit' name='action' value='details' hidden></button>"
         f"<input type='hidden' name='csrf' value='{_esc(csrf)}'><input type='hidden' name='id' value='{rid}'>"
         f"<input type='hidden' name='name' value='{_esc(r.get('name', ''))}'>"
         f"<input type='hidden' name='was' value='{_esc(_shown_details(r, finish, cond, lang))}'>"

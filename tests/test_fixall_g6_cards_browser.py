@@ -336,9 +336,8 @@ def test_from_and_to_stand_under_each_other_at_large_text(card_search, width: in
     with card_search("/cards?q=zed", width, zoom=200) as page:
         _filters(page)
         parts = page.locator(".cs-panel .fg.mv .range > *").evaluate_all(f"es => es.map({RECT})")
-        assert len(parts) == 3 and parts[0][2] > parts[0][0]
-        assert max(p[0] for p in parts) - min(p[0] for p in parts) <= 1, parts
-        assert parts[0][3] <= parts[1][1] and parts[1][3] <= parts[2][1], parts
+        assert len(parts) == 3 and parts[1] == [0, 0, 0, 0] and parts[0][2] > parts[0][0]
+        assert abs(parts[0][0] - parts[2][0]) <= 1 and parts[0][3] <= parts[2][1], parts
 
 
 @pytest.mark.parametrize(("zoom", "room"), [(100, 10.5), (200, 35)])

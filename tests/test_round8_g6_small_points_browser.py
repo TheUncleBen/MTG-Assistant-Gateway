@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from .test_round8_g6_boxes_browser import BREWS, DECK, box, pick
+from .test_round8_g6_boxes_browser import BREWS, DECK, FOLDER, box, pick
 from .test_round8_g6_cards_browser import PHONE
 from .test_row_menus_browser import browser, rows
 from .test_viewer_menus_printings_browser import at, grow, picker, site
@@ -68,7 +68,7 @@ def test_a_card_scryfall_does_not_know_offers_nothing_that_leads_nowhere(browser
             """() => { const b = document.createElement('button'); b.textContent = 'Watch this card';
               window.MtgCardView.open({ name: 'Nobody Knows Me' }, [b]); }"""
         )
-        expect(page.locator("#cardview-unknown")).to_contain_text("Scryfall doesn't know this card")
+        expect(page.locator("#cardview-unknown")).to_contain_text("Scryfall has no page, no rulings")
         for words in ("Rulings", "Scryfall", "Watch this card"):
             row = page.locator(f"{INFO} :is(a, button)", has_text=words).first
             assert row.get_attribute("aria-disabled") == "true", words
@@ -120,3 +120,74 @@ def test_all_pictures_in_the_rows_of_the_viewer_are_orange(browser, rows) -> Non
               document.querySelector('.cardview').append(e); return getComputedStyle(e).color; }"""
         )
         assert drawn.evaluate("(e) => getComputedStyle(e).color") == want
+
+
+@pytest.mark.parametrize("name", ["Delete", "Compare", "Rename"])
+@pytest.mark.parametrize(("width", "height"), [(360, 640), (480, 700)])
+def test_a_box_keeps_no_focus_out_of_sight(browser, rows, name: str, width: int, height: int) -> None:
+    with at(browser, rows, "/decks/42", width, height, **PHONE) as page:
+        grow(page)
+        page.locator(".banner .deckmenu:visible, .banner .controls button:visible").last.click()
+        page.locator(".ctxmenu [role=menuitem]", has_text=name).first.click()
+        page.locator(".mtgbox:visible").wait_for()
+        settled(page)
+        seen = page.evaluate(
+            """() => { const x = document.activeElement, p = x.closest('.mtgbox');
+              const r = x.getBoundingClientRect();
+              const acts = p.querySelector('.acts'), pinned = getComputedStyle(acts).position === 'sticky';
+              const low = pinned ? acts.getBoundingClientRect().top : p.getBoundingClientRect().bottom;
+              return [x === p || (r.top + r.bottom) / 2 <= low, x.tagName, x.id, r.top, r.bottom, low,
+                p.className]; }"""
+        )
+        assert seen[0], seen
+
+
+def test_an_opened_price_history_shows_that_more_follows(browser, site) -> None:
+    ends = {}
+    with at(browser, site, "/decks/42", 1280, 700) as page:
+        for height in range(600, 800, 20):
+            page.set_viewport_size({"width": 1280, "height": height})
+            opened(page)
+            page.locator(f"{INFO} button", has_text="Price history").first.click()
+            settled(page)
+            redrawn(page)
+            ends[height] = page.evaluate(
+                """() => { const s = document.querySelector('.cardview .info');
+                  const more = s.scrollHeight - s.scrollTop - s.clientHeight;
+                  const end = s.getBoundingClientRect().bottom;
+                  return more <= 1 || window.MtgBox.overRow(s, end) <= 1 ? 0 : Math.round(more); }"""
+            )
+            page.keyboard.press("Escape")
+            redrawn(page)
+    assert not any(ends.values()), ends
+
+
+@pytest.mark.parametrize("row", [DECK, FOLDER])
+def test_a_box_that_loads_keeps_no_focus_out_of_sight(browser, rows, row: str) -> None:
+    with at(browser, rows, BREWS if row == DECK else "/decks", 360, 640, **PHONE) as page:
+        grow(page)
+        pick(page, row, "Delete")
+        box(page).locator("#mb-typed").wait_for(state="attached")
+        settled(page)
+        redrawn(page)
+        seen = page.evaluate(
+            """() => { const x = document.activeElement, p = x.closest('.mtgbox').getBoundingClientRect();
+              const r = x.getBoundingClientRect();
+              return [x.matches('.mtgbox') || (r.top + r.bottom) / 2 <= p.bottom, x.id, r.top, p.bottom]; }"""
+        )
+        assert seen[0], seen
+
+
+@pytest.mark.parametrize(("width", "height"), [(360, 640), (412, 860)])
+def test_export_keeps_its_height_when_the_text_comes(browser, rows, width: int, height: int) -> None:
+    with at(browser, rows, BREWS, width, height, **PHONE) as page:
+        held: list = []
+        page.route("**/export", lambda r: held.append(r))
+        pick(page, DECK, "Export")
+        poll(page, lambda: bool(held))
+        settled(page)
+        before = box(page).bounding_box()["height"]
+        held[0].continue_()
+        box(page).locator("textarea").wait_for()
+        settled(page)
+        assert abs(box(page).bounding_box()["height"] - before) <= 2

@@ -609,7 +609,7 @@ def package_box_html(
         body,
         actions=[
             ui.box_button("Cancel", cancel=True),
-            ui.box_button("Review the cards", kind="primary", form="dx-pkg-f", icon_name="eye"),
+            ui.box_button("Review the cards", kind="primary", form="dx-pkg-f", icon_name="proposals"),
         ],
         open=open,
         close_href=f"/decks/{did}",

@@ -1399,7 +1399,7 @@ def cards_html(
             f"<span data-ic='{n}'>{icon(n)}</span>"
             for n in (
                 "eye",
-                "bookmark",
+                "card",
                 "pin",
                 "swap",
                 "tag",
@@ -3501,9 +3501,9 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
     grid-template-columns:calc(50% - .25rem) minmax(0,1fr) auto;column-gap:.5rem}
   .toolbar .views > .field:has([name=view]){grid-column:1;grid-row:1}
   .toolbar .views > .field:has([name=group]){grid-column:2 / -1;grid-row:1}
-  .toolbar .views > .field:has([name=sort]){grid-column:1;grid-row:2}
-  .toolbar .views > .field.filter{grid-column:2 / -1;grid-row:2}
-  .toolbar .views:has(> .field.cardsize) > .field:has([name=sort]){grid-column:1 / -1}
+  .toolbar .views > .field:has([name=sort]),
+  .toolbar .views:has(> .field.cardsize) > .field:has([name=sort]){grid-column:1 / -1;grid-row:2}
+  .toolbar .views > .field.filter{grid-column:1 / -1;grid-row:3}
   .toolbar .views:has(> .field.cardsize) > .field.filter{grid-column:1 / 3;grid-row:3}
   .toolbar .views > .field.cardsize{grid-column:3;grid-row:3} }
 @container (min-width:520px) and (max-width:31em){
@@ -3787,7 +3787,8 @@ ul.rows{container-type:inline-size}
   font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted)}
 @container (max-width:47.7em){
   .deckview.table ul.rows{grid-template-columns:minmax(1.6rem,max-content) minmax(0,3fr) minmax(5.2em,1.2fr)
-    1.8rem minmax(var(--cost-w,3.5rem),auto) 4.6rem 4.1rem} }
+    1.8rem min(var(--cost-w,3.5rem),calc(4 * max(18px,1.15em + 2px) + 8px)) 4.6rem 4.1rem}
+  .deckview.table ul.rows .mc .mana{flex-wrap:wrap} }
 .deckview.table ul.rows .ty{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word;min-width:0}
 .deckview.table ul.rows > .th > *{font-size:inherit}
 .deckview.table ul.rows .mv{text-align:center;font-variant-numeric:tabular-nums}
@@ -4370,13 +4371,13 @@ ul.decklist.list .deck a{flex-direction:row;align-items:center;padding-left:.85r
 ul.decklist.list .thumb{width:90px;height:60px;flex:none}
 ul.decklist.list .thumb .ini{top:0;font-size:min(1.3rem,55cqb);bottom:15px}
 ul.decklist.list .thumb .views{display:none}
-ul.decklist.list .info{flex:1 1 9.5em;min-height:0}
+ul.decklist.list .info{flex:1 1 9em;min-height:0}
 ul.decklist.list .tags{border-top:0;flex:0 0 40%;max-width:40%;justify-content:flex-start}
 @media (max-width:599.98px){ ul.decklist.list .deck a{flex-wrap:wrap}
   ul.decklist.list .tags{max-width:none;flex-basis:100%}
   ul.decklist.list .tags:empty{display:none} }
 ul.decklist.list .deck{container-type:inline-size}
-@container (width < calc(94px + 9.5em + 3rem)){
+@container (width < calc(94px + 9em + 3.85rem)){
   html ul.decklist.list .deck.deck.deck > .kebab{top:0;transform:none}
   html ul.decklist.list .deck a{padding-right:0}
   ul.decklist.list .info{flex-basis:100%}

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from mtg_gateway import theme
@@ -81,3 +83,11 @@ def test_the_main_button_of_a_box_has_the_picture_of_its_meaning(browser, rows, 
         redrawn(page)
         got = page.locator(".mtgbox-scrim .acts .primary").evaluate(DRAWN)
         assert got == page.evaluate(DRAW, picture)
+
+
+def test_the_search_panel_keeps_the_eye_for_watching() -> None:
+    from mtg_gateway import searchpanel
+
+    source = searchpanel.__file__
+    with open(source, encoding="utf-8") as f:
+        assert not re.search(r"icon\([\"']eye", f.read())

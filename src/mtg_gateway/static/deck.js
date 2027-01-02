@@ -1191,7 +1191,7 @@
   function customItems(m, card, name) {
     var edits = own && deckId;
     menuHead(m, card, name, edits ? customStep : null);
-    m.appendChild(menuItem("Open card", "eye", function () { closeMenu(); openViewer(card); }));
+    m.appendChild(menuItem("Open card", "card", function () { closeMenu(); openViewer(card); }));
     if (!edits) {
       if (window.MtgMenu) m.appendChild(menuItem("Copy name", "copy", function () { closeMenu(); window.MtgMenu.copyAndSay(name, "Name copied."); }));
       return;
@@ -4387,7 +4387,7 @@
       if (rep) m.appendChild(rep);
     } else {
       menuHead(m, card, name, edits ? stepQty : null);
-      m.appendChild(menuItem("Open card", "eye", function () { closeMenu(); openViewer(card); }));
+      m.appendChild(menuItem("Open card", "card", function () { closeMenu(); openViewer(card); }));
       var prints = openPrintings(card);
       if (prints) m.appendChild(menuItem("Printings…", "image", function () { closeMenu(); prints(); }));
       if (edits) {
@@ -4399,7 +4399,7 @@
         if (CardMenu && CardMenu.isWatched(name)) {
           elsewhere.push(menuLink("On your watchlist", "check", "/watchlist?q=" + enc(name)));
         } else {
-          elsewhere.push(menuItem("Watch this card", "bookmark", function () { closeMenu(); watchCard(card, null).catch(function () {  }); }));
+          elsewhere.push(menuItem("Watch this card", "eye", function () { closeMenu(); watchCard(card, null).catch(function () {  }); }));
         }
       }
       if (Shared) elsewhere.push(menuItem("Add to binder", "collection", function () { closeMenu(); Shared.collect(name); }));
@@ -4488,7 +4488,10 @@
     m.style.left = "0px";
     var w = m.offsetWidth, h = m.offsetHeight;
     if (x + w + pad > window.innerWidth) x = Math.max(pad, window.innerWidth - w - pad);
-    if (y + h + pad > window.innerHeight) y = Math.max(pad, window.innerHeight - h - pad);
+    var bar = document.querySelector("header.topbar"), top = pad + (bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0);
+    if (top > window.innerHeight / 2) top = pad;
+    if (y + h + pad > window.innerHeight) y = window.innerHeight - h - pad;
+    y = Math.max(top, y);
     m.style.left = x + "px";
     m.style.top = y + "px";
     m.style.maxHeight = (window.innerHeight - y - pad) + "px";
