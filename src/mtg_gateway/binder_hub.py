@@ -225,12 +225,14 @@ def library_html(
     )
 
 
-def _defaults_words(d: dict[str, float]) -> str:
+def _defaults_words(d: dict[str, float], of: str = "") -> str:
     parts = []
     if d.get("drop") is not None:
         parts.append(f"{d['drop']:g}% below")
     if d.get("rise") is not None:
         parts.append(f"{d['rise']:g}% above")
+    if parts:
+        parts[-1] += of
     if d.get("pct") is not None:
         parts.append(f"a day's move over {d['pct']:g}%")
     return "Alerts: " + (" · ".join(parts) if parts else "none")
@@ -494,7 +496,7 @@ def boxes_html(
     view: View, lists: list[dict[str, Any]], defaults: dict[str, float], csrf: str, tags: list[str]
 ) -> str:
     back = view.href()
-    dwords = _defaults_words(defaults)[len("Alerts: ") :]
+    dwords = _defaults_words(defaults, " the price when added")[len("Alerts: ") :]
     list_opts = (
         "<option value=''>Choose a list</option>"
         + "".join(f"<option value='{esc(x['name'])}'>{esc(x['name'])}</option>" for x in lists)

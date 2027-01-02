@@ -212,6 +212,48 @@ def test_e3_an_undo_without_an_answer_keeps_its_button(site: Any) -> None:  # no
         assert len(s.ark.collections["alice"]) == held + 1
 
 
+@pytest.mark.parametrize("first", ["lost", "refused"])
+def test_e3_an_undo_refused_or_lost_again_stays_the_only_note(site: Any, first: str) -> None:  # noqa: F811
+    s, at = site
+    seed_binder(s, 3)
+    busy = {"ok": False, "error": "unavailable", "message": "Archidekt can't be reached right now."}
+    with at("/collection?view=list", 1280) as page:
+        row = page.locator("ul.colllist > li[data-id]").first
+        name, rid = row.locator(".name").inner_text(), int(row.get_attribute("data-id"))
+        _take_off(page, rid)
+        page.locator(".toast button", has_text="Undo").wait_for()
+        held = len(s.ark.collections["alice"])
+        answers = [first, "lost", "refused", "lost"]
+        seen: list[str] = []
+
+        def answer(route: Any) -> None:
+            how = answers[min(len(seen), 3)]
+            route.abort() if how == "lost" else route.fulfill(status=503, json=busy)
+
+        page.route("**/collection/api/add**", answer)
+        page.evaluate(
+            "() => { const b = document.querySelector('.toast button'); b.click();"
+            " b.closest('.toast').remove(); }"
+        )
+        notes = page.locator("#col-notes .notice", has_text=name)
+        again = notes.locator("button:not([disabled])", has_text="Undo")
+        for turn in range(4):
+            again.wait_for(timeout=20000)
+            assert notes.count() == 1, _names(page)
+            other = page.locator("ul.colllist > li[data-id]").first
+            other.evaluate("(e, n) => { e.querySelector('input[name=name]').value = n; }", name)
+            other.locator("button[value=inc]").click()
+            settled(page)
+            assert again.count() == 1
+            seen.append(answers[turn])
+            if turn < 3:
+                again.click()
+        page.unroute("**/collection/api/add**")
+        again.click()
+        page.locator(".toast .msg", has_text=f"“{name}” is back").wait_for()
+        assert len(s.ark.collections["alice"]) == held + 1 and notes.count() == 0
+
+
 def test_e3_failures_of_two_cards_stand_side_by_side_and_one_card_has_one(site: Any) -> None:  # noqa: F811
     s, at = site
     seed_binder(s, 3)
