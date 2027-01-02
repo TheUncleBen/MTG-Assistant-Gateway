@@ -12,7 +12,7 @@ from .test_fixall_G5_binder import SUB, _rows, _seed, _undo
 from .test_round8_g5_collection import _said as said_of
 
 
-@pytest.mark.parametrize(("what", "reads_made"), [("added", 6), ("taken out", 4)])
+@pytest.mark.parametrize(("what", "reads_made"), [("added", 8), ("taken out", 6), ("both", 8)])
 async def test_a_first_reading_has_every_card_when_the_binder_changes_on_archidekt_meanwhile(
     stack: Stack, monkeypatch: Any, what: str, reads_made: int
 ) -> None:
@@ -28,9 +28,9 @@ async def test_a_first_reading_has_every_card_when_the_binder_changes_on_archide
             reads.append(kw.get("page"))
             if len(reads) == 1:
                 rows = _rows(stack)
-                if what == "added":
+                if what != "taken out":
                     rows[max(rows) + 1] = {**rows[ids[3]], "id": max(rows) + 1}
-                else:
+                if what != "added":
                     del rows[ids[0]]
             return body
 
@@ -42,7 +42,9 @@ async def test_a_first_reading_has_every_card_when_the_binder_changes_on_archide
         await b.aclose()
 
 
-async def test_a_reading_whose_count_never_fits_stops_after_two_more(stack: Stack, monkeypatch: Any) -> None:
+async def test_a_reading_whose_count_never_fits_stops_when_it_reads_the_same_again(
+    stack: Stack, monkeypatch: Any
+) -> None:
     b = await linked(stack)
     try:
         _seed(stack, 2)
@@ -55,7 +57,7 @@ async def test_a_reading_whose_count_never_fits_stops_after_two_more(stack: Stac
 
         monkeypatch.setattr(svc.client, "collection_page", more)
         rows, complete = await svc.read_whole(SUB)
-        assert {r["id"] for r in rows} == set(_rows(stack)) and complete and len(reads) == 3
+        assert {r["id"] for r in rows} == set(_rows(stack)) and complete and len(reads) == 2
     finally:
         await b.aclose()
 
@@ -70,6 +72,13 @@ async def test_a_reading_whose_count_never_fits_stops_after_two_more(stack: Stac
         ("Ramp", ""),
         ("Showcase cards", ""),
         ("Foiling", ""),
+        ("Foil fog", ""),
+        ("Tin foil hats", ""),
+        ("Need foil", ""),
+        ("Retro", ""),
+        ("Galaxyfoil", "For a finish, use round brackets."),
+        ("Extended Art Foil", "For a finish, use round brackets."),
+        ("Full Art Land", "To choose the printing, add its set and number."),
     ],
 )
 async def test_a_finish_or_treatment_read_as_a_category_is_named(
@@ -155,5 +164,33 @@ async def test_without_scripts_an_unsure_removal_has_an_undo_that_looks_first(
         said = said_of((await b.http.get(r.headers["location"], headers=NAV)).text)
         assert ("1 card is back" if left else "never left your binder") in said, said
         assert len(_rows(stack)) == 1
+    finally:
+        await b.aclose()
+
+
+@pytest.mark.parametrize("then", ["changes again", "fails"])
+async def test_a_binder_that_is_never_read_in_one_state_is_not_kept(
+    stack: Stack, monkeypatch: Any, then: str
+) -> None:
+    b = await linked(stack)
+    try:
+        like = _rows(stack)[_seed(stack, 1)[0]]
+        _rows(stack).update({i: {**like, "id": i} for i in range(9000, 9040)})
+        monkeypatch.setattr(collection, "BINDER_PAGE_SIZE", 3)
+        svc = stack.gw.collection
+        real, reads = svc.client.collection_page, []
+
+        async def moving(*a: Any, **kw: Any) -> Any:
+            if then == "fails" and len(reads) > 3:
+                raise collection.ArchidektError("unavailable", "No answer.")
+            body = await real(*a, **kw)
+            reads.append(kw.get("page"))
+            if kw.get("page") == 1:
+                del _rows(stack)[max(_rows(stack))]
+            return body
+
+        monkeypatch.setattr(svc.client, "collection_page", moving)
+        assert not await stack.gw.prices.first_read(SUB)
+        assert stack.gw.prices.binder_unread(SUB)
     finally:
         await b.aclose()

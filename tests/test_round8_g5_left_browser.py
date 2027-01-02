@@ -112,7 +112,9 @@ def test_an_undo_that_may_have_landed_names_what_the_card_has_lost(site: Any) ->
             assert note.locator(".nt").inner_text().strip().endswith("It may be back already." + said)
 
 
-@pytest.mark.parametrize(("width", "zoom", "size"), [(412, 200, "s"), (834, 150, "s"), (834, 250, "m")])
+@pytest.mark.parametrize(
+    ("width", "zoom", "size"), [(412, 200, "s"), (412, 250, "s"), (834, 150, "s"), (834, 250, "m")]
+)
 def test_a_count_of_four_digits_stays_inside_its_tile(full: Any, width: int, zoom: int, size: str) -> None:  # noqa: F811
     with full("/collection?view=grid", width, zoom=zoom) as page:
         if width == 412:
@@ -120,7 +122,8 @@ def test_a_count_of_four_digits_stays_inside_its_tile(full: Any, width: int, zoo
         page.evaluate(
             "s => { document.documentElement.dataset.cardSize = s;"
             " document.querySelectorAll('ul.collgrid output').forEach((o, i) => {"
-            " o.textContent = ['1', '999', '1234'][i % 3]; o.dataset.digits = o.textContent.length; }); }",
+            " o.textContent = ['1', '999', '1234', '88'][i % 4]; "
+            " o.dataset.digits = o.textContent.length; }); }",
             size,
         )
         frame(page)
@@ -146,3 +149,53 @@ def test_a_changed_count_tells_its_number_of_digits(site: Any) -> None:  # noqa:
         page.locator("ul.collgrid button[value=inc]").first.click()
         page.locator("ul.collgrid output", has_text="1000").wait_for()
         assert out.get_attribute("data-digits") == "4"
+
+
+def test_the_line_of_a_small_tile_stays_inside_it_while_cards_are_picked(full: Any) -> None:  # noqa: F811
+    with full("/collection?view=grid", 412, zoom=250) as page:
+        page.set_viewport_size({"width": 430, "height": 900})
+        page.evaluate("() => document.querySelector('.collection .col-select').click()")
+        page.evaluate(
+            "() => { document.documentElement.dataset.cardSize = 's'; document.querySelectorAll("
+            "'ul.collgrid .ty').forEach(t => { t.textContent = 'SLD #1074 · Near Mint'; }); }"
+        )
+        frame(page)
+        out = page.evaluate(
+            "() => [...document.querySelectorAll('ul.collgrid > li')].map(li => { const g = document"
+            ".createRange(); g.selectNodeContents(li.querySelector('.ty')); return Math.max(...[...g"
+            ".getClientRects()].map(r => r.right)) - li.getBoundingClientRect().right; })"
+        )
+        assert max(out) <= 1, out
+
+
+@pytest.mark.parametrize("by", ["key", "press"])
+def test_a_failed_undo_far_down_the_page_points_to_its_message(site: Any, by: str) -> None:  # noqa: F811
+    s, at = site
+    seed_binder(s, 3)
+    busy = {"ok": False, "error": "unavailable", "message": "Archidekt can't be reached right now."}
+    with at("/collection?view=list", 1280) as page:
+        page.evaluate("() => { document.querySelector('#cards').style.paddingTop = '2500px'; }")
+        row = page.locator("ul.colllist > li[data-id]").first
+        name, rid = row.locator(".name").inner_text(), int(row.get_attribute("data-id"))
+        _take_off(page, rid)
+        page.evaluate("() => scrollTo(0, 1500)")
+        held: list[Any] = []
+        page.route("**/collection/api/add**", held.append)
+        undo = page.locator(".toast button", has_text="Undo")
+        if by == "key":
+            undo.focus()
+            page.keyboard.press("Enter")
+        else:
+            undo.click()
+        page.wait_for_timeout(100)
+        page.evaluate("() => scrollTo(0, 1700)")
+        held[0].fulfill(status=503, json=busy, headers={"X-MTG-Answered": "again"})
+        show = page.locator(".toast", has_text=f"There is a message about “{name}” at the top").locator(
+            "button", has_text="Show"
+        )
+        show.wait_for()
+        assert page.evaluate("() => scrollY") >= 1700
+        show.click()
+        again = page.locator("#col-notes .notice button", has_text="Undo")
+        assert again.evaluate("b => b === document.activeElement && b.getBoundingClientRect().top > 60")
+        assert page.locator(".toast").count() == 0

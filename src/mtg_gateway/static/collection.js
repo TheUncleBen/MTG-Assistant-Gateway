@@ -47,7 +47,21 @@
     d.appendChild(body);
     stack.insertBefore(d, stack.firstChild);
     stack.scrollTop = 0;
+    if (kind === "error") setTimeout(function () { point(d, card); }, 50);
     return d;
+  }
+  function point(note, card) {
+    var Menu = window.MtgMenu;
+    if (!Menu || !Menu.toast || !note.isConnected || note.getBoundingClientRect().bottom > 80) return;
+    var show = document.createElement("button");
+    show.type = "button"; show.className = "btn small"; show.textContent = "Show";
+    show.addEventListener("click", function () {
+      var told = show.closest(".toast"), to = $(".nt button, .nt a", note) || $(".nx", note);
+      if (told) told.remove();
+      note.scrollIntoView({ block: "center" });
+      if (to) to.focus({ preventScroll: true });
+    });
+    Menu.toast("There is a message" + (card ? " about “" + card + "”" : "") + " at the top of the page.", { actions: [show] });
   }
   function open(told, name) { if (told) told.setAttribute("data-before", name || ""); }
   function failed(d, name, id, pressed) {
@@ -210,7 +224,7 @@
   }
   function putBack(item, removed, next, undo, shown, ifGone) {
     var name = removed.name || nameOf(item);
-    var byKey = undo.matches(":focus-visible");
+    var byKey = undo.matches(":focus-visible"), from = scrollY;
     undo.disabled = true;
     undo.pressed = true;
     var again = !!undo.saveId;
@@ -224,7 +238,7 @@
       var row = d.ok && d.added && d.added[0];
       if (d.error === "still_there") { known(ifGone); undone(undo); strip(d.message, "ok", [], name); if (list) search(); return; }
       if (!row && d.may_have_changed) { known(ifGone); var toast = undo.closest(".toast"); if (toast) toast.remove(); undone(undo); failed(withoutOwn(d, removed), name); return; }
-      if (!row) { undo.disabled = false; failed(d.ok ? { message: "Archidekt did not take the card back." } : d, name, ifGone, undo); focusAgain(undo, byKey); return; }
+      if (!row) { var still = scrollY === from; undo.disabled = false; failed(d.ok ? { message: "Archidekt did not take the card back." } : d, name, ifGone, undo); focusAgain(undo, byKey && still); return; }
       known(ifGone);
       undone(undo);
       if (row.went_to === "existing") { joined(row, removed, name, d.finish_note); if (again) drawStored(name, true); return; }

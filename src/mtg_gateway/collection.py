@@ -88,7 +88,7 @@ LEFT_OUT_FILES_MAX = 200
 LEFT_OUT_FILES_EACH = 5
 MAX_PAGES_FOR_EXPORT = 100
 WHOLE_READ_SIZE = 200
-WHOLE_READ_AGAIN = 2
+WHOLE_READ_AGAIN = 3
 FILTERED_PAGES = 5
 PAGE_SIZE = COLLECTION_PAGE_SIZE
 HELD_ADDED_ROWS = COLLECTION_PAGE_SIZE
@@ -365,28 +365,41 @@ def _mark(word: str) -> str | None:
 
 
 _TREATMENTS = {
+    "alt art",
     "alternate art",
     "alternative art",
     "borderless",
-    "extended",
     "extended art",
+    "extendedart",
     "full art",
+    "full art land",
+    "full art lands",
+    "fullart",
     "old border",
     "old frame",
-    "retro",
     "retro frame",
     "showcase",
     "showcase frame",
     "textless",
 }
+_TREATMENT_WORDS = {w for t in _TREATMENTS for w in t.split()} | {"foils"}
+_NO_KIND = {"a", "buy", "for", "i", "in", "my", "need", "the", "tin", "to", "trade", "want", "wanted", "wish"}
+
+
+def _plain_words(category: str) -> list[str]:
+    return re.sub(r"[\s/_-]+", " ", category.casefold()).split()
 
 
 def _names_foil(category: str) -> bool:
-    return bool({"foil", "foiled", "etched"} & set(re.split(r"[\s_-]+", category.strip().casefold())))
+    words = _plain_words(category)
+    marks = [w for w in words if w in _ENDS or w == "foils" or (w[-4:] == "foil" and w[:-4] in _FOIL_KINDS)]
+    if not marks or set(words) & _NO_KIND or finish_word(" ".join(words)) == "nonfoil":
+        return False
+    return words[-1] in marks or set(words) <= _ENDS | _FOIL_KINDS | _TREATMENT_WORDS
 
 
 def _names_treatment(category: str) -> bool:
-    return " ".join(re.sub(r"[\s_-]+", " ", category.casefold()).split()) in _TREATMENTS
+    return " ".join(_plain_words(category)) in _TREATMENTS
 
 
 _ROUND_FOIL = re.compile(
@@ -943,13 +956,18 @@ class CollectionService:
         try:
             before = self._writes.get(sub, 0)
             rows, complete, steady = await self._read_all(sub)
-            for again in range(WHOLE_READ_AGAIN):
-                if steady and (again or self._writes.get(sub, 0) == before):
+            if steady and self._writes.get(sub, 0) != before:
+                with contextlib.suppress(CollectionError):
+                    now = await self._read_all(sub)
+                    rows, complete, steady = now if now[2] else (rows, complete, True)
+            for _again in range(WHOLE_READ_AGAIN):
+                if steady:
                     break
-                try:
-                    rows, complete, steady = await self._read_all(sub)
-                except CollectionError:
-                    break
+                ids = [r.get("id") for r in rows]
+                rows, complete, steady = await self._read_all(sub)
+                steady = steady or ids == [r.get("id") for r in rows]
+            if not steady:
+                raise CollectionError("unavailable", "Your binder changed each time it was read.")
         finally:
             self._while_read[sub] = [n for n in reads if n is not noted]
             if not self._while_read[sub]:
@@ -966,26 +984,31 @@ class CollectionService:
 
     async def _read_all(self, sub: str) -> tuple[list[dict[str, Any]], bool, bool]:
         uid = self._user_id(sub)
-        counts: set[int] = set()
         rows: list[dict[str, Any]] = []
         tags: list[dict[str, Any]] = []
-        for page in range(1, BINDER_READ_PAGES + 1):
+        counts: set[int] = set()
+        first: list[Any] = []
+
+        async def read(page: int) -> dict[str, Any]:
             body = await self._run(
                 sub,
-                lambda token, page=page: self.client.collection_page(
-                    token, uid, page=page, page_size=BINDER_PAGE_SIZE
-                ),
+                lambda token: self.client.collection_page(token, uid, page=page, page_size=BINDER_PAGE_SIZE),
             )
-            if page == 1:
-                tags = collection_tags.tag_list(body)
-            records = [r for r in body["results"] if isinstance(r, dict)]
-            read = [row_out(r) for r in records]
-            collection_tags.name_rows(read, records, tags)
-            rows += read
             if isinstance(body.get("count"), int):
                 counts.add(body["count"])
+            return dict(body, results=[r for r in body["results"] if isinstance(r, dict)])
+
+        for page in range(1, BINDER_READ_PAGES + 1):
+            body = await read(page)
+            if page == 1:
+                tags = collection_tags.tag_list(body)
+                first = [r.get("id") for r in body["results"]]
+            got = [row_out(r) for r in body["results"]]
+            collection_tags.name_rows(got, body["results"], tags)
+            rows += got
             if not body.get("next"):
-                return rows, True, counts <= {len({r.get("id") for r in rows})}
+                again = first if page == 1 else [r.get("id") for r in (await read(1))["results"]]
+                return rows, True, again == first and counts <= {len({r.get("id") for r in rows})}
         return rows, False, True
 
     async def summary(self, sub: str) -> dict[str, Any]:
@@ -2387,11 +2410,12 @@ def _kebab(name: str, rid: str) -> str:
 
 def _stepper(r: dict[str, Any], csrf_in: str, rid: str) -> str:
     name, copies = _esc(r["name"]), str(int(r["quantity"]))
+    digits = f" data-digits='{len(copies)}'" if len(copies) > 1 else ""
     return (
         f"<form method='post' action='/collection' class='qty ui-step' data-id='{rid}'>{csrf_in}"
         f"{form_number()}"
         f"<button name='action' value='dec' aria-label='One fewer {name}' title='One fewer'>{icon('minus')}"
-        f"</button><output aria-label='Copies' data-digits='{len(copies)}'>{copies}</output>"
+        f"</button><output aria-label='Copies'{digits}>{copies}</output>"
         f"<button name='action' value='inc' aria-label='One more {name}' title='One more'>{icon('plus')}"
         "</button></form>"
     )
@@ -3373,6 +3397,8 @@ ul.collgrid output[data-digits='3']{font-size:min(1em,(100cqi - 92px) / 1.76)}
 ul.collgrid output[data-digits='4']{font-size:min(1em,(100cqi - 92px) / 2.34)}
 .collection ul.collgrid .ui-step > output:is([data-digits='3'],[data-digits='4']){
   padding:0 min(.25rem,max(1px,(100cqi - 88px - 2.4em) / 2))}
+.collection ul.collgrid .ui-step > output[data-digits='2']{
+  padding:0 min(.25rem,max(1px,(100cqi - 88px - 1.2em) / 2))}
 @container (max-width:10.5em){
   ul.collgrid .meta > .ty{overflow-wrap:normal}
   ul.collgrid .meta{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
@@ -3389,6 +3415,10 @@ ul.collgrid output[data-digits='4']{font-size:min(1em,(100cqi - 92px) / 2.34)}
   ul.collgrid .meta > .ty::before{content:"";float:right;width:var(--ctl-icon);
   height:calc((44px + 1.3em) / 2);margin-left:.25rem} }
 @container (max-width:10.5em){ ul.collgrid .meta{column-gap:0} }
+@container (max-width:4.6em){
+  .collection:is(.selecting,:not(.selectable)) ul.collgrid .meta.meta.meta > .ty{
+    grid-column:1 / -1;grid-row:3}
+  .collection:is(.selecting,:not(.selectable)) ul.collgrid .meta.meta.meta > .ty::before{content:none} }
 ul.collgrid .meta:has(> .nm.wide-word){display:grid;grid-template-columns:auto minmax(0,1fr) auto;
   align-items:center;align-content:start;column-gap:0}
 ul.collgrid .meta > .nm.wide-word{display:contents}
