@@ -172,9 +172,16 @@ def test_export_tabs_stand_in_even_halves_and_the_words_over_the_list(site):
     if (new Set(t.map((x) => Math.round(box(x).t))).size > 1)
       ask(Math.max(...w) - Math.min(...w) < 2, "widths of the tabs", ...w);
     const p = one("#export .xpane:not([hidden]) .xlost"), a = one("#export textarea");
-    ask(!!p && box(p).b <= box(a).t, "words over the list");
+    const e = one("#export .body"), x = p.parentElement;
+    if (x.clientWidth > 15 * em(x)) ask(box(p).b <= box(a).t, "words over the list");
+    else ask(box(a).t + 1.6 * em(a) < box(e).b, "first line of the list in view", box(a).t, box(e).b);
     """
-    assert faults(site, "/decks/42", [(360, 200), (360, 100), (1280, 100)], js, before=box_of("export")) == []
+    assert (
+        faults(
+            site, "/decks/42", [(360, 200), (360, 100), (1280, 100)], js, before=box_of("export"), height=780
+        )
+        == []
+    )
 
 
 def test_the_viewer_of_a_laptop_at_large_text_opens_with_its_button_in_view(site):

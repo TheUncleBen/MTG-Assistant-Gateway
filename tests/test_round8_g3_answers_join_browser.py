@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from .round8_g3_measure import faults, served
+from .round8_g3_measure import box_of, faults, served
 
 pytest.importorskip("playwright")
 
@@ -46,3 +46,13 @@ def test_the_cover_on_a_line_of_its_own_starts_at_the_left(site):
     """
     sizes = [(360, 100), (360, 200), (600, 200), (984, 200), (1280, 200)]
     assert faults(site, "/decks/42/settings", sizes, js) == []
+
+
+def test_the_withdraw_box_opens_with_its_sentence(site):
+    js = """
+    await drawn();
+    const b = box(one("#withdraw .body"));
+    const p = all("#withdraw form p").find((x) => /leaves/.test(x.textContent));
+    ask(line(p).t >= b.t - 1, "first line of the sentence", line(p).t, b.t);
+    """
+    assert faults(site, "/decks/42", [(360, 200)], js, before=box_of("withdraw"), height=800) == []

@@ -62,7 +62,8 @@ PACKAGE_ROWS = "More rows than your low-risk limit also wait for you to confirm.
 LOCK_NOTE = "Only names that are category templates are kept; others are left out."
 CONTEST_WARN = "The review shows the old description and the new one; a snapshot of the deck is kept first."
 WITHDRAW_FIRST = "Your entry leaves the contest."
-WITHDRAW_TEXT = "You can enter again after withdrawing. The deck's description stays as it is now."
+WITHDRAW_REST = "You can enter again after withdrawing. The deck's description stays as it is now."
+WITHDRAW_TEXT = f"{WITHDRAW_FIRST} {WITHDRAW_REST}"
 DELIST_TEXT = "It stays saved, so you can list it again later with the same words."
 REPORT_PLACEHOLDER = "Say what the moderators should look at"
 OK_MESSAGES = {
@@ -760,7 +761,7 @@ def withdraw_box_html(
             placeholder="https://archidekt.com/contest/discussion/…|Contest link|Link",
             required=True,
         )
-        + f"<p>{esc(WITHDRAW_TEXT)}</p>"
+        + f"<p>{esc(WITHDRAW_REST)}</p>"
         + _pub("Withdrawing an entry")
         + "</form>"
         + _err(error)
