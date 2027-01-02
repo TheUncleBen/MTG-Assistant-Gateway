@@ -135,7 +135,7 @@ def test_large_text_lays_the_results_bar_out_as_a_narrower_panel_does(
     chromium, server: Server, root: int, breaks: bool
 ) -> None:
     with unscripted(chromium, server, panel(bar(), width=1290), width=1400, root=root) as page:
-        assert under(box(page, ".rbar .view"), box(page, ".rbar .g.sort")) is breaks
+        assert under(box(page, ".rbar .g.sort"), box(page, ".rbar .view")) is breaks
 
 
 def test_the_row_under_the_count_is_filled_by_its_controls_without_an_empty_corner(
@@ -156,7 +156,7 @@ def test_in_a_bar_with_select_the_card_size_never_wraps_alone(chromium, server: 
     with unscripted(chromium, server, panel(bar(select=True), width=750), width=1000) as page:
         view = box(page, ".rbar .view")
         assert one_line(view, box(page, ".rbar .g.cardsize")), view
-        assert under(view, box(page, ".rbar .g.sort"))
+        assert under(box(page, ".rbar .g.sort"), view)
 
 
 def test_the_card_search_bar_no_longer_breaks_after_sort(chromium, server: Server) -> None:

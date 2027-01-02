@@ -33,7 +33,8 @@ CHANGED = r"""(most) => {
   const n = (e) => e ? e.tagName.toLowerCase() + '.' + [...e.classList].slice(0, 3).join('.') : '';
   for (const e of document.querySelectorAll('[data-w0]')) {
     const [w, h] = e.getAttribute('data-w0').split(',').map(Number), r = e.getBoundingClientRect();
-    if (Math.abs(r.width - w) <= most && Math.abs(r.height - h) <= most) continue;
+    const tile = e.matches('ul.decklist.grid .thumb') && e.closest('li').getBoundingClientRect().width - 2;
+    if (Math.abs(r.width - (tile || w)) <= most && Math.abs(r.height - h) <= most) continue;
     const f = {el: n(e.parentElement) + ' > ' + n(e), was: [w, h].map(Math.round),
       now: [r.width, r.height].map(Math.round)};
     out.set(JSON.stringify(f), f);

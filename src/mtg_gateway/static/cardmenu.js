@@ -765,7 +765,7 @@
   window.MtgCardMenu = {
     enabled: enabled, icon: icon, toast: toast, dismissToast: dismissToast, norm: norm,
     shownName: shownName, drawButton: drawButton, listLink: listLink, watch: watch, artVariants: artVariants, collect: collect,
-    isWatched: isWatched, markWatched: markWatched,
+    isWatched: isWatched, markWatched: markWatched, fadeInto: fadeInto,
     open: open, close: close, isOpen: function () { return !!menu; }, bind: bind
   };
 })();

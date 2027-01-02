@@ -275,7 +275,11 @@
     var gap = px(getComputedStyle(n).columnGap), cs = getComputedStyle(ks[0]), left = px(cs.paddingLeft), right = px(cs.paddingRight);
     var short = ks[at].getBoundingClientRect().left - from - (end - PEEK), less = Math.min(gap / 2, short / at);
     var by = Math.max(0, (short / at - less) / 2);
-    if (by > Math.min(left, right) - 4) return;
+    if (by > Math.min(left, right) - 4) {
+      if (at < 2) return;
+      by = -(end - (ks[at - 1].getBoundingClientRect().right - side - from) + 14) / (2 * at - 1);
+      less = 0;
+    }
     n.classList.add("peeks");
     n.style.columnGap = gap - less + "px";
     ks.forEach(function (k) { k.style.paddingInline = left - by + "px " + (right - by) + "px"; });
@@ -386,6 +390,20 @@
     var fits = (n.clientWidth - 6) / (cur.getBoundingClientRect().width + letters(cur.nextElementSibling));
     if (fits < 1) n.style.setProperty("--seg-zoom", String(Math.max(0.8, Math.floor(fits * 100) / 100)));
   }
+  function cutWords(n, cur, to, left) {
+    var most = n.scrollWidth - n.clientWidth, start = left - n.scrollLeft, c = cur.getBoundingClientRect(), best = null;
+    if (to >= most - 1) return to;
+    for (var k = cur.nextElementSibling; k; k = k.nextElementSibling) {
+      var g = document.createRange();
+      g.selectNodeContents(k);
+      var w = g.getBoundingClientRect();
+      if (!w.width) continue;
+      var end = to + n.clientWidth, at = Math.max(w.left - start + Math.min(24, w.width / 2), Math.min(end, w.right - start - 6)) - n.clientWidth;
+      if (at < 0 || at > most || at > c.left - start || at + n.clientWidth < c.right - start) continue;
+      if (best === null || Math.abs(at - to) < Math.abs(best - to)) best = at;
+    }
+    return best === null ? to : best;
+  }
   function centred(n) {
     var cur = n.querySelector("[aria-current=page], [aria-current=true], [aria-selected=true], [aria-pressed=true]") || n.querySelector("input:checked");
     if (cur && cur.matches("input")) cur = cur.closest("label") || cur;
@@ -396,7 +414,7 @@
       var off = Math.max(0, Math.min(Math.max(0, r.width - c.width) / 2, r.width - c.width - letters(cur.nextElementSibling)));
       var to = Math.max(0, Math.min(n.scrollWidth - n.clientWidth, n.scrollLeft + c.left - r.left - off));
       if (to < 8) to = 0;
-      return to - n.scrollLeft;
+      return cutWords(n, cur, to, r.left) - n.scrollLeft;
     }
     var f = 2.5 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 14);
     f = Math.max(0, Math.min(f, (r.width - c.width) / 2));
@@ -1216,9 +1234,11 @@
     full = full || todo.length > 0;
     todo.forEach(function (x) { x[0].style.setProperty("--above", x[1]); });
     Array.prototype.forEach.call(document.querySelectorAll(".deckview.stacks"), function (d) {
-      var w = 0;
+      var w = 0, heads = [];
       Array.prototype.forEach.call(d.querySelectorAll(".stackhead .title"), function (t) {
         if (!t.getClientRects().length) return;
+        if (t.style.getPropertyValue("--word-zoom")) t.style.removeProperty("--word-zoom");
+        var own = 0;
         var tw = document.createTreeWalker(t, NodeFilter.SHOW_TEXT), n, m, re = /\S+/g;
         while ((n = tw.nextNode())) {
           re.lastIndex = 0;
@@ -1227,9 +1247,10 @@
             r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
             rs = r.getClientRects();
             for (var i = 0; i < rs.length; i++) sum += rs[i].width;
-            if (sum > w) w = sum;
+            if (sum > own) own = sum;
           }
         }
+        if (own) heads.push([t, own]);
       });
       var was = d.style.getPropertyValue("--head-w");
       d.style.removeProperty("--head-w");
@@ -1246,7 +1267,16 @@
       if (count) d.style.columnCount = count;
       if (apart) d.style.setProperty("--full-w", apart);
       if (inRow) d.style.setProperty("--cols", inRow);
-      w = Math.min(w, wide - 3);
+      heads.forEach(function (h) { w = Math.max(w, h[1]); });
+      var half = (wide - (parseFloat(getComputedStyle(d).columnGap) || 0)) / 2 - 4, em = parseFloat(getComputedStyle(d).fontSize);
+      if (w > half && half > sw - 2 && window.innerWidth >= 600 && half / w >= Math.max(0.7, 12 / em)) {
+        heads.forEach(function (h) {
+          if (h[1] > half) h[0].style.setProperty("--word-zoom", String(Math.floor(half / h[1] * 1000) / 1000));
+        });
+        w = half;
+      } else if (w > wide - 3) {
+        w = heads.reduce(function (most, h) { return h[1] > wide - 3 ? most : Math.max(most, h[1]); }, 0);
+      }
       var want = w > sw - 2 ? Math.ceil(w + 3) + "px" : "";
       if (want) d.style.setProperty("--head-w", want);
       if (was !== want) full = true;

@@ -243,6 +243,7 @@
     if (form.getAttribute("data-src") === "empty" && area) area.value = "";
     var go = document.querySelector("[form=ndf][data-busy-label]");
     if (go && !go.hasAttribute("aria-busy")) {
+      if (window.MtgHold) window.MtgHold(go);
       go.setAttribute("aria-busy", "true");
       var node = null;
       for (var i = go.childNodes.length - 1; i >= 0; i--) if (go.childNodes[i].nodeType === 3 && go.childNodes[i].textContent.trim()) { node = go.childNodes[i]; break; }

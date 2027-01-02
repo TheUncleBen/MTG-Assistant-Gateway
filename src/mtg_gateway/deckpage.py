@@ -3612,7 +3612,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 @media (prefers-reduced-motion:reduce){ .c.justadded,.row.justadded{transition:none} }
 .stackhead{padding-top:.5rem;margin-bottom:.25rem}
 .stackhead h2{display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:1rem;margin:0}
-.stackhead .title{min-width:0;overflow-wrap:break-word}
+.stackhead .title{min-width:0;overflow-wrap:break-word;zoom:var(--word-zoom,1)}
 .stackhead h2:has(> .kebab){align-items:flex-start}
 .stackhead h2:has(> .kebab) > .title{padding-block:max(0px,(var(--ctl) - 16px - 1lh) / 2)}
 .stackhead h2.wide-word{flex-wrap:wrap;row-gap:0}

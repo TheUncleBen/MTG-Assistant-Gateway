@@ -3312,7 +3312,7 @@ ul.collgrid > li.cc{container-type:inline-size}
     html:not([data-card-size=l]) ul.collgrid .meta > .nm{display:contents}
     html:not([data-card-size=l]) ul.collgrid .meta > :not(.nm){grid-column:1 / -1}
     html:not([data-card-size=l]) ul.collgrid .meta :is(.name,.ty,.pr){max-width:100cqw}
-    html:not([data-card-size=l]) ul.collgrid .meta > .tagrow{width:0;min-width:100%}
+    html:not([data-card-size=l]) ul.collgrid .meta > .tagrow{width:min-content;min-width:100%}
     html:not([data-card-size=l]) ul.collgrid .nm .chk{margin-left:0}
     html:not([data-card-size=l]) ul.collgrid .meta > .ty{grid-column:2 / -1;grid-row:2;min-height:0;
       overflow-wrap:normal}

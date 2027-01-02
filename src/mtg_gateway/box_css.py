@@ -485,7 +485,7 @@ SEARCH_PANEL_CSS = """
 .spanel .xlink{margin:.5rem 0 0;min-height:var(--ctl);display:inline-flex;align-items:center;gap:.4rem;
   font-weight:600}
 @media (min-width:600px){.spanel .under > .xlink{display:flex;justify-content:center} }
-@media (min-width:600px){ @container sp (min-width:25em){
+@media (min-width:600px){ @container sp (min-width:24.5em){
   .spanel .srow:has(> .sp-name > .under > .xlink){grid-template-columns:minmax(0,1fr) auto auto}
   .spanel .under:has(> .xlink){display:contents}
   .spanel .under:has(> .xlink) > .uh{grid-column:1 / -1}

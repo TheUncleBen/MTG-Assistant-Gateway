@@ -622,7 +622,7 @@ button.disc:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .ww-trail{position:absolute !important;grid-area:auto !important;
   top:var(--ww-t,0px) !important;right:var(--ww-r,0px) !important;
   left:auto !important;bottom:auto !important;margin:0 !important;transform:none !important}
-.sw-tight{padding-inline:.8rem!important}
+html :is(.btn,button).sw-tight{padding-inline:.6rem}
 .ww-room{padding-right:calc(var(--ctl-icon,44px) + .25rem) !important;box-sizing:border-box}
 .mana.ww-room{margin-top:var(--ww-d,0px)}
 .ww-below{padding-bottom:var(--ctl,44px) !important;box-sizing:border-box}
@@ -1067,21 +1067,20 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
 .home .searchbox{display:flex;gap:.5rem;align-items:end;flex-wrap:wrap}
 .home .searchbox .field{flex:1 1 14rem;margin:0}
 .home .searchbox button{margin:0}
-.home .recent{--plain:clamp(0px,(16px - 1rem)*999,100%);display:grid;
+.home .recent{display:grid;
   grid-template-columns:repeat(auto-fill,minmax(min(100%,10rem),1fr));gap:.75rem}
 @media (max-width:419.98px){ .home .recent{grid-template-columns:repeat(2,minmax(0,1fr))} }
 .home .recent a{display:grid;grid-template-columns:minmax(0,1fr);position:relative;
   border-radius:var(--radius);overflow:clip;background:linear-gradient(135deg,#3a3a3a,#1f1f1f);color:#fff;text-decoration:none;
   font-weight:700}
 .home .recent a > *{grid-area:1/1;min-width:0}
-.home .recent a .cover{justify-self:center;align-self:start;width:min(100%,max(var(--pic,100%),var(--plain)));
-  aspect-ratio:16/9;background:center/cover no-repeat}
+.home .recent a .cover{align-self:start;width:100%;aspect-ratio:16/9;background:center/cover no-repeat}
 .home .recent a span{align-self:end;padding:.4rem min(.5rem,8px) 0;
   border-bottom:.4rem solid transparent;
   background:linear-gradient(to top,rgba(0,0,0,.85),rgba(0,0,0,0)) border-box;
   font-size:.9rem;line-height:1.25;
   overflow-wrap:break-word;
-  margin-top:clamp(0px,(1rem - 16px)*999,min(56.25%,var(--pic,100%)*.5625))}
+  margin-top:clamp(0px,(1rem - 16px)*999,56.25%)}
 .mtgbox dl.keys{display:flex;flex-direction:column;gap:.4rem;margin:0}
 .mtgbox dl.keys > div{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem 1rem}
 .mtgbox dl.keys dt{margin:0;flex:0 0 auto;width:8em;display:flex;flex-direction:column;
@@ -2379,6 +2378,11 @@ ROW_CSS = """
   flex:none;
   color:var(--orange-text)}
 .ygrp .rows{container-type:inline-size}
+.ygrp:has(> .ui-group){container:ygrp/inline-size}
+@container ygrp (max-width:calc(28em + 2px)){
+  .ygrp:has(> .rows > .yrow > :is(svg.i,.alogo):first-child,
+    > .rows > details.yrow > summary > svg.i:first-child,
+    > .rows > .yrow > .lbl:first-child > svg.i:first-child) > .ui-group{margin-left:calc(.5rem + 1px)} }
 @container (max-width:28em){
   .ygrp .rows > .yrow:not(details),.ygrp .rows > details.yrow > summary{
     display:grid;
