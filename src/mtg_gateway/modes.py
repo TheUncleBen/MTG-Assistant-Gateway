@@ -307,7 +307,7 @@ CATEGORY_COUNTS_CONFIRM = (
     "deck. Changing it can change the deck's card count and its legality."
 )
 CATEGORY_DELETE_CONFIRM = (
-    "Deleting a category takes it off the deck on Archidekt. A snapshot from just before is kept "
+    "Deleting a category takes it off the deck on Archidekt. A snapshot of the deck as it was before is kept "
     "under History, and Restore there makes it again."
 )
 CATEGORY_DELETING = {

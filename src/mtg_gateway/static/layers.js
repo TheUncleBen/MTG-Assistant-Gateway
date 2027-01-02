@@ -335,10 +335,14 @@
     if (held) { held.seen.disconnect(); held.grown.disconnect(); }
     held = null;
     if (!now.length) return;
-    var first = true;
+    var first = true, high = now.map(function (e) { return e.offsetHeight; });
     held = {
       list: now,
-      seen: new ResizeObserver(function () { if (first) { first = false; return; } placeSoon(); }),
+      seen: new ResizeObserver(function () { 
+        var same = first && now.every(function (e, i) { return e.offsetHeight === high[i]; });
+        first = false;
+        if (!same) placeSoon();
+      }),
       grown: new MutationObserver(placeSoon)
     };
     now.forEach(function (e) { held.seen.observe(e); });

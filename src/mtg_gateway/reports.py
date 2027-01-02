@@ -2560,7 +2560,7 @@ PROPOSAL_PART_APPLIED = (
     "can't be worked out. Run the report on the deck itself."
 )
 PROPOSAL_APPLIED_GONE = (
-    "That proposal was applied, and the copy of the deck from just before it is no longer kept, so its "
+    "That proposal was applied, and the copy of the deck as it was before is no longer kept, so its "
     "resulting deck can't be rebuilt. Run the report on the deck itself, which has the change."
 )
 PROPOSAL_NOT_A_LIST = (

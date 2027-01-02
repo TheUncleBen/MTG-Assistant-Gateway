@@ -5612,7 +5612,7 @@
         say();
         body.appendChild(field(n === 1 ? "Its card" : "Its cards", select, "catmove"));
       }
-      body.appendChild(el("p", "muted small", "Saved to Archidekt at once; a snapshot from just before is kept under History."));
+      body.appendChild(el("p", "muted small", "Saved to Archidekt at once; a snapshot of the deck as it was before is kept under History."));
       var ok = Box.button("Delete category", "danger", null, { icon: "trash" });
       var box = Box.open({ title: "Delete " + q(c.name) + "?", body: body, actions: [cancelButton("Keep it"), ok], returnFocus: back });
       ok.addEventListener("click", function () {
