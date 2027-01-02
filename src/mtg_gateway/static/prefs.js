@@ -204,28 +204,36 @@
     }
     name.style.maxWidth = high + "px";
   }
+  function under(r) {
+    var ctl = r.row.matches(".set-row") && r.row.querySelector(".set-ctl"), range = document.createRange();
+    if (!ctl) return false;
+    range.selectNodeContents(r.name);
+    var first = range.getClientRects()[0];
+    if (!first) return false;
+    var at = ctl.getBoundingClientRect();
+    return at.top >= first.bottom || at.bottom <= first.top + 1 || (at.top + at.bottom) / 2 < first.top;
+  }
   function lay() {
     var rows = [];
     NAMES.forEach(function (n) {
       Array.prototype.forEach.call(document.querySelectorAll(n[0]), function (row) {
         row.classList.remove("name-over");
-        row.style.removeProperty("--name-h");
         var name = row.querySelector(n[1]);
-        if (name) name.style.removeProperty("max-width");
+        if (name) { name.classList.remove("even"); name.style.removeProperty("max-width"); }
         if (narrow && narrow.matches && name && name.getClientRects().length) rows.push({ row: row, name: name });
       });
     });
-    rows.forEach(function (r) { r.was = lines(r.name); });
-    rows = rows.filter(function (r) { return r.was > 2 && !r.row.classList.contains("wide-word"); });
-    rows.forEach(function (r) {
-      r.row.classList.add("name-over");
-      r.row.style.setProperty("--name-h", "999px");
-    });
-    rows.forEach(function (r) { r.now = lines(r.name); r.height = r.name.getBoundingClientRect().height; });
-    rows.forEach(function (r) {
-      if (r.now < r.was) r.row.style.setProperty("--name-h", Math.ceil(r.height) + "px");
-      else { r.row.classList.remove("name-over"); r.row.style.removeProperty("--name-h"); }
-      if (r.now < r.was && r.row.matches(".set-row")) even(r.name);
+    rows.forEach(function (r) { r.was = lines(r.name); r.under = under(r); });
+    var short = rows.filter(function (r) { return r.was === 2 && !r.under && r.row.matches(".set-row:not(.wide-word)"); });
+    rows = rows.filter(function (r) { return (r.was > 2 || r.under) && !r.row.classList.contains("wide-word"); });
+    rows.forEach(function (r) { r.row.classList.add("name-over"); });
+    rows.forEach(function (r) { r.now = under(r) ? 99 : lines(r.name); });
+    rows.forEach(function (r) { if (r.now > r.was || (r.now === r.was && !r.row.matches(".set-row"))) r.row.classList.remove("name-over"); });
+    short.forEach(function (r) {
+      r.name.style.maxWidth = Math.ceil(r.name.getBoundingClientRect().width) + "px";
+      r.name.classList.add("even");
+      if (lines(r.name) === 2) even(r.name);
+      if (lines(r.name) !== 2) { r.name.classList.remove("even"); r.name.style.removeProperty("max-width"); }
     });
   }
   function ready() {

@@ -250,3 +250,12 @@ def test_the_red_rows_of_a_members_menu_stand_together_at_the_end() -> None:
     assert rows[:2] == ["Enable", "Activity"]
     assert [x for x in rows[2:] if x.endswith("…")] == rows[2:]
     assert menu.count("danger: true") == len(rows) - 2
+
+
+def test_the_time_filter_of_proposals_says_which_day_it_counts_by() -> None:
+    assert [t for _v, t in proposals_view.WHENS] == [
+        "Any time",
+        "Proposed today",
+        "Proposed in 7 days",
+        "Proposed in 30 days",
+    ]

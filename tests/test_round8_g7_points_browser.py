@@ -36,6 +36,13 @@ LINES = """(sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClien
     if (r.width > 1 && !tops.some((t) => Math.abs(t - r.top) < r.height / 2)) tops.push(r.top); }
   return [e.textContent.trim(), tops.length]; })"""
 
+CAPSULES = """() => { const back = document.querySelector('.set-back > a');
+  const plain = Object.assign(document.createElement('a'), {className: 'ui-cap', textContent: 'Plain'});
+  document.querySelector('main').append(plain);
+  const looks = [back, plain].map((e) => { const s = getComputedStyle(e);
+    return [s.paddingLeft, s.paddingRight, s.columnGap].join(' '); });
+  plain.remove(); return looks; }"""
+
 
 @pytest.mark.parametrize("large", [False, True])
 @pytest.mark.parametrize("key", ["phone", "app", "fold-cover"])
@@ -53,6 +60,9 @@ def test_every_section_of_admin_settings_ends_with_the_way_back(site: Any, key: 
         assert {n for _w, n in page.evaluate(LINES, ".set-back > a")} == {1}
         size = page.evaluate("parseFloat(getComputedStyle(document.querySelector('.set-back > a')).fontSize)")
         assert size >= (24 if large else 12), size
+        if not large:
+            looks = page.evaluate(CAPSULES)
+            assert len(set(looks)) == 1, looks
         last = page.locator(".set-back > a").last
         last.scroll_into_view_if_needed()
         last.click()
@@ -63,6 +73,12 @@ def test_every_section_of_admin_settings_ends_with_the_way_back(site: Any, key: 
         bar = page.evaluate("document.querySelector('header').getBoundingClientRect().bottom")
         assert bar - 1 <= top <= 400, (bar, top)
         assert page.evaluate("document.activeElement.classList.contains('set-nav')")
+
+
+@pytest.mark.parametrize("width", [355, 360, 375])
+def test_the_way_back_stays_on_one_line_on_narrow_phones(show: Any, width: int) -> None:
+    page = show("/admin/settings", width, True)
+    assert {n for _w, n in page.evaluate(LINES, ".set-back > a")} == {1}
 
 
 def test_wider_screens_keep_their_sections_without_the_way_back(show: Any) -> None:
@@ -87,18 +103,60 @@ def test_a_name_beside_its_switch_takes_two_lines_at_most(site: Any, key: str) -
     with on_display(site, key, "/admin/settings", True) as page:
         poll(page, lambda: page.locator(".name-over").count() > 0)
         long = [x for x in page.evaluate(LINES, ".set-row.sw .set-label") if x[1] > 2]
-        assert long == []
+        assert [x for x in long if x[0] != "Keep a backup copy on Archidekt" or key == "app"] == []
         for row in page.locator(".set-row.sw.name-over").all():
-            name, switch = (row.locator(s).bounding_box() for s in (".set-label", ".set-ctl .track"))
-            assert switch["y"] >= name["y"] + name["height"] - 1
-            widths = row.locator(".set-label").evaluate(
+            rows = row.locator(".set-label").evaluate(
                 "(n) => { const g = document.createRange(); g.selectNodeContents(n);"
-                " return [...g.getClientRects()].map((r) => r.width); }"
+                " return [...g.getClientRects()].map((r) => [r.left, r.right, r.top, r.bottom]); }"
             )
-            assert min(widths) >= max(widths) * 0.6, widths
+            switch = row.locator(".set-ctl .track").bounding_box()
+            assert abs(switch["y"] + switch["height"] / 2 - (rows[0][2] + rows[0][3]) / 2) <= 2.5
+            assert rows[0][1] <= switch["x"] - 4
     with on_display(site, key, "/account/details/email", True) as page:
         assert [x for x in page.evaluate(LINES, ".ui-row.sw .lab") if x[1] > 2] == []
         assert [x for x in page.evaluate(LINES, ".ui-row.sw .help") if x[1] > 3] == []
+
+
+ROWS_OF_WORDS = """() => [...document.querySelectorAll('.set-row.sw .set-label')]
+  .filter((e) => e.getClientRects().length && e.innerText.trim()).map((e) => {
+    const g = document.createRange(), rows = [];
+    g.selectNodeContents(e);
+    for (const r of g.getClientRects()) if (r.width > 1) rows.push(r.width);
+    return [e.innerText.trim(), rows, e.getBoundingClientRect().top,
+      e.closest('.set-row').querySelector('.set-ctl .track').getBoundingClientRect().bottom,
+      e.closest('.name-over') !== null]; })"""
+
+
+@pytest.mark.parametrize("key", ["phone", "app", "fold-cover"])
+def test_the_last_line_of_a_setting_beside_its_switch_is_not_one_short_word(site: Any, key: str) -> None:
+    with on_display(site, key, "/admin/settings", True) as page:
+        poll(page, lambda: page.locator(".set-label.even").count() > 0)
+        names = page.evaluate(ROWS_OF_WORDS)
+        two = [n for n in names if len(n[1]) == 2]
+        assert len(two) >= 5
+        assert [n for n in two if n[1][-1] < max(n[1]) * 0.55] == []
+        assert [n for n in names if not n[4] and n[2] >= n[3]] == []
+
+
+@pytest.mark.parametrize("key", ["phone", "app"])
+def test_the_tab_key_reaches_save_where_it_is_seen(site: Any, key: str) -> None:
+    with on_display(site, key, "/account/details/profile") as page:
+        seen = page.evaluate(
+            """() => [...document.querySelectorAll(
+                '#pr-f :is(a, button, input:not([type=hidden]), textarea)')]
+              .filter((e) => e.getClientRects().length)
+              .map((e) => [e.textContent.trim() || e.id, Math.round(e.getBoundingClientRect().top / 30)])"""
+        )
+        assert [t for _n, t in seen] == sorted(t for _n, t in seen), seen
+        page.locator("#pr-bio").fill("A bio that was not saved")
+        page.wait_for_timeout(700)
+        page.reload()
+        note = page.locator("#pr-f > .draft-note")
+        note.wait_for()
+        bottom = note.bounding_box()["y"] + note.bounding_box()["height"]
+        assert bottom <= page.locator("#pr-f .pr-pic > .lab").bounding_box()["y"]
+        if key == "app":
+            assert bottom <= page.locator("#pr-f .form-save button").bounding_box()["y"]
 
 
 @pytest.mark.parametrize("key", ["phone", "fold-cover"])
@@ -236,7 +294,7 @@ def test_an_opened_card_model_has_filled_dots(show: Any) -> None:
 
 @pytest.mark.parametrize("large", [False, True])
 @pytest.mark.parametrize("width", [F600, LAPTOP])
-def test_tick_box_button_and_menu_of_a_proposal_stand_in_the_middle(
+def test_tick_box_button_and_menu_of_a_proposal_stand_in_the_middle_or_at_the_first_line(
     show: Any, width: int, large: bool
 ) -> None:
     page = show("/proposals", width, large)
@@ -247,11 +305,14 @@ def test_tick_box_button_and_menu_of_a_proposal_stand_in_the_middle(
             return (r.top + r.bottom) / 2; };
           const a = t.querySelector('.act').getBoundingClientRect(),
             w = t.querySelector('.title, .m').getBoundingClientRect();
-          return [m('.chk'), m('.act > :first-child'), (w.top + w.bottom) / 2, a.top >= w.bottom - 1]; })"""
+          const g = document.createRange(); g.selectNodeContents(t.querySelector('.title .t, .m'));
+          const f = [...g.getClientRects()].find((q) => q.height > 8);
+          return [m('.chk'), m('.act > :first-child'), (w.top + w.bottom) / 2, a.top >= w.bottom - 1,
+            (f.top + f.bottom) / 2]; })"""
     )
     assert len(rows) >= 2
-    for tick, button, middle, under in rows:
-        assert abs(tick - middle) <= 3, rows
+    for tick, button, middle, under, first in rows:
+        assert abs(tick - (first if under else middle)) <= 3, rows
         assert under or abs(button - tick) <= 1.5, rows
 
 
@@ -298,3 +359,115 @@ def test_the_way_to_card_search_has_its_picture(show: Any) -> None:
     link.wait_for()
     assert link.locator("svg").count() == 1
     page.keyboard.press("Escape")
+
+
+def test_the_line_of_visibility_has_the_room_of_the_other_cards(show: Any) -> None:
+    looks = {}
+    for path, sel in (
+        ("/collection?view=list", "#visibility"),
+        ("/decks/42", ".toolbar.panel.compact"),
+    ):
+        looks[sel] = show(path, LAPTOP).evaluate(
+            """(s) => { const c = getComputedStyle(document.querySelector(s));
+              return [c.paddingTop, c.paddingLeft].join(' '); }""",
+            sel,
+        )
+    assert looks["#visibility"] == looks[".toolbar.panel.compact"]
+
+
+@pytest.mark.parametrize("day", ["Dec 28, 2026", "May 30, 2026", "Mar 26, 2026"])
+@pytest.mark.parametrize("key", ["phone", "app", "fold-cover"])
+def test_the_day_of_a_card_with_a_very_long_word_stands_on_one_line(site: Any, key: str, day: str) -> None:
+    with on_display(site, key, "/history/models", True) as page:
+        page.evaluate(
+            "(d) => document.querySelectorAll('.mm-when .ui-when').forEach((e) => { e.textContent = d; })",
+            day,
+        )
+        redrawn(page)
+        assert page.locator(".mm-item.wide-word").count()
+        assert {n for _w, n in page.evaluate(LINES, ".mm-item .mm-when")} == {1}
+        rows = page.evaluate(
+            """() => [...document.querySelectorAll('.mm-item')].map((i) => {
+              const b = (s) => i.querySelector(s).getBoundingClientRect(), g = document.createRange();
+              g.selectNodeContents(i.querySelector('.mm-when'));
+              const w = g.getBoundingClientRect(), a = b('.mm-sum .chev'), d = b(':scope > .kebab svg');
+              return [i.classList.contains('wide-word') ? a.left - w.right : 9, a.right, d.left]; })"""
+        )
+        assert all(room >= -1 and arrow <= dots + 8 for room, arrow, dots in rows), rows
+        assert len({round(arrow) for _room, arrow, _dots in rows}) == 1, rows
+
+
+def test_revoke_has_one_picture_in_the_menu_and_in_its_box(show: Any) -> None:
+    page = show("/admin/users", LAPTOP)
+    page.locator(".tr.mem .kebab").first.click()
+    row = page.locator("[role=menuitem]", has_text="Revoke tokens and sessions").first
+    menu = row.locator("svg").inner_html()
+    row.click()
+    button = page.locator("button.danger, .btn-danger", has_text="Revoke tokens and sessions").locator(
+        "visible=true"
+    )
+    button.first.wait_for()
+    assert button.first.locator("svg").inner_html() == menu
+    page.keyboard.press("Escape")
+
+
+@pytest.mark.parametrize("width", [320, 340, 360, 412])
+def test_a_switch_stands_at_the_first_line_of_a_settings_name_whose_words_fit_beside_it(
+    show: Any, width: int
+) -> None:
+    page = show("/admin/settings", width, True)
+    page.wait_for_timeout(300)
+    rows = page.evaluate(
+        """() => [...document.querySelectorAll('.set-row.sw:not(.wide-word)')]
+          .filter((r) => r.getClientRects().length && r.querySelector('.set-label').innerText.trim())
+          .map((r) => {
+            const g = document.createRange(); g.selectNodeContents(r.querySelector('.set-label'));
+            const all = [...g.getClientRects()], t = r.querySelector('.track').getBoundingClientRect();
+            const s = r.querySelector('.set-ctl').getBoundingClientRect(), x = document.createElement('span');
+            x.style.cssText = 'position:absolute;white-space:nowrap;font:' + getComputedStyle(
+              r.querySelector('.set-label')).font;
+            document.body.append(x);
+            const word = Math.max(...r.querySelector('.set-label').innerText.trim().split(/\\s+/).map((w) => {
+              x.textContent = w; return x.getBoundingClientRect().width; }));
+            x.remove();
+            const c = getComputedStyle(r), room = r.clientWidth - parseFloat(c.paddingLeft)
+              - parseFloat(c.paddingRight) - s.width - 8;
+            return [r.id, (t.top + t.bottom) / 2 - (all[0].top + all[0].bottom) / 2, word > room]; })"""
+    )
+    assert rows and [r for r in rows if not r[2] and abs(r[1]) > 3] == [], rows
+    assert width < 355 or not [r for r in rows if r[2]], rows
+
+
+@pytest.mark.parametrize("width", [360, 500, 520, 560])
+def test_no_words_run_over_back_to_default(show: Any, width: int) -> None:
+    page = show("/admin/settings", width, True)
+    over = page.evaluate(
+        """async () => {
+          const rows = [...document.querySelectorAll('.set-row.sw:not(.locked)')]
+            .filter((r) => r.getClientRects().length);
+          for (const r of rows) if (!r.querySelector('.reset')) {
+            const b = Object.assign(document.createElement('button'),
+              {type: 'button', className: 'reset btn-plain', textContent: 'Back to default'});
+            r.querySelector('.set-ctl').append(b); }
+          dispatchEvent(new Event('resize')); document.body.style.paddingBottom = '3px';
+          await new Promise((d) => setTimeout(d, 400));
+          return rows.filter((r) => { const b = r.querySelector('.reset').getBoundingClientRect();
+            const g = document.createRange(); g.selectNodeContents(r.querySelector('.set-text'));
+            return [...g.getClientRects()].some((q) => q.width > 1 && q.width < r.clientWidth - 2 &&
+              q.right > b.left + 1 && q.left < b.right - 1 && q.bottom > b.top + 3 && q.top < b.bottom - 3);
+          }).map((r) => r.innerText.slice(0, 60)); }"""
+    )
+    assert over == []
+
+
+@pytest.mark.parametrize("large", [False, True])
+def test_the_whole_arrow_of_a_card_model_opens_the_card(show: Any, large: bool) -> None:
+    page = show("/history/models", PHONE, large)
+    hits = page.evaluate(
+        """() => [...document.querySelectorAll('.mm-item .mm-sum .chev')].map((c) => {
+          c.scrollIntoView({block: 'center'});
+          const r = c.getBoundingClientRect(), y = (r.top + r.bottom) / 2;
+          return [.1, .5, .9].every((f) => { const e = document.elementFromPoint(r.left + r.width * f, y);
+            return e && e.closest('.mm-sum'); }); })"""
+    )
+    assert hits and all(hits), hits

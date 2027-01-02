@@ -24,7 +24,7 @@ from .pages import (
     read_limited,
     section_href,
 )
-from .theme import esc, icon
+from .theme import esc, icon, in_app
 
 PROFILE_TTL = 30.0
 COUNT_TTL = 60.0
@@ -123,6 +123,8 @@ html body.app .acc #pr-f > .pr-pic{display:contents}
 html body.app .acc #pr-f > .pr-pic > .ctl{padding-bottom:.6rem}
 html body.app .acc #pr-f > .pr-pic > .lab{grid-area:1 / 1;align-self:center;margin:0}
 html body.app .acc #pr-f > .form-save{grid-area:1 / 2;margin:0;min-width:min-content}
+html body.app .acc #pr-f:has(> .draft-note) > .form-save{grid-row:2}
+html body.app .acc #pr-f:has(> .draft-note) > .pr-pic > .lab{grid-row:2}
 @media (max-width:599.98px){html body.app .acc #pr-f .save-rest{position:absolute;width:1px;height:1px;
   overflow:hidden;clip-path:inset(50%)}}
 html body.app .acc #pr-f > .form-save > button{position:relative;flex:0 1 auto;min-width:0;white-space:normal}
@@ -154,7 +156,7 @@ html body.app .acc #pr-f > .form-save > button{position:relative;flex:0 1 auto;m
 COLLECTION_CSS = """
 
 .col-vis{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .75rem;
-  padding:.5rem .8rem;border:1px solid var(--card-border);border-radius:var(--radius-panel);
+  padding:.5rem 1rem;border:1px solid var(--card-border);border-radius:var(--radius-panel);
   background:var(--surface)}
 .col-vis .t{flex:999 1 auto;min-width:0;font-size:.95rem}
 
@@ -451,11 +453,17 @@ def cards(
             return ui.notice(UNCONFIRMED, "warn", role="status")
         return ""
 
+    save = (
+        "<div class='ui-actions form-save'><button class='primary'><span>Save"
+        "<span class='save-rest'> profile</span></span></button></div>"
+    )
+    save_first = in_app()
     prof = (
         f"<div class='card' id='profile'>{h2('Archidekt profile')}{note('profile')}{note('picture')}"
         f"<form method='post' action='/account/profile' id='pr-f' data-draft='profile'>{csrf_in}"
         "<input type='hidden' name='action' value='profile'>"
         f"{page_read.field({k: me[k] for k in PROFILE_WORDS})}"
+        f"{save if save_first else ''}"
         "<div class='ui-row full pr-pic'><p class='lab'>Picture</p>"
         "<p class='help'>A JPEG or PNG up to 1 MB.</p>"
         "<div class='ctl'><div class='pr-me'><span class='big' aria-hidden='true'>"
@@ -474,9 +482,7 @@ def cards(
         + "<div class='ui-row full'><p class='lab'><label for='pr-bio'>Bio</label></p><div class='ctl'>"
         f"<textarea id='pr-bio' class='pr-bio' name='bio' rows='4' maxlength='{profile.BIO_MAX}'>{esc(bio)}"
         "</textarea></div></div>"
-        "<div class='ui-actions form-save'><button class='primary'><span>Save"
-        "<span class='save-rest'> profile</span></span></button></div>"
-        "</form>"
+        f"{'' if save_first else save}</form>"
         + _hist()
         + picture_box(
             csrf_in, me["username"], open=open_box == "picture", error=error if error_in == "picture" else ""

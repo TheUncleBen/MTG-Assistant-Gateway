@@ -135,7 +135,7 @@ def test_a_members_row_menu_and_the_two_boxes(server: Server, width: int, theme:
         menu = page.locator(".ctxmenu")
         assert menu.is_visible()
         items = [t.strip() for t in menu.locator("[role=menuitem]").all_inner_texts()]
-        assert items == ["Enable", "Revoke tokens and sessions…", "Activity", "Delete data…"]
+        assert items == ["Enable", "Activity", "Revoke tokens and sessions…", "Delete data…"]
         assert page.evaluate(MEASURE) == []
         assert page.evaluate(CONTRAST, TEXT) == []
         page.keyboard.press("Escape")
@@ -144,10 +144,10 @@ def test_a_members_row_menu_and_the_two_boxes(server: Server, width: int, theme:
         bob.click(button="right")
         items = [t.strip() for t in page.locator(".ctxmenu [role=menuitem]").all_inner_texts()]
         assert items == [
+            "Activity",
             "Disable…",
             "Revoke tokens and sessions…",
             "Unlink Archidekt…",
-            "Activity",
             "Delete data…",
         ]
         page.locator(".ctxmenu [role=menuitem]", has_text="Disable…").click()

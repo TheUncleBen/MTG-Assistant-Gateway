@@ -255,7 +255,7 @@ SETTINGS_CSS = """
 .set-nav:focus{outline:none}
 .set-back{display:none;margin:0 0 .75rem}
 @media (max-width:599.98px){ .set-back{display:flex;justify-content:flex-end}
-  .set-back .ui-cap{padding-inline:min(.86rem,2.2vw);gap:4px}
+  .set-back .ui-cap{padding-inline:min(.86rem,5.2vw - .35rem);gap:min(6px,3vw - .25rem)}
   .set-back svg.i{transform:rotate(90deg)} }
 .set-group{padding:1rem 1rem .25rem;scroll-margin-top:4.5rem}
 .set-group .gh{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .15rem}
@@ -291,6 +291,7 @@ form > .set-row:not(.set-row ~ .set-row){border-top:0}
 .set-row .sl{display:flex;flex-direction:column;align-items:flex-start;gap:.3rem}
 .set-badges{display:flex;flex-wrap:wrap;gap:.3rem;max-width:100%}
 .set-label{display:inline;margin:0;font-weight:700}
+.set-label.even{display:inline-block;vertical-align:top}
 .set-help{margin:.3rem 0 0;color:var(--text-muted);font-size:.88rem;line-height:1.4}
 .set-src{margin:.3rem 0 0;font-size:.86rem}
 .set-src code{font-size:.8rem}
@@ -373,12 +374,15 @@ html body.app .save-head.save-head.save-under > .set-save > .primary{flex:1 1 10
     padding-top:var(--up)}
   .set-row.sw.locked:not(.wide-word) > .set-text > .sl > .set-badges{order:3;flex:0 0 100%}
   .set-row.sw.locked:not(.wide-word) > .set-ctl.set-ctl{order:2;float:none;margin:0 0 0 auto}
-  .set-row.sw.name-over:not(.locked) > .set-ctl.set-ctl{margin-top:calc(var(--name-h) + .3rem);
-    shape-outside:inset(calc(var(--name-h) + .3rem) 0 0 0)}
-  .set-row.sw.name-over .set-label{display:block;text-wrap:balance}
-  .set-row.sw.locked.name-over:not(.wide-word) > .set-text > .sl > .set-label{flex:0 0 100%}
-  .set-row.sw.locked.name-over:not(.wide-word) > .set-ctl.set-ctl{flex:0 0 100%;align-items:flex-start;
-    margin:0} }
+  .set-row.sw.name-over.name-over:not(.wide-word){display:flow-root;padding-top:.85rem}
+  .set-row.sw.name-over:not(.wide-word) > .set-text,
+  .set-row.sw.name-over:not(.wide-word) > .set-text > .sl{display:block}
+  .set-row.sw.name-over:not(.wide-word) > .set-text > .sl > .set-label{padding-top:0}
+  .set-row.sw.name-over:not(.wide-word) .set-label{position:relative;z-index:1}
+  .set-row.sw.name-over:not(.wide-word) > .set-ctl.set-ctl.set-ctl{float:right;margin:0 0 .25rem .5rem}
+  .set-row.sw.name-over:not(.wide-word) > .set-ctl.set-ctl.set-ctl:not(:has(.reset)){
+    margin:calc((1.2em - var(--ctl)) / 2) 0 0 .5rem;
+    shape-outside:inset(0 0 calc((var(--ctl) - 1.2em) / 2 + 3px) 0)} }
 """
 
 
