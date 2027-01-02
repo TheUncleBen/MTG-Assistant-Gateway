@@ -163,7 +163,7 @@ def test_large_text_keeps_every_icon(server: Server, display: str) -> None:  # n
             if path == "/decks":
                 page.locator("button.kebab[aria-label^='Menu for Commander decks']").first.click()
                 page.get_by_text("Move to folder…").last.click()
-                page.locator(".mtgbox .tree label").first.wait_for()
+                page.locator(".mtgbox .tree label:visible").first.wait_for()
             before = page.evaluate(ICONS)
             page.evaluate(BROWSER_TEXT)
             redrawn(page)

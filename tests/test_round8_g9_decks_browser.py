@@ -59,7 +59,7 @@ def test_select_all_leaves_out_the_package_the_page_hides(packaged: Server, widt
         assert page.evaluate(TICKED) == "42,61,63"
         if act == "move":
             box = _box(page, "decks-bulk-move")
-            box.locator("select[name=folder_id]").select_option("504")
+            box.locator("input[name=folder_id][value='504']").check()
         else:
             box = _box(page, "decks-bulk-vis")
         assert box.locator("[data-bulk-count]").inner_text() == "The 3 selected decks"

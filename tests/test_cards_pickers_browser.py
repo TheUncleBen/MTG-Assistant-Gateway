@@ -162,7 +162,7 @@ def test_a_tap_shows_the_printing_big_and_only_use_this_printing_sends_the_pick(
                 "i => ({w: i.getBoundingClientRect().width, srcset: i.srcset})"
             )
             assert big["w"] >= 280 and "488w" in big["srcset"], big
-            assert "SLD #101" in card.locator("#dname").inner_text()
+            assert "SLD #101" in card.locator("#dname").inner_text().replace("\xa0", " ")
             assert card.locator("#grid").is_hidden()
             page.wait_for_timeout(300)
             assert _calls(page, "ui/update-model-context") == []
@@ -177,10 +177,9 @@ def test_a_tap_shows_the_printing_big_and_only_use_this_printing_sends_the_pick(
             )
             told = _calls(page, "ui/update-model-context")[-1]["params"]["content"][0]["text"]
             assert 'set_code "sld"' in told and 'collector_number "101"' in told
-            assert (
-                card.locator(".tile.picked").count() == 1
-                and "SLD #101" in card.locator(".tile.picked").inner_text()
-            )
+            assert card.locator(".tile.picked").count() == 1 and "SLD #101" in card.locator(
+                ".tile.picked"
+            ).inner_text().replace("\xa0", " ")
             assert "Picked: Lightning Bolt" in card.locator("#status").inner_text()
             assert card.locator("#detail").is_hidden() and card.locator("#grid").is_visible()
             assert card.locator("a.link", has_text="Open the picked printing on Scryfall").count() == 1
@@ -256,7 +255,7 @@ def test_pictures_that_cannot_load_leave_a_plain_list_of_set_and_number() -> Non
             card.locator("#grid.list").wait_for(timeout=5_000)
             assert "Pictures could not load" in card.locator("#note").inner_text()
             assert card.locator(".tile img").count() == 0 and card.locator(".tile").count() == 8
-            assert "CMM #100" in card.locator(".tile").first.inner_text()
+            assert "CMM #100" in card.locator(".tile").first.inner_text().replace("\xa0", " ")
             card.locator(".tile").first.click()
             card.locator("#use").click()
             card.locator("#status.ok").wait_for()
@@ -272,7 +271,7 @@ def test_pictures_that_cannot_load_leave_a_plain_list_of_set_and_number() -> Non
             assert card.locator("#rows img").evaluate_all(
                 "l => l.every(i => getComputedStyle(i).display === 'none')"
             )
-            assert "CMM #411" in card.locator("#rows > .row").first.inner_text()
+            assert "CMM #411" in card.locator("#rows > .row").first.inner_text().replace("\xa0", " ")
             assert not errors, errors
         finally:
             browser.close()

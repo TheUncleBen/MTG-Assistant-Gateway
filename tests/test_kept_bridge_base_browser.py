@@ -81,7 +81,7 @@ def _detail(fl):
 def test_a_cards_detail_takes_the_cards_place_and_the_frame_grows_to_hold_all_of_it(card) -> None:
     page, fl, inner = card("deck-card", DECK_RESULT, deck=DECK)
     detail = _detail(fl)
-    assert not fl.locator("#card").is_visible()
+    assert not fl.locator("#list").is_visible() and not fl.locator("#title").is_visible()
     height = detail.evaluate("e => e.scrollHeight")
     assert height > 600
     poll(page, lambda: page.locator("#f").bounding_box()["height"] >= height)

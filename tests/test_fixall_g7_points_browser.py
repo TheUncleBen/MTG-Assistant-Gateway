@@ -98,25 +98,23 @@ def test_p31_p37_the_picture_is_centred_or_has_the_words_level_beside_it(page, k
         box = card.locator(".detail .body").evaluate(SEEN)
         pic = card.locator(".detail .big").evaluate(SEEN)
         assert pic["width"] == min(400, box["width"])
-        beside = key != "picker-detail" and box["width"] >= 412 + 12 * 16 * scale
+        beside = box["width"] >= 412 + 12 * 16 * scale
         if beside:
             words = card.locator(".detail .body > :last-child p:visible").first.evaluate(WORDS)
             assert words["left"] > pic["right"] and abs(words["top"] - pic["top"]) <= 6, (words, pic)
             assert words["left"] - pic["right"] <= 16
-        elif key == "picker-detail" or width < 600 or scale == 2:
+        elif width < 600 or scale == 2:
             assert abs((pic["left"] - box["left"]) - (box["right"] - pic["right"])) <= 1.5, (pic, box)
 
 
-def test_p32_p33_the_card_views_title_has_even_room_and_the_x_ends_at_the_edge(page) -> None:  # noqa: F811
+def test_p32_p33_the_card_views_title_and_way_back_start_at_the_pictures_edge(page) -> None:  # noqa: F811
     for key in ("deck-detail", "deck-detail-long"):
         card = _card(page, key, 360)
-        top = card.locator(".detail .top")
-        room, words = top.evaluate(SEEN), top.locator("h1").evaluate(WORDS)
-        assert abs((words["top"] - room["top"]) - (room["bottom"] - words["bottom"])) <= 2, (words, room)
-        drawn, edge = top.locator(".bx svg").evaluate(SEEN), card.locator(".detail .big").evaluate(SEEN)
-        press = top.locator(".bx").evaluate(SEEN)
-        assert abs(edge["right"] - drawn["right"]) <= 4, (drawn, edge)
-        assert press["width"] >= 44 and press["right"] <= card.locator("html").evaluate(SEEN)["right"]
+        back, words = card.locator("#back").evaluate(SEEN), card.locator("#dname").evaluate(WORDS)
+        pic = card.locator(".detail .big").evaluate(SEEN)
+        assert abs(back["left"] - pic["left"]) <= 1 and abs(words["left"] - pic["left"]) <= 2, (back, words)
+        assert back["bottom"] <= words["top"] and words["bottom"] <= pic["top"], (back, words, pic)
+        assert back["bottom"] - back["top"] >= 44 and back["right"] <= 360
 
 
 def test_p34_a_deck_without_facts_has_no_empty_line(page) -> None:  # noqa: F811
