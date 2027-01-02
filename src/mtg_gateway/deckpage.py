@@ -2843,6 +2843,7 @@ GOLDFISH_CSS = """
   @container gfhead (max-width:27em){ .gf-controls > .btn-primary{order:-1;flex:1 1 100%} } }
 @media (min-width:560px) and (max-width:1279.98px){ .gf-controls > button{padding-inline:.5rem} }
 @media (min-width:560px) and (max-width:599.98px){ .gf-controls > button{flex-grow:1} }
+@media (min-width:1280px){ .gf-controls > button{flex-basis:8.5em} }
 .gf-zone{background:var(--surface);border:1px solid var(--card-border);border-radius:var(--radius-panel);
   padding:1rem;margin:0 0 1rem;min-width:0}
 .gf-zone h2{margin:0 0 .5rem}
