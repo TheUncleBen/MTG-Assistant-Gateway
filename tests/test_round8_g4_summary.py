@@ -83,3 +83,26 @@ async def test_no_second_try_where_none_is_wanted(pushing: Stack, opened: bool) 
     pushing.ntfy.status = 200
     assert [await due(DAY), pushing.gw.summaries.unsent] == [0, 0]
     assert pushing.ntfy.messages == [] and kept(pushing, "m-one") == 1
+
+
+async def test_a_member_who_got_it_gets_no_second_one_while_another_phone_is_gone(pushing: Stack) -> None:
+    _wants_summaries(pushing, "m-one")
+    db, due = pushing.gw.db, pushing.gw.summaries.send_due
+    assert await due(DAY) == 1
+    for every in ("weekly", "daily"):
+        notify.save_prefs(db, "m-one", summary_every=every)
+        assert await due(DAY) == 0
+    assert len(pushing.ntfy.messages) == 1 and kept(pushing, "m-one") == 1
+
+
+async def test_a_summary_sent_by_hand_ends_the_tries_of_that_day(
+    pushing: Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    Clock(monkeypatch)
+    _wants_summaries(pushing, "m-one")
+    due = pushing.gw.summaries.send_due
+    pushing.ntfy.status = 503
+    assert await due(DAY) == 0
+    pushing.ntfy.status = 200
+    assert await pushing.gw.summaries.send("m-one", "day")
+    assert await due(DAY) == 0 and len(pushing.ntfy.messages) == 1

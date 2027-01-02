@@ -233,3 +233,39 @@ def test_no_two_tools_share_an_example() -> None:
     asks = [w.ask for w in TOOLS.values()]
     assert len(asks) == len(set(asks))
     assert sum("bookmark" in a.lower() for a in asks) == 1
+
+
+async def test_half_a_character_in_a_file_is_replaced(stack: Stack) -> None:
+    await linked_user(stack)
+    made = await stack.gw.decks.propose_new_deck(
+        stack.h.idp.user["sub"],
+        name="Half",
+        deck_format="commander",
+        json_text='{"cards": [{"name": "Opt", "categories": ["A\\ud800"]}], '
+        '"description": "B\\udc00 \\ud83d\\ude00"}',
+    )
+    assert "[A?]" in made["diff"] and "B? 😀" in made["diff"]
+
+
+async def test_a_file_nested_too_deeply_is_refused(stack: Stack) -> None:
+    await linked_user(stack)
+    with pytest.raises(DeckError, match="could not be read: It is nested too deeply"):
+        await stack.gw.decks.propose_new_deck(
+            stack.h.idp.user["sub"], name="Deep", deck_format="commander", json_text="[" * 100_000
+        )
+
+
+@pytest.mark.parametrize("landed", [True, False])
+async def test_a_card_filed_before_is_not_taken_for_a_later_add(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch, landed: bool
+) -> None:
+    monkeypatch.setattr("mtg_gateway.decks.EDIT_REREAD_DELAY", 0)
+    cards = [row(7, 1, ["Instant"]), *([row(7, 2, ["Instant"])] if landed else [])]
+
+    async def read(*_a: Any) -> Any:
+        return parse_deck({**stack.ark.decks[42], "cards": cards})
+
+    monkeypatch.setattr(stack.gw.decks, "get_deck", read)
+    later = adds(["Instant"])
+    found = await stack.gw.decks._entries_missing("sub", "42", adds([]), later)
+    assert found == ([] if landed else later)

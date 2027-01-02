@@ -1985,7 +1985,10 @@ class Database:
             + """ AS page FROM snapshots s))
                    WHERE n > ?)
                AND id NOT IN (SELECT json_extract(changes_json, '$.snapshot_id') FROM proposals
-                              WHERE kind = 'restore' AND state IN ('pending', 'applying')
+                              WHERE kind = 'restore'
+                                AND (state IN ('pending', 'applying') OR (state = 'failed'
+                                     AND json_extract(result_json, '$.snapshot_id') IS NOT NULL
+                                     AND json_extract(result_json, '$.rest_proposal_id') IS NULL))
                                 AND json_extract(changes_json, '$.snapshot_id') IS NOT NULL)
             AND id NOT IN (SELECT snapshot_id FROM backup_deletes)
             AND id NOT IN (SELECT (SELECT s2.id FROM snapshots s2
@@ -3812,6 +3815,12 @@ class Database:
                 ).rowcount
                 > 0
             )
+
+    def has_snapshot(self, snapshot_id: str, owner_sub: str) -> bool:
+        return (
+            self._one("SELECT 1 FROM snapshots WHERE id = ? AND owner_sub = ?", (snapshot_id, owner_sub))
+            is not None
+        )
 
     def get_snapshot(self, snapshot_id: str, owner_sub: str) -> dict[str, Any] | None:
         row = self._one("SELECT * FROM snapshots WHERE id = ? AND owner_sub = ?", (snapshot_id, owner_sub))

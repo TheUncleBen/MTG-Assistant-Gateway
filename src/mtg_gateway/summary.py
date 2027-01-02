@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+SENT = "-sent"
 PERIODS = {"day": 1, "week": 7}
 
 
@@ -129,7 +130,7 @@ class Summaries:
         if self.notifier is None or not self.notifier.enabled:
             return False
         summary = self.build(sub, period)
-        return await self.notifier.send(
+        ok = await self.notifier.send(
             sub,
             "summary",
             push_title(summary),
@@ -137,12 +138,21 @@ class Summaries:
             "/account/details/notifications#summary",
             ukey=ukey,
         )
+        if ok:
+            self._through(sub, ukey or _ukey(day_of(_prices.now())))
+        return ok
+
+    def _through(self, sub: str, ukey: str) -> None:
+        with self.db.tx() as c:
+            c.execute(
+                "UPDATE gateway_alerts SET ukey = ? WHERE sub = ? AND ukey = ?", (ukey + SENT, sub, ukey)
+            )
 
     def _alert(self, sub: str, days: list[str]) -> dict[str, Any] | None:
-        keys = [_ukey(d) for d in days]
+        keys = [_ukey(d) + end for d in days for end in ("", SENT)]
         with self.db._lock:
             row = self.db._conn.execute(
-                "SELECT id, title, message, read_at, dismissed_at FROM gateway_alerts WHERE sub = ? "
+                "SELECT id, title, message, ukey, read_at, dismissed_at FROM gateway_alerts WHERE sub = ? "
                 f"AND ukey IN ({','.join('?' * len(keys))}) ORDER BY id DESC LIMIT 1",
                 (sub, *keys),
             ).fetchone()
@@ -154,9 +164,15 @@ class Summaries:
         if made is None:
             ok = await self.send(sub, period, ukey=_ukey(day))
             return True if ok else None if prefs["deliver"].get("summary", "push") != "push" else False
-        if made["read_at"] or made["dismissed_at"] or prefs["deliver"].get("summary", "push") != "push":
+        done = str(made["ukey"]).endswith(SENT)
+        if (
+            done
+            or made["read_at"]
+            or made["dismissed_at"]
+            or prefs["deliver"].get("summary", "push") != "push"
+        ):
             return None
-        return await self.notifier.publish(
+        ok = await self.notifier.publish(
             prefs["ntfy_topic"],
             made["title"],
             made["message"],
@@ -164,6 +180,9 @@ class Summaries:
             tags=notify.TAGS.get("summary", ""),
             group=f"a-{made['id']}",
         )
+        if ok:
+            self._through(sub, made["ukey"])
+        return ok
 
     async def send_due(self, day: str) -> int:
         self.unsent = 0
