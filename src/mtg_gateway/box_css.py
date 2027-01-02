@@ -160,7 +160,8 @@ html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
 @media (max-width:599.98px){ .mtgbox .body > .xtabs{flex:none}
   .mtgbox:not(.flow) .body .xpane textarea{field-sizing:content;max-height:none}
   .mtgbox.flow .body > .xpane textarea{max-height:max(12rem,min(50vh,50dvh))} }
-@media (min-width:600px){ .mtgbox .body .xpane textarea{min-height:min(12rem,max(9rem,100vh - 19rem));
+@media (min-width:600px){ .mtgbox .body .xpane textarea{field-sizing:content;
+  min-height:min(12rem,max(9rem,100vh - 19rem));
   max-height:min(50vh,max(9rem,100vh - 19rem))} }
 .mtgbox .body .stack{display:flex;flex-direction:column;gap:.75rem}
 .mtgbox .body p{margin:0;line-height:1.45}

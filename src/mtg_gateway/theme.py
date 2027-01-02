@@ -373,6 +373,7 @@ details.identity{margin:.6rem 0}details.identity dd{overflow-wrap:break-word}
 ul.plain{list-style:none;margin:0;padding:0}
 .card,.panel{background:var(--surface);border:1px solid var(--card-border);border-radius:var(--radius-panel);
   padding:1rem var(--gutter);margin:0 0 1rem}
+@media (min-width:600px){ .card,.panel{padding-inline:1rem} }
 .card > :first-child,.panel > :first-child{margin-top:0}
 .card > :last-child,.panel > :last-child{margin-bottom:0}
 .panel h2,.card h2{font-size:var(--size-section)}
@@ -1607,6 +1608,7 @@ main.wrap.ui-narrow{max-width:calc(44rem + 2 * var(--gutter))}
 .hubseg.seg-scroll{display:flex!important;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;
   overscroll-behavior-x:contain;justify-content:flex-start;min-height:fit-content;overflow-y:hidden}
 .hubseg.seg-scroll > *{flex:none!important;white-space:nowrap!important}
+.hubseg.seg-peek:not(.seg-measure) > *{padding-inline:.2rem!important}
 .hubseg.seg-measure{display:flex!important;flex-wrap:nowrap!important}
 .hubseg.seg-measure > *{flex:none!important;white-space:nowrap!important;min-width:auto!important}
 .hubbar{display:flex;justify-content:center;margin:0 0 14px}
@@ -2027,7 +2029,15 @@ code > .brk{background:inherit;border-radius:3px}
   .ui-split.with-panel .ui-drawer.bar-end .apply form.guarded:not(.tall) .choice::after{content:"";
     position:absolute;left:-2px;right:-2px;top:calc(100% + 2px);height:var(--bar-gap,0px);
     background:var(--surface)}
-  .ui-split.with-panel .ui-drawer.more-end:not(:has(.apply form.guarded:not(.tall) .choice)){
+  .choice-go{position:sticky;bottom:-1.5rem;z-index:2;height:0;display:flex;align-items:flex-end;
+    justify-content:flex-end;margin:0}
+  .choice-go[hidden]{display:none}
+  .choice-go::before{content:"";position:absolute;inset:auto -1.25rem 0;pointer-events:none;
+    height:calc(var(--ctl) + .5rem + min(2.5rem,24px));
+    background:linear-gradient(to top,var(--surface) calc(100% - min(2.5rem,24px)),transparent)}
+  .choice-go > .btn{position:relative;flex:none;margin:0 0 .5rem}
+  .ui-split.with-panel .ui-drawer.more-end:not(:has(.apply form.guarded:not(.tall) .choice,
+    .choice-go:not([hidden]))){
     -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - min(2.5rem,24px)),transparent);
     mask-image:linear-gradient(to bottom,#000 calc(100% - min(2.5rem,24px)),transparent)}
 }

@@ -155,7 +155,7 @@
       if (title) {
         var head = document.createElement("div");
         head.className = "head title";
-        head.textContent = title;
+        head.textContent = title.replace(/\s*\(required\)$/, "");
         list.insertBefore(head, list.firstChild);
       }
       scrim = document.createElement("div");

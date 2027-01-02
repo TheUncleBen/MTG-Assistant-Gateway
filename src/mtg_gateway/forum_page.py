@@ -107,6 +107,7 @@ CSS = """
 .fm .ui-table .fm-last .fm-by{color:var(--text-muted)}
 .fm .fm-post{border:1px solid var(--card-border);border-radius:var(--radius-panel);background:var(--surface);
   padding:1rem var(--gutter);margin:0 0 .75rem}
+@media (min-width:600px){ .fm .fm-post{padding-inline:1rem} }
 .fm .fm-post .ph{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0 0 .35rem;
   color:var(--text-muted);font-size:.9rem}
 .fm :is(.ui-sub,.phead h1){overflow-wrap:anywhere}

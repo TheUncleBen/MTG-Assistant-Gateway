@@ -54,6 +54,7 @@ body.app .home .recent{--rail:80px}
   .home .recent{--fits:max(1,round(down,tan(atan2(var(--room) + 10.6px,var(--a) + 10.5px)),1));
     --pic:calc((var(--room) + 10.5px) / var(--fits) - 10.5px)} } }
 .home .connect{margin:0 0 1rem}
+@media (max-width:599.98px){ .home .connect .wdg{padding-inline:var(--gutter)} }
 .home .connect .det .tx,.home .connect .det .ways{flex:0 0 100%;min-width:0}
 .home .connect .det .ways{display:flex;flex-wrap:wrap;gap:.5rem}
 .home .connect .wdg .go{justify-content:flex-end}

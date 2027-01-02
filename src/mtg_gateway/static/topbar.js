@@ -365,6 +365,20 @@
     });
     them.forEach(function (n) { n.classList.remove("seg-measure"); });
   }
+  function letters(next) {
+    var t = next && document.createTreeWalker(next, NodeFilter.SHOW_TEXT).nextNode();
+    if (!t || t.nodeValue.length < 2) return 0;
+    var g = document.createRange();
+    g.setStart(t, 0); g.setEnd(t, 2);
+    return g.getBoundingClientRect().right - next.getBoundingClientRect().left + 3;
+  }
+  function neighbour(n) {
+    n.classList.remove("seg-peek");
+    var cur = n.querySelector("[aria-current=page], [aria-selected=true], [aria-pressed=true]");
+    if (!cur || n.scrollWidth <= n.clientWidth + 1) return;
+    var w = letters(cur.nextElementSibling);
+    if (w && cur.getBoundingClientRect().width + w > n.clientWidth) n.classList.add("seg-peek");
+  }
   function centred(n) {
     var cur = n.querySelector("[aria-current=page], [aria-current=true], [aria-selected=true], [aria-pressed=true]") || n.querySelector("input:checked");
     if (cur && cur.matches("input")) cur = cur.closest("label") || cur;
@@ -372,7 +386,9 @@
     var r = n.getBoundingClientRect(), c = cur.getBoundingClientRect();
     if (n.matches(".ui-chips") && placed.has(n) && Math.abs(placed.get(n) - n.scrollLeft) > 1) return 0;
     if (n.matches(".hubseg") && (!placed.has(n) || Math.abs(placed.get(n) - n.scrollLeft) <= 1)) {
-      var to = Math.max(0, Math.min(n.scrollWidth - n.clientWidth, n.scrollLeft + c.left - r.left - Math.max(0, r.width - c.width) / 2));
+      var off = Math.max(0, Math.min(Math.max(0, r.width - c.width) / 2, r.width - c.width - letters(cur.nextElementSibling)));
+      var to = Math.max(0, Math.min(n.scrollWidth - n.clientWidth, n.scrollLeft + c.left - r.left - off));
+      if (to < 8) to = 0;
       return to - n.scrollLeft;
     }
     var f = 2.5 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 14);
@@ -390,6 +406,7 @@
     ns.forEach(function (n) { if (n.matches(COMPACT)) stack(n, out); });
     out.forEach(function (f) { f(); });
     ns.forEach(function (n) { if (n.matches(".ui-chips")) peek(n); });
+    hubs.forEach(neighbour);
     var by = ns.map(centred);
     ns.forEach(function (n, i) {
       var own = !placed.has(n) || Math.abs(placed.get(n) - n.scrollLeft) <= 1;
@@ -1194,15 +1211,17 @@
       });
       var was = d.style.getPropertyValue("--head-w");
       d.style.removeProperty("--head-w");
+      var apart = d.style.getPropertyValue("--full-w");
+      d.style.removeProperty("--full-w");
       var pile = d.querySelector(".cards"), sw = pile && parseFloat(getComputedStyle(pile).maxWidth) || 187;
       var scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 14;
       var held = d.style.maxWidth, count = d.style.columnCount, one = d.querySelector(".stack");
-      d.style.removeProperty("max-width");
-      d.style.removeProperty("column-count");
+      d.style.maxWidth = d.style.columnCount = "";
       var wide = d.clientWidth;
       if (one && one.offsetWidth) sw = Math.min(sw, one.getBoundingClientRect().width);
       if (held) d.style.maxWidth = held;
       if (count) d.style.columnCount = count;
+      if (apart) d.style.setProperty("--full-w", apart);
       var gap = parseFloat(getComputedStyle(d).columnGap) || 0, across = Math.max(1, Math.floor((wide + gap + 1) / (sw + gap)));
       w = Math.min(w, wide - 3, Math.max(word, Math.min(sw * Math.max(1, scale), across > 2 ? Math.max(sw, (wide + gap) / 2 - gap - 2) : w)));
       var want = w > sw - 2 ? Math.ceil(w + 3) + "px" : "";
@@ -1225,8 +1244,18 @@
     });
     drawn = false;
   }
+  function alone(d, kids) {
+    var stacks = kids.filter(function (k) { return k.matches(".stack"); });
+    if (stacks.length < 2) return stacks.length === 1;
+    var gap = parseFloat(getComputedStyle(d).columnGap) || 0;
+    var scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 14;
+    return parseFloat(d.style.getPropertyValue("--head-w")) / scale > (d.clientWidth - gap) / 2;
+  }
   function fill(d) {
     var kids = Array.prototype.filter.call(d.children, function (k) { return k.getClientRects().length; });
+    if (!kids.length) return;
+    var narrow = !window.matchMedia("(min-width:600px)").matches;
+    if (narrow && alone(d, kids)) { d.style.setProperty("--full-w", "200vw"); return; }
     if (kids.length < 2) return;
     var cs = getComputedStyle(d), gap = parseFloat(cs.columnGap) || 0, w = kids[0].getBoundingClientRect().width;
     var room = Math.max(1, Math.min(parseInt(cs.columnCount, 10) || Infinity, Math.floor((d.clientWidth - (parseFloat(cs.paddingRight) || 0) + gap) / (w + gap) + 0.01)));
@@ -1235,7 +1264,7 @@
     var used = Object.keys(lefts).length;
     if (used >= room) return;
     d.style.setProperty("column-count", String(used));
-    if (window.matchMedia("(min-width:600px)").matches) { d.style.setProperty("--cols", String(used)); return; }
+    if (!narrow) { d.style.setProperty("--cols", String(used)); return; }
     var cards = d.querySelectorAll(".cards"), cap = (parseFloat(cs.columnWidth) || w) * 1.35;
     d.style.setProperty("--full-w", d.clientWidth + "px");
     Array.prototype.forEach.call(cards, function (c) { cap = Math.max(cap, c.getBoundingClientRect().width); });
@@ -1641,7 +1670,7 @@
         for (i = 0; i < L.length; i++) {
           l = L[i];
           if (l.nb.length && !l.brk && !l.fixed && !l.box && !l.el.closest(opts.hard)) {
-            if (!join(seg, [i]) && /^\u00b7/.test(word(seg.c[i + 1])) && !fits(rects(seg.c[i]) && seg.c[i].w, own)) l.join = true;
+            if (!join(seg, [i]) && /^[\u00b7\u203a]/.test(word(seg.c[i + 1])) && !fits(rects(seg.c[i]) && seg.c[i].w, own)) l.join = true;
           }
         }
         for (i = 0; i < L.length; i = k + 1) {
@@ -1659,7 +1688,7 @@
         units(b, seg, join);
         for (i = 0; i < L.length; i++) {
           l = L[i];
-          if (l.sp.length && free(l) && !l.glue && /^\u00b7/.test(word(seg.c[i + 1])) && l.el.closest(opts.read) && !l.el.closest(opts.hard)) {
+          if (l.sp.length && free(l) && !l.glue && /^[\u00b7\u203a]/.test(word(seg.c[i + 1])) && l.el.closest(opts.read) && !l.el.closest(opts.hard)) {
             if (!join(seg, [i])) tail(seg, i);
           }
         }
@@ -1766,7 +1795,7 @@
     function tailed(seg, i, room) {
       var g = seg.l[i].glue, a = seg.c[i - 1], c = seg.c[i];
       if (!a || !a.t || !c.t || seg.l[i - 1].brk || g.contains(a.el) || !g.contains(c.el) || !g.contains(seg.c[i + 1].el)) return false;
-      if (!/^\u00b7/.test(word(seg.c[i + 1]))) return false;
+      if (!/^[\u00b7\u203a]/.test(word(seg.c[i + 1]))) return false;
       rects(a);
       rects(c);
       return /_$/.test(word(a)) || !fits(a.w + c.w, room);
@@ -1774,7 +1803,7 @@
     function parted(seg, i) {
       var g = seg.l[i].glue, a = seg.c[i - 1], c = seg.c[i];
       return !!a && !!a.t && !!c.t && g.className === "glue" && g.previousSibling === a.t && g.firstChild === c.t && g.lastChild === c.t &&
-        !seg.l[i - 1].brk && /^\u00b7/.test(word(seg.c[i + 1])) && /[^_\s]$/.test(word(a));
+        !seg.l[i - 1].brk && /^[\u00b7\u203a]/.test(word(seg.c[i + 1])) && /[^_\s]$/.test(word(a));
     }
     function mend(g) {
       var t = g.previousSibling, src = kept.get(t).src + kept.get(g.firstChild).src;
@@ -1946,7 +1975,7 @@
         var v = t.nodeValue, p = t.parentElement;
         if (!p || v.length < 1 || p.closest(opts.hard)) continue;
         opts.units.lastIndex = 0;
-        if (/[\u00b7\u00a0\u2011]/.test(v) || p.closest(".glue") || (/\S-\S/.test(v) && p.closest(opts.holders)) ||
+        if (/[\u00b7\u203a\u00a0\u2011]/.test(v) || p.closest(".glue") || (/\S-\S/.test(v) && p.closest(opts.holders)) ||
             (/[\d(]/.test(v) && opts.units.test(v) && opts.unitOk(p, css))) block(p);
       }
       each(root, opts.counts, function (e) { if (!e.closest(opts.hard)) block(e.parentElement); });
@@ -2077,7 +2106,7 @@
     "categories|category|printings?|reports?|times?|items?|results?|pages?|files?|px|MB|KB|GB|%";
   FitText({
     read: READ, hard: HARD, span: true, boxes: ".brk, .brk-long", holders: "[data-card], .tagrow .t",
-    units: new RegExp("(?<![\\p{L}\\p{N}])\\d[\\d,.]*\\s(?:" + UNITS + ")(?![\\p{L}])|(?<![\\p{L}])[Tt]urn\\s\\d+|(?<!\\S)\\d+\\sfrom\\syou(?![\\p{L}])|(?<!\\S)\\S+\\s\\(\\S{1,6}\\)", "gu"),
+    units: new RegExp("(?<![\\p{L}\\p{N}])\\d[\\d,.]*\\s(?:" + UNITS + ")(?![\\p{L}])|(?<![\\p{L}])(?:[Tt]urn|[Bb]racket)\\s\\d+|(?<!\\S)\\d+\\sfrom\\syou(?![\\p{L}])|(?<!\\S)\\S+\\s\\(\\S{1,6}\\)", "gu"),
     unitOk: function (p, css) { return !!p.closest(READ) && !p.closest(SKIP) && !/(flex|grid)$/.test(css(p).display); },
     counts: ":is(h1, h2) > :is(.cn, .ui-sub)",
     lone: "p, li, dd, dt, figcaption, blockquote, .ui-sub, .hint, h1, h2, h3, h4, label, summary, td, th, legend, summary .nm, .yrow .lbl, .yrow .lbl > span, .yrow .lbl > small, .yrow .val, " +
@@ -2226,7 +2255,7 @@
       if (fit.css(n).s.overflowX === "visible" && n.clientWidth > 0 && n.scrollWidth > n.clientWidth + 1 && fit.fits(n.scrollWidth, room))
         return "over";
       var k = lines(n), q = n.getBoundingClientRect();
-      if (k > 1 && q.width < room - 1 && (r.row.matches(".cardgrid:not(.collgrid) .nm") || n.matches("ul.decklist.grid .deck .name")) && wraps(n, room).n === 1) return "lines";
+      if (k > 1 && q.width < room - 1 && (r.row.matches(".cardgrid .nm") || n.matches("ul.decklist.grid .deck .name")) && wraps(n, room).n === 1) return "lines";
       if (k > 2 && n.matches("ul.decklist.grid .deck .name") && k - wraps(n, room).n > 1) return "lines";
       if (r.row.matches(".set-row, .ui-row")) return "";
       if (!q.width || k < 3 || q.width > room - 1 || n.textContent.trim().split(/\s+/).length / k > 2) return "";
@@ -2351,7 +2380,7 @@
     function placeTrail(r, out) {
       var t = r.trail, box = (t.k.offsetParent || document.body).getBoundingClientRect(), q = t.line.getBoundingClientRect();
       var lh = parseFloat(fit.css(t.line).s.lineHeight) || q.height;
-      var end = t.own || t.below || r.row.matches(".cardgrid:not(.collgrid) .nm") ? r.row.getBoundingClientRect().right - parseFloat(fit.css(r.row).s.paddingRight) : q.right;
+      var end = t.own || t.below || r.row.matches(".cardgrid .nm") ? r.row.getBoundingClientRect().right - parseFloat(fit.css(r.row).s.paddingRight) : q.right;
       var high = t.k.getBoundingClientRect().height;
       var top = (t.below ? q.bottom - box.top - high : t.last ? q.bottom - box.top - lh / 2 - high / 2 : q.top - parseFloat(t.down || 0) - box.top + Math.min(q.height, lh) / 2 - high / 2).toFixed(1) + "px";
       var down = "0px";
@@ -2808,6 +2837,7 @@
     ["^/proposals/[^/]+$", "Reject this proposal", "Reject"],
     ["^/install\\?(.*&)?for=chatgpt(&|$)", "Download the ChatGPT plugin (ZIP)", "Download plugin (ZIP)"],
     ["^/install\\?(.*&)?for=chatgpt(&|$)", "Download the icon (PNG)", "Download icon (PNG)"],
+    ["^/install\\?(.*&)?for=claude(&|$)", "Download the plugin (ZIP)", "Download plugin (ZIP)"],
     ["^/install\\?(.*&)?for=skill(&|$)", "Download the skill (ZIP)", "Download skill (ZIP)"],
     ["^/forum(/|$)", "New thread on Archidekt", "New thread"],
     ["^/admin/settings$", "Save Archidekt and Scryfall pacing", "Save pacing"],
