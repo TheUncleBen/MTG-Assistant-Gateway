@@ -3787,7 +3787,8 @@ ul.rows{container-type:inline-size}
   font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted)}
 @container (max-width:47.7em){
   .deckview.table ul.rows{grid-template-columns:minmax(1.6rem,max-content) minmax(0,3fr) minmax(5.2em,1.2fr)
-    1.8rem minmax(var(--cost-w,3.5rem),auto) 4.6rem 4.1rem} }
+    1.8rem min(var(--cost-w,3.5rem),calc(4 * max(18px,1.15em + 2px) + 8px)) 4.6rem 4.1rem}
+  .deckview.table ul.rows .mc .mana{flex-wrap:wrap} }
 .deckview.table ul.rows .ty{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word;min-width:0}
 .deckview.table ul.rows > .th > *{font-size:inherit}
 .deckview.table ul.rows .mv{text-align:center;font-variant-numeric:tabular-nums}

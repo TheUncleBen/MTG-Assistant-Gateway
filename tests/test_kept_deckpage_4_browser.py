@@ -313,7 +313,12 @@ def test_the_table_folds_by_its_own_width_in_text_so_large_text_never_crushes_th
         expect(row(page, "Forest").locator(".ty")).to_be_visible()
     with at("?view=table", 1200, zoom=200) as page:
         item = row(page, "Forest")
-        assert box(item.locator(".n"))["w"] >= 0.5 * box(item)["w"]
+        name = box(item.locator(".n"))
+        others = [box(item.locator(s))["w"] for s in (".ty", ".mv", ".mc", ".set", ".price")]
+        assert name["w"] >= 2 * max(others), (name, others)
+        plain = box(item)["h"]
+        for long in ("Simic Growth Chamber", "Terramorphic Expanse"):
+            assert box(row(page, long))["h"] <= plain + 1, long
         expect(item.locator(".ty")).to_be_visible()
 
 
