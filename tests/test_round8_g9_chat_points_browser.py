@@ -265,7 +265,7 @@ def test_the_waiting_card_names_the_button_that_was_pressed(card) -> None:
 
 def test_a_lost_answer_leaves_the_way_to_the_proposals_page(card) -> None:
     shown, inner = card("waiting-confirm")
-    inner.evaluate("() => { Bridge.request = () => Promise.reject(new Error('lost')); }")
+    inner.evaluate("() => { window.Bridge.request = () => Promise.reject(new Error('lost')); }")
     shown.locator("#go:not(:disabled)").click()
     shown.locator("#status.err").wait_for()
     assert shown.locator("#actions a", has_text="Review all").is_visible()
@@ -275,7 +275,7 @@ def test_a_lost_answer_leaves_the_way_to_the_proposals_page(card) -> None:
 def test_a_change_decided_in_its_row_closes_the_open_question(card) -> None:
     shown, inner = card("waiting-confirm")
     done = "{structuredContent: {ok: true, state: 'applied'}}"
-    inner.evaluate(f"() => {{ Bridge.request = () => Promise.resolve({done}); }}")
+    inner.evaluate(f"() => {{ window.Bridge.request = () => Promise.resolve({done}); }}")
     shown.locator(".wl li").first.get_by_role("button", name="Apply").click()
     shown.locator("#status.ok").wait_for()
     assert shown.locator("#confirm").is_hidden()

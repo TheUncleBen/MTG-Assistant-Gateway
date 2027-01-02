@@ -338,8 +338,10 @@ details.dd .menu :is(a,button).danger > svg.i{color:currentColor}
 .ui-unit{position:relative;display:block}
 .ui-unit.has-u input{padding-right:4.75rem}
 .ui-unit.has-u.sign input{padding-right:2.25rem}
+.ui-unit.has-u.lead input{padding-left:2rem;padding-right:.75rem}
 .ui-unit .unit{position:absolute;right:.75rem;top:50%;transform:translateY(-50%);color:var(--text-muted);
   pointer-events:none}
+.ui-unit.lead .unit{left:.75rem;right:auto}
 .ui-unit.typed input{border-color:var(--orange-text);box-shadow:inset 0 0 0 1px var(--orange-text)}
 .dd-trigger,details.dd > summary.dd-trigger{display:flex;align-items:center;justify-content:space-between;
   gap:.5rem;height:var(--ctl);min-width:140px;padding:0 .75rem 0 1rem;border-radius:var(--radius);

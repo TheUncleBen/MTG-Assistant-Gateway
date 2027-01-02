@@ -334,7 +334,7 @@ def test_n59_no_fact_breaks_inside_a_word_at_the_largest_text(full: Any) -> None
             """() => [...document.querySelectorAll('ul.collgrid .ty')].flatMap(t => {
               const w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
               const out = [], g = document.createRange();
-              while (w.nextNode()) for (const m of w.currentNode.data.matchAll(/[^\\s\u00a0]+/g)) {
+              while (w.nextNode()) for (const m of w.currentNode.data.matchAll(/\\S+/g)) {
                 g.setStart(w.currentNode, m.index); g.setEnd(w.currentNode, m.index + m[0].length);
                 if (new Set([...g.getClientRects()].map(q => Math.round(q.top))).size > 1) out.push(m[0]); }
               return out; })"""
