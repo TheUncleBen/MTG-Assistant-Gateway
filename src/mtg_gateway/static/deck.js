@@ -4465,6 +4465,7 @@
     m.style.left = x + "px";
     m.style.top = y + "px";
     fit(m);
+    if (CardMenu) CardMenu.fadeInto(m);
     m.style.visibility = "";
     if (opts.submenu && own) { var mb = $(".more", m); if (mb) mb.click(); }
     var first = $("[role=menuitem]:not([disabled]):not(.step)", m);

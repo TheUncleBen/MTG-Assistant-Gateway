@@ -585,6 +585,7 @@
   var pressed = null;
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Enter") return;
+    if (e.isComposing || e.keyCode === 229) { e.stopPropagation(); return; }
     if (!e.repeat) pressed = e.target;
     else if (e.target !== pressed && !e.target.matches("textarea") && !e.target.isContentEditable) { e.preventDefault(); e.stopPropagation(); }
   }, true);

@@ -253,7 +253,6 @@ SETTINGS_CSS = """
   .ds #catform:has(.ds-save[hidden]):has(> .ds-unused) > .acts.ds-unused{flex:1 1 100%}}
 .ds .ds-pkg h2{display:flex;align-items:center;gap:.5rem}
 .ds .ds-pkg h2 svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
-.mtgbox.ds-tplbox .body p + .tree{margin-top:.5rem}
 .mtgbox.ds-tplbox .body .tree ~ p{margin-top:.75rem}
 """
 
@@ -1328,7 +1327,8 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             return ((sent.get("username") or "").strip().casefold() in on) is (action != "remove")
         deck = await decks.get_own_deck(sub, deck_id)
         if anchor == "cover":
-            return cover_of(deck) == (sent.get("cover") or sent.get("card") or "").strip().lower()
+            asked = (sent.get("cover") or sent.get("card") or "").strip().lower()
+            return cover_of(deck) == asked if asked else not deck.raw.get("customFeatured")
         if anchor == "folder":
             at = deck.parent_folder
             at = (await decks.folders(sub))["root_id"] if at is None else at
@@ -1365,7 +1365,15 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
 
     async def main_is_so(sub: str, deck_id: str, sent: dict[str, str]) -> bool:
         stored = main_values(await decks.get_own_deck(sub, deck_id))
-        return all(v in (stored[k], sent.get(f"was_{k}")) for k, v in posted_main_values(sent).items())
+        posted = posted_main_values(sent)
+        if not stored["edh_bracket"] and not any(
+            is_commander(name) for name in (stored["deck_format"], posted.get("deck_format"))
+        ):
+            posted.pop("edh_bracket", None)
+        return all(
+            " ".join(v.split()) in (" ".join(stored[k].split()), sent.get(f"was_{k}"))
+            for k, v in posted.items()
+        )
 
     async def folder_is_so(sub: str, sent: dict[str, str]) -> bool:
         info = await decks.folders(sub)
@@ -1688,7 +1696,12 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                     elif why == modes.CATEGORY_COUNTS_CONFIRM and action == "delete" and move_n and not bare:
                         notes.append(modes.category_words("move_counts", n=move_n))
                     elif why != modes.CATEGORY_DELETE_CONFIRM:
-                        notes.append(modes.CATEGORY_DELETING.get(why, why))
+                        said = modes.CATEGORY_DELETING.get(why, why)
+                        notes.append(
+                            said
+                            if unused
+                            else said.replace("Deleting it can", f"Deleting “{title_name}” can")
+                        )
                     if unused:
                         title = modes.category_words("unused_title", name=title_name, n=len(unused_names))
                         notes.append(modes.category_names_line(unused_names))
@@ -2180,7 +2193,13 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             if lost and now and asked and all(now["was"][k] == v for k, v in asked.items()):
                 title = now["was"]["name"] or UNNAMED_DECK
                 told = f"{message} {SNAPSHOT_KEPT}" if written.get("snapshot_id") else message
-                return JSONResponse({"ok": True, "message": told, **now, "title": title}, headers=NO_STORE)
+                back = {}
+                if row.get("snapshot_id"):
+                    state.db.edit_proposal_result(pid, sub, lambda was: {**(was or {}), "told_saved": True})
+                    back = {"undo": pid}
+                return JSONResponse(
+                    {"ok": True, "message": told, **now, "title": title, **back}, headers=NO_STORE
+                )
             told = str(own_words(exc, written))
             if lost:
                 told = f"{refusals.sentence(told)} {MAY_HAVE_GONE_THROUGH}"
@@ -2209,7 +2228,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             row is None
             or snap is None
             or row.get("kind") != "details"
-            or row.get("state") != "applied"
+            or not (row.get("state") == "applied" or (row.get("result") or {}).get("told_saved"))
             or str(row.get("deck_id")) != str(deck.id)
         ):
             return json_refusal(
@@ -2219,7 +2238,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         made = {k: as_main(k, v) for k, v in row["changes"].items() if k in MAIN_WORDS}
         had = main_values(before)
         text = before.description or ""
-        for step in state.db.page_session(sub, snap["id"]):
+        for step in state.db.page_session(sub, snap["id"], told_saved=True):
             if step["id"] == pid:
                 break
             earlier = state.db.get_proposal(step["id"], sub) or {}

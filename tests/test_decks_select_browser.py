@@ -76,7 +76,7 @@ def test_select_ticks_the_decks_and_the_bar_moves_them(
         page.wait_for_function("() => !document.getElementById('decks-bulk-move').hidden")
         box = page.locator("#decks-bulk-move")
         assert box.locator("[data-bulk-count]").inner_text() == "The 3 selected decks"
-        box.locator("select[name=folder_id]").select_option("504")
+        box.locator("input[name=folder_id][value='504']").check()
         _shot(page, f"decks-select-{view}-{width}-{theme}-box")
         there = sum(ark.deck_folder.get(did) == 504 for did in (42, 61, 62, 63) if did != left_out)
         box.locator("button[value=move]").click()

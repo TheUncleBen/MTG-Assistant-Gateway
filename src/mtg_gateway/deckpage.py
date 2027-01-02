@@ -400,7 +400,7 @@ def banner_html(
     more_items.append(
         f"<a href='/decks/{did}/compare' {ui.box_open_attr('compare')}>{icon('swap')} Compare with…</a>"
     )
-    more_items.append(f"<a href='/history?deck_id={did}'>{icon('history')} History and snapshots</a>")
+    more_items.append(f"<a href='/history?deck_id={did}'>{icon('history')} History</a>")
     more_items.append(
         f"<a href='/decks/{did}/export' {ui.box_open_attr('export')}>{icon('download')} Export…</a>"
     )
@@ -3612,7 +3612,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 @media (prefers-reduced-motion:reduce){ .c.justadded,.row.justadded{transition:none} }
 .stackhead{padding-top:.5rem;margin-bottom:.25rem}
 .stackhead h2{display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:1rem;margin:0}
-.stackhead .title{min-width:0;overflow-wrap:break-word}
+.stackhead .title{min-width:0;overflow-wrap:break-word;zoom:var(--word-zoom,1)}
 .stackhead h2:has(> .kebab){align-items:flex-start}
 .stackhead h2:has(> .kebab) > .title{padding-block:max(0px,(var(--ctl) - 16px - 1lh) / 2)}
 .stackhead h2.wide-word{flex-wrap:wrap;row-gap:0}
@@ -3630,7 +3630,12 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   background:transparent;
   color:var(--text-muted)}
 .stackhead summary.icon-only:hover{color:var(--orange)}
-.stackhead .kebab{flex:none;margin:-8px -6px -8px 0}
+.stackhead .kebab{--press:max(44px,var(--ctl) - 8px);flex:none;height:var(--press);min-height:0;
+  padding-top:calc(var(--ctl) - var(--press));margin:-8px -6px calc(var(--ctl) - 8px - var(--press)) 0}
+.stackhead:has(.outtag) .kebab,.stackhead h2.wide-word .kebab,
+html[data-card-size=s] .deckview.stacks .stackhead .kebab{margin-bottom:0}
+.stackhead .kebab.ww-trail{top:calc(var(--ww-t,0px) + max(8px,.28rem))!important;padding-block:0 16px}
+.stackhead:has(.ww-trail){padding-bottom:5px}
 .deckview.stacks .stackhead .kebab{width:44px}
 
 .deckview[data-catinfo] .stackhead h2{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
@@ -3885,7 +3890,8 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
 .deckview .c .ph .t{display:flex;justify-content:space-between;gap:.3rem;align-items:flex-start}
 .deckview .c .ph .t{flex-wrap:wrap}
 .deckview .c .ph .nm{font-weight:700;overflow-wrap:break-word;flex:1 1 min-content;
-  min-width:clamp(0px,calc((1rem - 14.5px) * 1000),min(5em,100%))}
+  min-width:clamp(0px,calc((1rem - 14.5px) * 1000),100%)}
+.deckview.stacks .c .ph .nm{min-width:clamp(0px,calc((1rem - 14.5px) * 1000),min(5em,100%))}
 .deckview .c .ph .t.wide-word > .nm{flex-basis:100%}
 .deckview .c .ph .mana{gap:2px;padding:0}
 .deckview .c .ph .mana .pip{box-shadow:0 0 0 1px rgba(0,0,0,.5)}
@@ -4101,6 +4107,7 @@ html.cardview-open{overflow:hidden}
 .edhplay-toast .msg > span{display:block} .edhplay-toast .msg > span+span{margin-top:.3rem}
 .xcustom,.mtgbox .body .xcustom{margin:0 0 .5rem}
 .mtgbox .body .xlost{margin:0 0 .5rem}
+#export .xpane{margin-top:0}
 .mtgbox .body .xpane > .small:has(+ .xlost){margin-bottom:.35rem}
 .xtabs.hubseg.seg-col{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
 .xtabs.hubseg.seg-col:has(> :last-child:nth-child(odd)){grid-template-columns:minmax(0,1fr)}

@@ -12,7 +12,7 @@ from mtg_gateway.theme import icon
 
 from .test_overflow_sweep_browser import server
 from .test_round8_g9_look_browser import BOX, show
-from .waits import settled
+from .waits import open_page, settled
 
 pytest.importorskip("playwright")
 
@@ -34,7 +34,7 @@ def test_an_mtgo_file_is_named_as_one_that_cannot_be_read(text: str) -> None:
 def test_the_hint_on_watching_shows_only_where_a_card_is(show) -> None:
     page = show("/cards", "phone")
     assert page.locator("#cs-hint").is_hidden()
-    page.goto(show.base + "/cards?q=s")
+    open_page(page, show.base + "/cards?q=s")
     assert page.locator("#cs-hint").is_visible()
 
 

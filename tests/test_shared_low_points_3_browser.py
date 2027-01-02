@@ -4,7 +4,7 @@ import pytest
 
 from . import ui_matrix as M
 from .test_look_points_browser import custom_cards, site, visit
-from .waits import poll, redrawn, resize, settled
+from .waits import poll, redrawn, resize, settled, still
 
 pytest.importorskip("playwright")
 
@@ -464,12 +464,16 @@ def test_a_message_with_two_buttons_shows_its_words_in_a_low_window(
     page = visit("/cards?q=a" if kind == "cards-toast" else "/decks/42", size[0], 2)
     resize(page, {"width": size[0], "height": size[1]})
     page.evaluate(TWO if kind == "cards-toast" else DECK_TWO)
-    redrawn(page)
+    still(page)
     seen = page.evaluate(WORDS_SEEN.replace("cards-toast", kind))
     assert seen and all(seen), seen
     last = page.locator(f".{kind} .btn").last
     last.scroll_into_view_if_needed()
     end = page.locator(f".{kind}").evaluate("(t) => t.getBoundingClientRect().bottom")
+    assert last.evaluate("(b) => b.getBoundingClientRect().bottom") <= end + 1
+    page.evaluate("() => window.dispatchEvent(new Event('resize'))")
+    page.wait_for_timeout(450)
+    still(page)
     assert last.evaluate("(b) => b.getBoundingClientRect().bottom") <= end + 1
 
 

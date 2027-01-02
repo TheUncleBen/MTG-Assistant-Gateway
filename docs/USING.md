@@ -86,8 +86,8 @@ a folder inside it, renames, moves or deletes it. Deleting a folder deletes
 everything inside it on Archidekt: the box lists how many decks, card packages
 and folders that is and asks you to type the folder's name. The gateway first
 makes a snapshot of every deck (no copy is made on Archidekt, and a snapshot
-can't be restored onto a deleted deck) and stops if any of them fails; card
-packages get no snapshot or copy.
+can't be restored onto a deleted deck, but History can make a new deck from
+it) and stops if any of them fails; card packages get no snapshot or copy.
 The backup folder doesn't show in My decks and can't be deleted here. A
 folder holding it can't be moved or deleted until the backup folder is out of
 it: that box offers **Move the backup folder to your top level**, then asks
@@ -543,7 +543,9 @@ Claude on the web, desktop and phone counts as one assistant, and so does ChatGP
   as the snapshot recorded it.
   **Restore** puts a deck back exactly as a snapshot had it, cards and the
   deck's own name, description, format, bracket and privacy alike (another
-  proposal you approve).
+  proposal you approve). One restore can put back up to 150 changed printings;
+  Archidekt's pace sets the time, about 8 minutes for 100 cards, and you can
+  leave the page. If it stops partway, **Propose the rest** goes on from there.
   A deck's own History links to **Archidekt's change log**: Archidekt's own
   record of changes to the deck (who changed which card, at most the 100
   newest changes), and the rows it keeps

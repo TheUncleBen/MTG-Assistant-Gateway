@@ -259,12 +259,15 @@
       nudged = [];
       return;
     }
-    var kept = [];
+    var kept = [], read = [];
     if (p) {
       [p].concat(Array.prototype.slice.call(p.querySelectorAll("*"))).forEach(function (e) { if (e.scrollTop > 0) kept.push([e, e.scrollTop]); });
     }
     putBack();
     var box = p && p.getBoundingClientRect(), edge = window.innerHeight - GAP;
+    notes.forEach(function (n) {
+      [n, n.querySelector(":scope > .msg")].forEach(function (e) { if (e && e.scrollTop > 0) read.push([e, e.scrollTop]); });
+    });
     notes.forEach(plain);
     notes.forEach(shape);
     var sizes = notes.map(function (n) { return n.getBoundingClientRect(); });
@@ -312,6 +315,7 @@
       if (p) edge = foot;
     }
     notes.forEach(ends);
+    read.forEach(function (r) { r[0].scrollTop = r[1]; });
     var on = document.activeElement, seen = false;
     if (p && on && on !== p && p.contains(on)) {
       kept.forEach(function (k) { if (k[0].scrollTop !== k[1]) k[0].scrollTop = k[1]; });

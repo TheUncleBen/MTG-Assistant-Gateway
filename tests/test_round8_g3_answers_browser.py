@@ -54,7 +54,7 @@ def test_a_cost_stands_beside_the_name_while_the_longest_word_fits(site):
     js = """
     for (const t of all(".deckview .c > .ph .t")) {
       const n = one(".nm", t), m = one(".mana", t);
-      if (!m || t.matches(".wide-word")) continue;
+      if (!m || !one(".pip", m)) continue;
       const k = box(t).w / t.offsetWidth, r = words(n), w = [];
       for (const part of n.textContent.matchAll(/[^\\s-]+-?/g)) {
         r.setStart(n.firstChild, part.index); r.setEnd(n.firstChild, part.index + part[0].length);

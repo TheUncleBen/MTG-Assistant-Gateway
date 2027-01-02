@@ -174,13 +174,17 @@ CSS = (
 :root{--chev:url(/static/chevron.svg)}
 @media (prefers-color-scheme:light){ :root:not([data-theme=dark]){--chev:url(/static/chevron-light.svg)} }
 :root[data-theme=light]{--chev:url(/static/chevron-light.svg)}
-html{font-size:14px;scroll-padding:var(--bar-room,60px) 0 var(--foot-room,max(120px,9rem));
+html{font-size:14px;--caret:0px;
+  scroll-padding:calc(var(--bar-room,60px) + var(--caret)) 0 var(--foot-room,max(120px,9rem));
   -webkit-text-size-adjust:100%;min-width:320px;font-family:Lato,"Helvetica Neue",Arial,Helvetica,sans-serif;
   line-height:1.15}
 @media (min-width:600px) and (max-width:899.98px) and (not ((pointer:coarse) or (hover:none))){
-  html{scroll-padding-top:var(--bar-room,max(60px,clamp(0px,(45rem + 20px - 100vw) * 1000,9.5rem)))} }
+  html{scroll-padding-top:calc(var(--caret)
+    + var(--bar-room,max(60px,clamp(0px,(45rem + 20px - 100vw) * 1000,9.5rem))))} }
 @media (width >= 900px){
-  html{scroll-padding-top:var(--bar-room,max(60px,clamp(0px,(58rem + 20px - 100vw) * 1000,9.5rem)))} }
+  html{scroll-padding-top:calc(var(--caret)
+    + var(--bar-room,max(60px,clamp(0px,(58rem + 20px - 100vw) * 1000,9.5rem))))} }
+html:has(textarea:focus){--caret:1rem}
 html.preload *,html.preload *::before,html.preload *::after{transition:none !important}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);
   font:inherit;font-size:1rem;line-height:1.35;transition:background-color .25s ease-in}
@@ -618,7 +622,7 @@ button.disc:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .ww-trail{position:absolute !important;grid-area:auto !important;
   top:var(--ww-t,0px) !important;right:var(--ww-r,0px) !important;
   left:auto !important;bottom:auto !important;margin:0 !important;transform:none !important}
-.sw-tight{padding-inline:.8rem!important}
+html :is(.btn,button).sw-tight{padding-inline:.6rem}
 .ww-room{padding-right:calc(var(--ctl-icon,44px) + .25rem) !important;box-sizing:border-box}
 .mana.ww-room{margin-top:var(--ww-d,0px)}
 .ww-below{padding-bottom:var(--ctl,44px) !important;box-sizing:border-box}
@@ -1063,21 +1067,20 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
 .home .searchbox{display:flex;gap:.5rem;align-items:end;flex-wrap:wrap}
 .home .searchbox .field{flex:1 1 14rem;margin:0}
 .home .searchbox button{margin:0}
-.home .recent{--plain:clamp(0px,(16px - 1rem)*999,100%);display:grid;
+.home .recent{display:grid;
   grid-template-columns:repeat(auto-fill,minmax(min(100%,10rem),1fr));gap:.75rem}
 @media (max-width:419.98px){ .home .recent{grid-template-columns:repeat(2,minmax(0,1fr))} }
 .home .recent a{display:grid;grid-template-columns:minmax(0,1fr);position:relative;
   border-radius:var(--radius);overflow:clip;background:linear-gradient(135deg,#3a3a3a,#1f1f1f);color:#fff;text-decoration:none;
   font-weight:700}
 .home .recent a > *{grid-area:1/1;min-width:0}
-.home .recent a .cover{justify-self:center;align-self:start;width:min(100%,max(var(--pic,100%),var(--plain)));
-  aspect-ratio:16/9;background:center/cover no-repeat}
+.home .recent a .cover{align-self:start;width:100%;aspect-ratio:16/9;background:center/cover no-repeat}
 .home .recent a span{align-self:end;padding:.4rem min(.5rem,8px) 0;
   border-bottom:.4rem solid transparent;
   background:linear-gradient(to top,rgba(0,0,0,.85),rgba(0,0,0,0)) border-box;
   font-size:.9rem;line-height:1.25;
   overflow-wrap:break-word;
-  margin-top:clamp(0px,(1rem - 16px)*999,min(56.25%,var(--pic,100%)*.5625))}
+  margin-top:clamp(0px,(1rem - 16px)*999,56.25%)}
 .mtgbox dl.keys{display:flex;flex-direction:column;gap:.4rem;margin:0}
 .mtgbox dl.keys > div{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem 1rem}
 .mtgbox dl.keys dt{margin:0;flex:0 0 auto;width:8em;display:flex;flex-direction:column;
@@ -1217,7 +1220,7 @@ _RAIL_RULES = """
   body{b} .topbar .topsearch .suggest-list{
     width:min(27rem,calc(100cqw - 43px - max(44px,2.2857rem) - var(--bar-bell,0px)))}
   body{b} .topbar .topsearch .box{grid-template-columns:minmax(0,1fr)}
-  html:has(> body{b}){scroll-padding-top:var(--bar-room,66px)}
+  html:has(> body{b}){scroll-padding-top:calc(var(--bar-room,66px) + var(--caret))}
   body{b} .tabbar{display:flex;flex-direction:column;align-items:stretch;gap:.25rem;position:fixed;left:0;
     top:0;bottom:0;width:calc(var(--rail-w) + env(safe-area-inset-left));z-index:9;
     background:var(--toolbar-bg);
@@ -1357,9 +1360,7 @@ ul.decklist.grid > *{width:100%}
 ul.decklist.grid .info .name{text-wrap:balance}
 ul.decklist.grid .info .text{flex-basis:max(8rem,min(100%,var(--big)))}
 ul.decklist.grid .deck.wide-word .info .text{flex-basis:100%}
-ul.decklist.grid .thumb{width:100%;margin-inline:auto;max-width:max(calc(var(--tile-max,none) - 2px),
-  calc(100% - clamp(0px,calc((100% - var(--tile-max,none) - var(--fill,100px)) * 999),100%)))}
-html[data-card-size=s] ul.decklist.grid .thumb{--fill:40px}
+ul.decklist.grid .thumb{width:100%;max-width:none}
 html .cardgrid{--a:168px;--m:185px;--g:12.6px}
 html .deckview.grid .cards{--a:170px;--m:184px;--g:14px}
 html .deckview.stacks{--a:170px;--m:184px;--g:14px}
@@ -1619,7 +1620,8 @@ main.wrap.ui-narrow{max-width:calc(44rem + 2 * var(--gutter))}
 .hubseg.seg-scroll{display:flex!important;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;
   overscroll-behavior-x:contain;justify-content:flex-start;min-height:fit-content;overflow-y:hidden}
 .hubseg.seg-scroll > *{flex:none!important;white-space:nowrap!important}
-.hubseg.seg-peek:not(.seg-measure) > *{padding-inline:.2rem!important}
+.hubseg.seg-peek:not(.seg-measure) > *{padding-inline:.2rem!important;gap:.2rem;zoom:var(--seg-zoom,1)}
+.hubseg.seg-peek:not(.seg-measure) .cn{padding:0;min-width:0}
 .hubseg.seg-measure{display:flex!important;flex-wrap:nowrap!important}
 .hubseg.seg-measure > *{flex:none!important;white-space:nowrap!important;min-width:auto!important}
 .hubbar{display:flex;justify-content:center;margin:0 0 14px}
@@ -2376,6 +2378,11 @@ ROW_CSS = """
   flex:none;
   color:var(--orange-text)}
 .ygrp .rows{container-type:inline-size}
+.ygrp:has(> .ui-group){container:ygrp/inline-size}
+@container ygrp (max-width:calc(28em + 2px)){
+  .ygrp:has(> .rows > .yrow > :is(svg.i,.alogo):first-child,
+    > .rows > details.yrow > summary > svg.i:first-child,
+    > .rows > .yrow > .lbl:first-child > svg.i:first-child) > .ui-group{margin-left:calc(.5rem + 1px)} }
 @container (max-width:28em){
   .ygrp .rows > .yrow:not(details),.ygrp .rows > details.yrow > summary{
     display:grid;

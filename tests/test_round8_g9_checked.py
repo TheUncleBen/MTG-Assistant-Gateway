@@ -179,6 +179,61 @@ async def test_a_save_that_did_go_through_is_told_as_saved(stack: Stack, member,
     assert got["was"]["name"] == "New"
 
 
+@pytest.mark.parametrize("when", ["deck", "read_back"])
+async def test_a_save_told_as_saved_after_a_lost_answer_can_be_undone(stack: Stack, member, when: str):
+    trouble = Trouble(stack)
+    first = await main_form(member)
+    early = (await member.http.post(SETTINGS, data={**first, "name": "Early", "json": "1"})).json()
+    assert early["ok"]
+    form = await main_form(member)
+    trouble.arm(when)
+    got = (await member.http.post(SETTINGS, data={**form, "name": "New", "json": "1"})).json()
+    assert trouble.hit == when and got["ok"]
+    back = {"csrf": form["csrf"], "json": "1", "undo": got["undo"]}
+    undone = (await member.http.post(SETTINGS, data=back)).json()
+    assert undone["ok"], undone
+    assert stack.ark.decks[42]["name"] == "Early"
+    again = (await member.http.post(SETTINGS, data={**back, "undo": undone["undo"]})).json()
+    assert again["ok"] and stack.ark.decks[42]["name"] == "New", again
+
+
+async def test_undo_after_a_save_with_a_lost_answer_goes_back_to_that_save(stack: Stack, member):
+    trouble = Trouble(stack)
+    for name in ("Early", "New", "Third"):
+        form = await main_form(member)
+        if name == "New":
+            trouble.arm("read_back")
+        got = (await member.http.post(SETTINGS, data={**form, "name": name, "json": "1"})).json()
+        assert got["ok"]
+    back = {"csrf": form["csrf"], "json": "1", "undo": got["undo"]}
+    assert (await member.http.post(SETTINGS, data=back)).json()["ok"]
+    assert stack.ark.decks[42]["name"] == "New"
+
+
+async def test_a_bracket_cleared_elsewhere_is_not_called_saved(stack: Stack, member):
+    deck = stack.ark.decks[42]
+    deck["edhBracket"] = 3
+    form = {**await main_form(member), "edh_bracket": "4"}
+    assert (await member.http.post(SETTINGS, data=form)).status_code == 303
+    assert deck["edhBracket"] == 4
+    deck["deckFormat"], deck["edhBracket"] = 2, None
+    stack.ark.bump(42)
+    assert (await member.http.post(SETTINGS, data=form)).status_code == 400
+    assert deck["edhBracket"] is None
+
+
+async def test_the_question_of_a_deleted_category_names_it(stack: Stack, member):
+    ramp = category(stack, "Ramp")
+    for card in stack.ark.decks[42]["cards"]:
+        if "Ramp" in (card.get("categories") or []):
+            card["categories"] = ["Ramp", "Maybeboard"]
+    stack.ark.bump(42)
+    form = {**await delete_form(stack, member), "move_ok": "1", "move_to": "", "no_category": "1"}
+    assert form["delete"] == str(ramp["id"])
+    told = html.unescape((await member.http.post(CATS, data=form)).text)
+    assert "Deleting “Ramp” can change" in told and "Deleting it can" not in told.split("<main", 1)[-1]
+
+
 async def small_form(stack: Stack, b, what: str) -> tuple[str, dict[str, str]]:
     if what == "cover":
         uid = "11bf83bb-c95b-4b4f-9a56-ce7a1816307a"
@@ -496,3 +551,35 @@ async def test_package_settings_sent_again_after_another_field_changed_get_their
     assert (again.status_code, again.headers.get("location")) == (303, first.headers["location"])
     assert stack.ark.decks[int(deck_id)]["cardPackage"]["budget"] == 1
     await member.aclose()
+
+
+async def test_a_form_stored_a_little_differently_gets_its_first_answer_again(stack: Stack, member):
+    deck = stack.ark.decks[42]
+    deck["edhBracket"] = 3
+    for typed in ({"name": "Two   words"}, {"deck_format": "modern", "edh_bracket": "4"}):
+        form = {**await main_form(member), **typed}
+        first = await member.http.post(SETTINGS, data=form)
+        if "name" in typed:
+            deck["name"] = "Two words"
+            stack.ark.bump(42)
+        held = dict(deck)
+        again = await member.http.post(SETTINGS, data=form)
+        assert first.status_code == again.status_code == 303, typed
+        assert again.headers["location"] == first.headers["location"]
+        assert (deck["name"], deck["edhBracket"]) == (held["name"], held["edhBracket"])
+
+
+async def test_the_cover_left_to_archidekt_twice_gets_its_first_answer(stack: Stack, member):
+    url, form = await small_form(stack, member, "cover")
+    await member.http.post(url, data=form)
+    deck = stack.ark.decks[42]
+    chosen = deck["customFeatured"]
+    _url, form = await small_form(stack, member, "cover")
+    form = {**form, "cover": "", "card": ""}
+    first = await member.http.post(url, data=form)
+    assert not deck["customFeatured"]
+    deck["featured"] = chosen
+    stack.ark.bump(42)
+    again = await member.http.post(url, data=form)
+    assert not deck["customFeatured"] and first.status_code == again.status_code == 303
+    assert again.headers["location"] == first.headers["location"]

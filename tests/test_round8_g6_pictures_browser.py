@@ -8,7 +8,7 @@ from mtg_gateway import theme
 
 from .test_row_menus_browser import BREWS, DECK, FOLDER, browser, rows
 from .test_viewer_menus_printings_browser import at
-from .waits import redrawn
+from .waits import open_page, redrawn
 
 __all__ = ["browser", "rows"]
 
@@ -40,7 +40,7 @@ def test_the_scripts_draw_the_pictures_of_the_shared_set(browser, rows) -> None:
 def test_each_row_of_a_deck_and_folder_menu_has_the_picture_of_its_meaning(browser, rows) -> None:
     with at(browser, rows, BREWS) as page:
         deck = row_pictures(page, page.locator(f"{DECK} .kebab").first)
-        page.goto(page.url.split("?")[0])
+        open_page(page, page.url.split("?")[0])
         folder = row_pictures(page, page.locator(f"{FOLDER} .kebab").first)
         draw = {n: page.evaluate(DRAW, n) for n in (*SHARED, "external", "decks")}
     assert deck["Open"] == draw["decks"]

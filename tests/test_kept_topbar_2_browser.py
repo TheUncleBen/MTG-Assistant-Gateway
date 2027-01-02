@@ -6,7 +6,7 @@ from mtg_gateway.theme import hub_switch
 
 from .test_kept_topbar_suggest_browser import chromium, made_page, server
 from .test_suggest_browser import Server
-from .waits import frame, poll, styled
+from .waits import frame, poll, still, styled
 
 pytest.importorskip("playwright")
 
@@ -97,6 +97,7 @@ def test_a_row_with_a_single_pixel_out_of_sight_already_shows_the_fade(chromium,
                 "() => { const n = document.getElementById('c'); return n.scrollWidth - n.clientWidth; }"
             )
             assert over == short
+            still(page)
             assert (page.evaluate(mask) != "none") is faded, short
 
 

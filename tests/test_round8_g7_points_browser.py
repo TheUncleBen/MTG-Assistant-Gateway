@@ -24,7 +24,7 @@ from .test_round8_g7_pages_browser import (
     show,
     site,
 )
-from .waits import redrawn
+from .waits import redrawn, reload_page
 
 pytest.importorskip("playwright")
 
@@ -158,7 +158,7 @@ def test_the_tab_key_reaches_save_where_it_is_seen(site: Any, key: str) -> None:
         assert [t for _n, t in seen] == sorted(t for _n, t in seen), seen
         page.locator("#pr-bio").fill("A bio that was not saved")
         page.wait_for_timeout(700)
-        page.reload()
+        reload_page(page)
         note = page.locator("#pr-f > .draft-note")
         note.wait_for()
         bottom = note.bounding_box()["y"] + note.bounding_box()["height"]

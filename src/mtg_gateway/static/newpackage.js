@@ -25,6 +25,7 @@
     say("");
     var go = document.querySelector("[form=npf][data-busy-label]");
     if (go && !go.hasAttribute("aria-busy")) {
+      if (window.MtgHold) window.MtgHold(go);
       go.setAttribute("aria-busy", "true");
       go.disabled = true;
       var node = null;

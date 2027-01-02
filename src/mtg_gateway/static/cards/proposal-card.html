@@ -348,7 +348,7 @@ button:disabled{opacity:1;cursor:wait}
   function stepAside(sc) {
     stepped = true;
     stopWatching();
-    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+    clearTimeout(pollTimer); pollTimer = null;
     askWhy(false);
     proposal = null; confirming = false;
     $("card").className = "card stub";
@@ -371,6 +371,7 @@ button:disabled{opacity:1;cursor:wait}
     return request("tools/call", { name: "get_proposal", arguments: readArgs(pid, rows) });
   }
   function scOf(res) { return (res && res.structuredContent) || {}; }
+  function failed(res, sc) { return sc.ok === false || !!(res && res.isError); }
   function refusal(res, sc) {
     return String(sc.message || (res && res.content && res.content[0] && res.content[0].text) || "The gateway refused.");
   }
@@ -383,7 +384,7 @@ button:disabled{opacity:1;cursor:wait}
   function lockPair(ok, no, off) { if (ok) ok.disabled = off; if (no) no.disabled = off; }
   function release(stillReading) {
     if (!stillReading) stopWatching();
-    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+    clearTimeout(pollTimer); pollTimer = null;
     approval = null; applySet = null; heldCode = null; undoCode = null; undoFor = null;
     $("rows").replaceChildren(); $("also-actions").replaceChildren();
     $("summary").textContent = ""; $("note").textContent = ""; $("foot").textContent = "";
@@ -401,8 +402,8 @@ button:disabled{opacity:1;cursor:wait}
   var STEPPED_AGAIN_TEXT = "This change is shown again in a newer card below. Use that one.";
   function stopWatching() {
     watching = false;
-    if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = null; }
-    if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+    clearTimeout(refreshTimer); refreshTimer = null;
+    clearTimeout(retryTimer); retryTimer = null;
     if (observer) { observer.disconnect(); observer = null; }
     document.removeEventListener("visibilitychange", onShown);
   }
@@ -466,7 +467,7 @@ button:disabled{opacity:1;cursor:wait}
       .then(function (res) {
         refreshing = false;
         var sc = scOf(res);
-        if (sc.ok === false || (res && res.isError) || !sc.state) { settle(1); retryLater(); return; }
+        if (failed(res, sc) || !sc.state) { settle(1); retryLater(); return; }
         failures = 0;
         if (busy || proposal !== p || sc.proposal_id !== p.proposal_id) { settle(1); return; }
         var was = checking;
@@ -546,7 +547,7 @@ button:disabled{opacity:1;cursor:wait}
       if (now && !onScreen) { onScreen = true; refreshes = 0; refresh(); keepFresh(); }
       else if (!now && onScreen) {
         onScreen = false;
-        if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = null; }
+        clearTimeout(refreshTimer); refreshTimer = null;
       }
     });
     observer.observe(document.documentElement);
@@ -567,7 +568,7 @@ button:disabled{opacity:1;cursor:wait}
       readProposal(pid)
         .then(function (res) {
           var sc = scOf(res);
-          if (sc.ok === false || (res && res.isError)) {
+          if (failed(res, sc)) {
             setStatus("Still applying, but the card can't read its progress (" + String(sc.message || "the gateway refused") + "). Open the review page to follow it.", "err");
             return;
           }
@@ -639,7 +640,7 @@ button:disabled{opacity:1;cursor:wait}
       .then(function (res) {
         var sc = scOf(res);
         if (proposal !== p) return;
-        if (sc.ok === false || (res && res.isError) || !Array.isArray(sc.rows) || Number(sc.version || 1) !== Number(p.version || 1)) {
+        if (failed(res, sc) || !Array.isArray(sc.rows) || Number(sc.version || 1) !== Number(p.version || 1)) {
           btn.disabled = false; btn.textContent = words;
           setStatus(sc.ok !== false && sc.state ? UPDATED_TEXT : ROWS_UNREAD, "err");
           return;
@@ -719,7 +720,7 @@ button:disabled{opacity:1;cursor:wait}
       .then(function (res) {
         busy = false;
         var sc = scOf(res);
-        if (sc.ok === false || (res && res.isError) || !sc.undone) {
+        if (failed(res, sc) || !sc.undone) {
           var msg = refusal(res, sc);
           undoCode = null; undoFor = null;
           renderActions();
@@ -745,7 +746,7 @@ button:disabled{opacity:1;cursor:wait}
     request("tools/call", { name: "propose_rest", arguments: { proposal_id: pid } })
       .then(function (res) {
         var sc = scOf(res);
-        if (sc.ok === false || (res && res.isError)) { btn.disabled = false; setStatus(String(sc.message || "The rest couldn't be proposed."), "err"); return; }
+        if (failed(res, sc)) { btn.disabled = false; setStatus(String(sc.message || "The rest couldn't be proposed."), "err"); return; }
         btn.remove();
         setStatus("The rest is proposed as " + (sc.board_no ? "#" + sc.board_no : "a new change") + ". Its card or review page has Apply.", "ok");
         tellModel("The user pressed Propose the rest on the card of " + pid + ": the gateway proposed what is still missing as " + sc.proposal_id + ". Tell them in one line; it waits for their approval.");
@@ -794,10 +795,11 @@ button:disabled{opacity:1;cursor:wait}
       all.type = "button"; all.id = "apply-all";
       all.disabled = true;
       setTimeout(function () { if (!busy) all.disabled = false; }, ARM_DELAY_MS);
+      all.onkeydown = function (e) { if (e.repeat) e.preventDefault(); };
       all.onclick = function () { if (!confirming) { confirming = true; renderAlso(); $("also").focus(); } else applyAll(); };
       if (confirming) {
         var cancel = el("button", "", "Cancel"); cancel.type = "button";
-        cancel.onclick = function () { confirming = false; renderAlso(); var a = $("apply-all"); (a || $("also")).focus(); };
+        cancel.onclick = function () { confirming = false; renderAlso(); var a = $("apply-all"); if (a) a.disabled = false; (a || $("also")).focus(); };
         acts.appendChild(cancel);
       }
       if (w.review_all_url && !confirming) acts.appendChild(reviewAll(w));
@@ -832,7 +834,7 @@ button:disabled{opacity:1;cursor:wait}
       .then(function (res) {
         busy = false;
         var sc = scOf(res);
-        if (sc.ok === false || (res && res.isError)) {
+        if (failed(res, sc)) {
           var msg = refusal(res, sc);
           applySet = null;
           lockPair(ok, no, false);
@@ -918,7 +920,7 @@ button:disabled{opacity:1;cursor:wait}
         .then(function (res) {
           var sc = scOf(res);
           busy = false;
-          if (sc.ok === false || (res && res.isError) || !sc.state) { notChecked(); return; }
+          if (failed(res, sc) || !sc.state) { notChecked(); return; }
           if (sc.state === "pending" && proposal === shown && newer(shown, sc)) {
             show(sc, res._meta);
             setStatus(UPDATED_TEXT, "err");
@@ -944,7 +946,7 @@ button:disabled{opacity:1;cursor:wait}
     request("tools/call", { name: "confirm_proposal", arguments: args })
       .then(function (res) {
         var sc = scOf(res);
-        if (sc.ok === false || (res && res.isError)) {
+        if (failed(res, sc)) {
           var msg = refusal(res, sc);
           busy = false;
           if (sc.error === "not_newest_card") {

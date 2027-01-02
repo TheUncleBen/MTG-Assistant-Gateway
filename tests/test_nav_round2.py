@@ -312,7 +312,7 @@ def test_the_decks_heading_shows_its_count_like_folders_does() -> None:
 
 def test_a_menu_never_opens_over_the_sticky_top_bar() -> None:
     js = (Path(theme.__file__).parent / "static" / "cardmenu.js").read_text(encoding="utf-8")
-    assert "var top = Math.max(pad, barEnd + pad);" in js
+    assert "top = Math.max(pad, barEnd + pad);" in js
 
 
 def test_a_deck_tiles_name_shows_whole() -> None:
