@@ -496,3 +496,57 @@ def test_the_dots_of_all_deck_tiles_stand_as_far_from_the_edge(visit: Any, width
           k.getBoundingClientRect().right - k.querySelector('.kebab').getBoundingClientRect().right)"""
     )
     assert len(gaps) > 1 and max(gaps) - min(gaps) <= 1, gaps
+
+
+def test_the_count_under_a_smaller_heading_is_not_larger_than_it(visit: Any) -> None:
+    page = visit("/decks/42?view=stacks", 800, 2)
+    page.locator(".stackhead .title").first.evaluate(
+        "(e) => { e.textContent = 'Counterspellsandtricksandmore'; }"
+    )
+    resize(page, {"width": 799, "height": 900})
+    settled(page)
+    title, meta = page.evaluate(
+        """() => ['.title', '.meta'].map(s => { const e = document.querySelector('.stackhead ' + s);
+          return parseFloat(getComputedStyle(e).fontSize) * e.currentCSSZoom; })"""
+    )
+    assert title < 28 and meta < title, (title, meta)
+
+
+def test_a_new_deck_button_has_its_words_again_after_a_stop(visit: Any) -> None:
+    page = visit("/decks", 360)
+    page.evaluate(
+        """() => { const f = document.createElement('form'); f.id = 'probe'; f.method = 'post';
+          f.action = '/nowhere'; f.innerHTML = "<div><button type='button' class='btn'>Cancel</button>"
+            + "<button class='btn' data-busy-label='Creating…'>Create the whole deck</button></div>";
+          document.querySelector('main').append(f); }"""
+    )
+    page.evaluate("() => addEventListener('submit', (e) => e.preventDefault())")
+    look = (
+        "() => [...document.querySelectorAll('#probe button')].map(b => [b.textContent, b.style.cssText,"
+        " Math.round(b.getBoundingClientRect().width)])"
+    )
+    before = page.evaluate(look)
+    page.evaluate(
+        "() => { const f = document.forms.probe; f.requestSubmit(f.querySelector('.btn:last-child')); }"
+    )
+    busy = page.evaluate(look)
+    assert busy[1][0] == "Creating…" and busy[1][2] == before[1][2], (before, busy)
+    page.evaluate("() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))")
+    assert page.evaluate(look) == before
+
+
+def test_held_buttons_let_go_when_the_phone_is_turned(visit: Any) -> None:
+    page = visit("/account/details?signout=1", 780)
+    page.evaluate(
+        """() => { const b = [...document.querySelectorAll('.mtgbox button')]
+            .filter(e => e.offsetWidth && /Sign out/.test(e.textContent)).pop();
+          b.form.action = 'about:blank#'; b.form.target = 'nowhere'; b.form.requestSubmit(b); }"""
+    )
+    page.wait_for_selector(".mtgbox [aria-busy=true]")
+    resize(page, {"width": 360, "height": 780})
+    redrawn(page)
+    ends = page.evaluate(
+        "() => [...document.querySelectorAll('.mtgbox button')].filter(e => e.offsetWidth)"
+        ".map(e => e.getBoundingClientRect().right)"
+    )
+    assert max(ends) <= 360, ends

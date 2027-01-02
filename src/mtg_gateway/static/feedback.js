@@ -2,12 +2,13 @@
   "use strict";
   var RESET_MS = 10000;
   var LONG_RESET_MS = 120000;
-  var held = new WeakMap();
+  var held = new Map(), wide = window.innerWidth;
 
   function measureAgain(label) {
     document.dispatchEvent(new CustomEvent("mtg:short-words", { detail: [label] }));
   }
   function hold(button) {
+    if (held.has(button)) return function () { return false; };
     var row = button.parentElement ? button.parentElement.children : [button], kept = [];
     for (var i = 0; i < row.length; i++) {
       if (!row[i].matches("button, .btn") || !row[i].getClientRects().length) continue;
@@ -23,11 +24,19 @@
       });
     };
   }
-  window.MtgHold = hold;
   function unhold(button) {
     (held.get(button) || []).forEach(function (k) { k.b.style.minWidth = k.minW; k.b.style.minHeight = k.minH; });
     held.delete(button);
   }
+  window.addEventListener("resize", function () {
+    if (window.innerWidth === wide) return;
+    wide = window.innerWidth;
+    held.forEach(function (kept, button) {
+      unhold(button);
+      var label = button.querySelector(".busy-label");
+      if (label) measureAgain(label);
+    });
+  });
   function unbusy(button) {
     unhold(button);
     button.removeAttribute("aria-busy");

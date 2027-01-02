@@ -1237,7 +1237,8 @@
       var w = 0, heads = [];
       Array.prototype.forEach.call(d.querySelectorAll(".stackhead .title"), function (t) {
         if (!t.getClientRects().length) return;
-        if (t.style.getPropertyValue("--word-zoom")) t.style.removeProperty("--word-zoom");
+        var head = t.closest(".stackhead");
+        if (head.style.getPropertyValue("--word-zoom")) head.style.removeProperty("--word-zoom");
         var own = 0;
         var tw = document.createTreeWalker(t, NodeFilter.SHOW_TEXT), n, m, re = /\S+/g;
         while ((n = tw.nextNode())) {
@@ -1271,7 +1272,7 @@
       var half = (wide - (parseFloat(getComputedStyle(d).columnGap) || 0)) / 2 - 4, em = parseFloat(getComputedStyle(d).fontSize);
       if (w > half && half > sw - 2 && window.innerWidth >= 600 && half / w >= Math.max(0.7, 12 / em)) {
         heads.forEach(function (h) {
-          if (h[1] > half) h[0].style.setProperty("--word-zoom", String(Math.floor(half / h[1] * 1000) / 1000));
+          if (h[1] > half) h[0].closest(".stackhead").style.setProperty("--word-zoom", String(Math.floor(half / h[1] * 1000) / 1000));
         });
         w = half;
       } else if (w > wide - 3) {

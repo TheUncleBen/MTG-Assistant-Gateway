@@ -347,7 +347,7 @@ title needs one line only.
 In the stacks view a card keeps its size when only one category is left in view, and the gap between two
 stacks is the same on every screen: room that is left over stands at the right. Only a category's
 name of one long word makes its column wider than a card. From 600 px on, where that would leave one column,
-the word gets smaller first (to 0.7 at the least, never under 12 px) so that two columns stand; it breaks only
+the word gets smaller first (to 0.7 at the least, never under 12 px) so that two columns stand, and the count under it stays smaller than the word; it breaks only
 where the whole row is too narrow for it.
 
 On a deck's tile the menu button stands beside the text. Where it would cost a word its room, the button
