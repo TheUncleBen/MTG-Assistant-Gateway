@@ -171,6 +171,11 @@ FORGE_NO_ANSWER = (
     "Forge didn't answer in time. The games may be running there anyway, so wait a while before you run "
     "the test again."
 )
+FORGE_ERROR = "Forge had a problem answering, so no Forge games were played."
+FORGE_ERROR_AT_START = (
+    "Forge had a problem answering. The games may be running there anyway, so wait a while before you "
+    "run the test again."
+)
 FORGE_NOT_REACHED = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.UnsupportedProtocol)
 FORGE_UNREACHABLE = "Forge couldn't be reached, so no Forge games were played. Run the test again later."
 
@@ -284,12 +289,13 @@ class ForgeClient:
         return self._health
 
     async def _call(self, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        starts = (method, path) == ("POST", "/jobs")
         try:
             r = await self._client.request(method, path, json=body)
         except httpx.HTTPError as exc:
             await dbwait.settle()
             logger.info("Forge did not answer %s %s: %s", method, path, type(exc).__name__)
-            lost = (method, path) == ("POST", "/jobs") and not isinstance(exc, FORGE_NOT_REACHED)
+            lost = starts and not isinstance(exc, FORGE_NOT_REACHED)
             raise ForgeError("unavailable", FORGE_NO_ANSWER if lost else FORGE_UNREACHABLE) from exc
         await dbwait.settle()
         try:
@@ -304,9 +310,7 @@ class ForgeClient:
             raise ForgeError("busy", "Forge's queue is full. Try again later.")
         if r.status_code >= 400:
             if r.status_code >= 500 and not data.get("error"):
-                raise ForgeError(
-                    "unavailable", "Forge had a problem answering, so no Forge games were played."
-                )
+                raise ForgeError("unavailable", FORGE_ERROR_AT_START if starts else FORGE_ERROR)
             raise ForgeError("invalid", data.get("error") or "Forge refused the request.")
         return data
 

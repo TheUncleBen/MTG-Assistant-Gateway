@@ -403,7 +403,8 @@ def commander_reason(rows: list[dict[str, Any]]) -> str:
 
 
 def rows_touched(rows: list[dict[str, Any]]) -> int:
-    return sum(int(r.get("deck_rows") or 1) for r in rows if r.get("kind") != "package")
+    counted = [r.get("deck_rows") for r in rows if r.get("kind") != "package"]
+    return sum(1 if n is None else int(n) for n in counted)
 
 
 def risk_of(

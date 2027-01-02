@@ -203,6 +203,7 @@ MAX_PACKAGE_PAGES = 4
 APPLY_WAIT_SECONDS = 20.0
 EDIT_REREAD_DELAY = 1.5
 BROWSER_APPLY_WAIT_SECONDS = 3.0
+UNANSWERED = "unanswered"
 JOURNAL_KEYS = ("writes_started", "sent_entries", "of_entries", "snapshot_id", "deck_id", "categories_saved")
 RECORD_WAIT_SECONDS = 600.0
 READ_BACK_WITHIN_SECONDS = 2 * 86400
@@ -226,9 +227,8 @@ BACKUPS_REMEMBERED = 256
 BACKUP_SHARE_SECONDS = 15 * 60
 DELETE_KEEPS_NO_COPY = True
 DELETE_KEPT_NOTE = (
-    "A snapshot of the deck is kept under History, but no copy is made on Archidekt, and a snapshot "
-    "can't be restored onto a deleted deck; History can make a new deck from it. Archidekt itself has "
-    "no undo for a deleted deck."
+    "Archidekt has no undo for a deleted deck. A snapshot stays under History, and History can make a "
+    "new deck from it."
 )
 DELETE_PREP_SECONDS = 60
 DELETE_PREP_REMEMBERED = 256
@@ -1754,6 +1754,11 @@ def _primary(row: Any) -> str | None:
     return clean_text((row.categories or [""])[0] or "") or None
 
 
+def _as_asked(c: Any, ch: Change) -> bool:
+    same = c.set_code.lower() == ch.set_code and c.collector_number == ch.collector_number
+    return same and ch.finish in (None, c.modifier or "Normal")
+
+
 def printing_plan_rows(
     deck: Deck, changes: list[Change]
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -1838,7 +1843,7 @@ def printing_plan_rows(
                     after="on" if ch.on else "off",
                     category=_primary(first) if ch.relation_id else None,
                     zone="side" if ch.zone == "side" else None,
-                    deck_rows=_many(len(cards)),
+                    deck_rows=_many(sum(bool(getattr(c, key)) != bool(ch.on) for c in cards)),
                 )
             )
             specs.append(spec)
@@ -1858,7 +1863,7 @@ def printing_plan_rows(
                     after=mana_value_text(ch.mana_value),
                     category=_primary(first) if ch.relation_id else None,
                     zone="side" if ch.zone == "side" else None,
-                    deck_rows=_many(len(cards)),
+                    deck_rows=_many(sum(not _same_mana_value(c.custom_cmc, ch.mana_value) for c in cards)),
                 )
             )
             specs.append(spec)
@@ -1880,7 +1885,7 @@ def printing_plan_rows(
                     colour=split_label(want)[1] or None,
                     category=_primary(first) if ch.relation_id else None,
                     zone="side" if ch.zone == "side" else None,
-                    deck_rows=_many(len(cards)),
+                    deck_rows=_many(sum(not _same_label(c.label, want) for c in cards)),
                 )
             )
         elif ch.action == "set_finish":
@@ -1898,7 +1903,7 @@ def printing_plan_rows(
                     after=ch.finish,
                     category=_primary(first) if ch.relation_id or ch.zone == "side" else None,
                     zone="side" if ch.zone == "side" else None,
-                    deck_rows=_many(len(cards)),
+                    deck_rows=_many(sum((c.modifier or "Normal") != ch.finish for c in cards)),
                 )
             )
         else:
@@ -1906,11 +1911,7 @@ def printing_plan_rows(
             after = f"{(ch.set_code or '').upper()} {ch.collector_number}"
             if finishes != ["Normal"]:
                 after += ", " + " / ".join(finishes)
-            same_printing = all(
-                c.set_code.lower() == ch.set_code and c.collector_number == ch.collector_number for c in cards
-            )
-            same_finish = ch.finish is None or all((c.modifier or "Normal") == ch.finish for c in cards)
-            if same_printing and same_finish:
+            if all(_as_asked(c, ch) for c in cards):
                 continue
             spec.update(
                 {
@@ -2989,6 +2990,7 @@ def plan_zones(
                     before=", ".join(was) or "(none)",
                     after=", ".join(now) or "(none)",
                     names=_commander_names(was, now),
+                    deck_rows=0,
                 )
             )
         elif unsure or moved:
@@ -2998,6 +3000,7 @@ def plan_zones(
                     before=", ".join(was),
                     after=", ".join(now),
                     names=_commander_names(was, now),
+                    deck_rows=0,
                     stays=unsure or None,
                     moved=moved or None,
                 )
@@ -7023,7 +7026,7 @@ class DeckService:
             raise DeckError("invalid", "None of the selected changes can be applied together.")
         return self.batches.start(self, sub, the_plan, via=via)
 
-    def _read_back_outcome(self, sub: str, row: dict[str, Any], before: Deck, now: Deck) -> str:
+    def read_back_outcome(self, sub: str, row: dict[str, Any], before: Deck, now: Deck) -> str:
         same_rows = now.rows_fingerprint() == before.rows_fingerprint()
         if row.get("kind") == "restore":
             wanted = parse_deck(self.snapshot(sub, str(row["changes"]["snapshot_id"]))["deck"])
@@ -7049,7 +7052,7 @@ class DeckService:
             try:
                 before = parse_deck(self.snapshot(sub, str(row["snapshot_id"]))["deck"])
                 now = await self.get_own_deck(sub, row["deck_id"])
-                outcome = self._read_back_outcome(sub, row, before, now)
+                outcome = self.read_back_outcome(sub, row, before, now)
             except Exception as exc:
                 logger.info("could not read back the deck of an interrupted change: %s", exc)
                 continue
@@ -7355,6 +7358,11 @@ class DeckService:
                     progress["read_back_unchanged"] = True
                 await self._drop_unused_backup(sub, proposal_id, progress, source_deck_id=row["deck_id"])
                 if waits_again and not _changed_anything(progress):
+                    if progress.get("read_back_unchanged"):
+                        progress[UNANSWERED] = {
+                            "version": row.get("version"),
+                            "snapshot_id": progress.get("snapshot_id"),
+                        }
                     detail = f"{_sentence(exc)} {TRY_AGAIN_NOTE}"
                     self.db.finish_proposal(
                         proposal_id,
@@ -7372,6 +7380,8 @@ class DeckService:
                         **{**exc.extra, **_sent(progress), "state": "pending", "try_again": True},
                     ) from exc
                 if exc.kind == "stale" and not _changed_anything(progress):
+                    if earlier := (row.get("result") or {}).get(UNANSWERED):
+                        progress.setdefault(UNANSWERED, earlier)
                     self.db.finish_proposal(
                         proposal_id,
                         state="pending",
@@ -8243,8 +8253,13 @@ class DeckService:
                 colours.setdefault(name.casefold(), colour)
             if name:
                 spelled.setdefault(name.casefold(), name)
+        asked_again = {
+            named(item.get("card_name"), name)
+            for item, on, (name, _) in zip(raw, tagged, given, strict=True)
+            if on
+        }
         for name, _colour, whose in held:
-            if name and whose not in renewed:
+            if name and whose not in asked_again:
                 spelled.setdefault(name.casefold(), name)
         for name, colour in [*given, *((name, colour) for name, colour, _ in held), *left_behind]:
             if name and colour:
@@ -11528,7 +11543,10 @@ class DeckService:
         if folder["id"] in recorded:
             raise DeckError(
                 "backup_inside",
-                f"“{folder['name']}” is the folder the gateway keeps backup copies of your decks in, "
+                "The gateway keeps the backup copies of your decks in this folder (renamed on Archidekt). "
+                "Deleting it would delete them too."
+                if current_client.get() == BROWSER_CLIENT
+                else f"“{folder['name']}” is the folder the gateway keeps backup copies of your decks in, "
                 "renamed on Archidekt. Deleting it would delete the backup copies, so it can't be "
                 "deleted here.",
             )
@@ -13624,6 +13642,35 @@ def _printings_left(
     return out
 
 
+def _rows_moved(before: Deck, now: Deck, ch: Change) -> bool:
+    if ch.relation_id:
+        return False
+    face, here = front_face(ch.card_name).casefold(), {c.relation_id for c in now.cards}
+    known = {c.relation_id for c in before.cards}
+
+    def ids(deck: Deck) -> set[int | None]:
+        return {c.relation_id for c in deck.cards_in(ch.zone) if front_face(c.name).casefold() == face}
+
+    return ids(before) & here != ids(now) & known
+
+
+def _specs_of(before: Deck, ch: Change) -> list[dict[str, Any]]:
+    specs, _lines = printing_plan_rows(before, [ch])
+    for spec in specs:
+        if "finish" in spec:
+            spec["modifier"] = spec["finish"]
+    return specs
+
+
+def _row_by_row(now: Deck, ch: Change, wrong: list[int]) -> list[Change]:
+    rows = {c.relation_id: c for c in now.cards if c.relation_id is not None}
+    return [
+        dataclasses.replace(ch, relation_id=rid, zone="main" if now.in_deck(rows[rid]) else "side")
+        for rid in wrong
+        if rid in rows
+    ]
+
+
 def changes_left(before: Deck, changes: list[Change], now: Deck) -> list[Change]:
     changes = [dataclasses.replace(ch, seen=None) for ch in target_rows(before, changes)]
     rows = {c.relation_id: c for c in now.cards if c.relation_id is not None}
@@ -13644,16 +13691,22 @@ def changes_left(before: Deck, changes: list[Change], now: Deck) -> list[Change]
     for i, ch in enumerate(changes):
         if ch.action == "set_category":
             left = [ch] if named[i] & wrong else []
+            if left and _rows_moved(before, now, ch):
+                left = _row_by_row(now, ch, sorted(named[i] & wrong))
         elif ch.action == "set_commander":
             left = [ch] if wrong - by_set else []
         elif ch.action == "set_printing":
             left = reprinted.get(i, [])
         elif ch.action in PRINTING_ACTIONS:
-            specs, _lines = printing_plan_rows(before, [ch])
-            for spec in specs:
-                if "finish" in spec:
-                    spec["modifier"] = spec["finish"]
+            specs = _specs_of(before, ch)
             left = [ch] if _printing_mismatches(now, specs) else []
+            if left and _rows_moved(before, now, ch):
+                ids = [rid for spec in specs for rid in spec["relation_ids"]]
+                alone = {rid: dataclasses.replace(ch, relation_id=rid) for rid in ids}
+                short = [
+                    rid for rid, one in alone.items() if _printing_mismatches(now, _specs_of(before, one))
+                ]
+                left = _row_by_row(now, ch, short)
         elif ch.relation_id and ch.action != "add":
             n = by_row.pop(ch.relation_id, None)
             have = rows[ch.relation_id].quantity if ch.relation_id in rows else 0

@@ -12,10 +12,15 @@ LINE = re.compile(
     r"^\s*(?:(?P<sb>SB:)\s*)?(?:(?P<qty>\d{1,3})\s*[xX]?\s+)?"
     r"(?P<name>[^(\[\^*]+?(?:\s\([^()]*\))??)"
     r"(?:\s+\((?!Used\))(?P<set>[A-Za-z0-9]{2,6})\)"
-    r"(?:\s+(?!\S*\*[FfEe]\*)(?P<num>[A-Za-z0-9★†Φ-][A-Za-z0-9★†Φ*-]*))?)?"
-    r"(?:\s+\*(?P<foil>[FfEe])\*)?"
+    r"(?:\s+(?P<num>[A-Za-z0-9★†Φ-](?:(?!\*[FfEe]\*)[A-Za-z0-9★†Φ*-])*))?)?"
+    r"(?:\s*\*(?P<foil>[FfEe])\*)?"
     r"(?:\s+\[(?P<cats>(?:[^\[\]]|\[[^\[\]]*\])*|[^\]]*(?:\]+,(?!\s*\[)[^\]]*)*\]*)\])?"
     r"(?:\s+\^(?P<caret>[^^]*)\^)?(?:\s+#CustomCard)?\s*$"
+)
+NAME_IN_BRACKETS = re.compile(
+    r"(?:(?<=^Hazmat Suit )\(Used\)|(?<=^B\.F\.M\. )\(Big Furry Monster(?:, Right Side)?\)"
+    r"|(?<=^Erase )\(Not the Urza['’]s Legacy One\))$",
+    re.I,
 )
 HEADER_WORDS = {
     "commander",
@@ -142,7 +147,7 @@ def parse_decklist(
         if (
             not m
             or not m.group("name").strip()
-            or ("(" in m["name"].casefold().removesuffix("(used)") and not (m["qty"] or m["set"]))
+            or ("(" in NAME_IN_BRACKETS.sub("", m["name"]) and not (m["qty"] or m["set"]))
         ):
             raise DecklistError(f"could not read line: {line[:80]}")
         name = m.group("name").strip().rstrip(",")

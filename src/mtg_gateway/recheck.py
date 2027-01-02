@@ -7,6 +7,7 @@ from .archidekt import Deck, format_label
 
 REASON_CHANGED = "changed"
 REASON_DURING_APPLY = "during_apply"
+REASON_ARRIVED = "arrived"
 RENAMED = "renamed:"
 PLANNED = "planned:"
 PLAN_CHANGED = "The deck or the gateway changed since this was made."
@@ -112,6 +113,8 @@ def rows_now(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> list[dict[s
 def check(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> tuple[str | None, str | None]:
     if row.get("status") == "needs_look" and str(row.get("status_reason") or "").startswith(RENAMED):
         return "needs_look", str(row["status_reason"])
+    if _arrived_late(svc, sub, row, deck):
+        return "needs_look", REASON_ARRIVED
     if deck.fingerprint_is(row.get("baseline_fingerprint")):
         return _planned_as_reviewed(svc, sub, row, deck)
     try:
@@ -125,6 +128,17 @@ def check(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> tuple[str | No
     if _all_same(was, now):
         return "updated", None
     return "needs_look", "rows:" + first_difference(was, now)
+
+
+def _arrived_late(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> bool:
+    sent = (row.get("result") or {}).get(d.UNANSWERED)
+    if (row.get("kind") or "edit") != "edit" or not sent or sent.get("version") != row.get("version"):
+        return False
+    try:
+        before = d.parse_deck(svc.snapshot(sub, str(sent["snapshot_id"]))["deck"])
+        return svc.read_back_outcome(sub, row, before, deck) == "all"
+    except d.DeckError:
+        return False
 
 
 def words_now(svc: Any, sub: str, row: dict[str, Any], deck: Deck) -> list[dict[str, Any]] | None:
@@ -191,6 +205,11 @@ def reason_text(reason: str | None) -> str:
         )
     if r == REASON_CHANGED:
         return "The deck changed on Archidekt since this was made."
+    if r == REASON_ARRIVED:
+        return (
+            "Archidekt took this change after all, though it didn't answer then. The deck has all of it "
+            "now, so this one can be rejected."
+        )
     if r == REASON_DURING_APPLY:
         return "The deck changed on Archidekt while this was being applied."
     if r.startswith("refused:"):
