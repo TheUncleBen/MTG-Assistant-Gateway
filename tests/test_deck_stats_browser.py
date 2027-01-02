@@ -107,7 +107,7 @@ def test_stats_toggles_and_focus(server: Server, width: int, scheme: str) -> Non
         assert lands.get_attribute("aria-pressed") == "true"
         assert stats.locator("[data-src=lands]").is_visible()
         assert stats.locator("[data-src=all]").is_hidden()
-        label = stats.locator("[data-src=lands] .pie svg").nth(1).get_attribute("aria-label")
+        label = stats.locator("[data-src=lands] .pie svg[role=img]").nth(1).get_attribute("aria-label")
         assert label.startswith("Production (lands only) by color") and "Colorless" not in label
         assert _overflow(page) == 0
         _shot(page, f"stats-pie-lands-{width}-{scheme}")

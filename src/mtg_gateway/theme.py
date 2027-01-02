@@ -2248,7 +2248,7 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 @media (min-width:600px){.wdg .go .btn,.wdg .go button{width:auto}}
 .act-tools .f{min-width:0}
 .act-table .c-ev,.act-table .c-det{min-width:0}
-@media (min-width:600px){ .act-table .ui-when{font-size:.9rem} }
+@media (min-width:600px){ .act-table .c-when.cel.cel.cel.cel.cel{font-size:.9rem} }
 .act-table .none,.act-table .gone{color:var(--text-muted)}
 .act-table .gone{font-style:italic}
 .act-table .evt{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .45rem;min-width:0}
