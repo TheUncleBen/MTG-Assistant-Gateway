@@ -467,7 +467,7 @@ def test_a_failed_menu_action_says_what_failed(browser, site, call: str, path: s
         page.evaluate(f"() => {{ MtgMenu.{call}('Sol Ring'); }}")
         msg = page.locator(".cards-toast.error .msg")
         msg.wait_for()
-        assert msg.inner_text() == unknown
+        assert msg.inner_text().replace("\u00a0", " ") == unknown
         page.unroute(f"**{path}")
         page.route(
             f"**{path}", lambda r: r.fulfill(json={"ok": False, "message": "The day's limit is reached."})
