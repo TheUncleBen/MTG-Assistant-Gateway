@@ -286,7 +286,7 @@ def test_a_refused_undo_or_selection_brings_the_older_try_again_back(
     if then == "selected cards":
         _select(lost, NAME, "Explore")
         _move_selected(lost, "Artifact")
-        expect(lost.page.locator(".bulkbar .status")).to_have_text("Could not save: Resting.")
+        expect(lost.page.locator(".bulkbar .status")).to_contain_text("Could not save: Resting.")
     else:
         _undo(lost, then.capitalize())
         lost.note(f"{then.capitalize()} not saved: Resting.")

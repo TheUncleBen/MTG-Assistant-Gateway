@@ -156,10 +156,25 @@ html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
 .mtgbox-scrim.under::before,.cardview.under::before{display:block}
 .mtgbox.flow{overflow-y:auto;overscroll-behavior:contain}
 .mtgbox.flow .body{flex:none;overflow:visible}
+.mtgbox.flow.pins{scroll-padding-bottom:var(--pin,0px)}
+.mtgbox.flow.pins.more-end{-webkit-mask-image:none;mask-image:none}
+.mtgbox.flow.pins .acts{position:sticky;bottom:calc(-1 * var(--foot));z-index:2;
+  margin-top:.5rem;padding-top:.5rem;
+  background:var(--box-bg,var(--surface));--foot:calc(1.25rem + env(safe-area-inset-bottom));
+  padding-bottom:var(--foot);margin-bottom:calc(-1 * var(--foot))}
+.mtgbox.flow.pins.more-end .acts::before{content:"";position:absolute;left:0;right:0;bottom:100%;
+  height:min(2.5rem,24px);pointer-events:none;
+  background:linear-gradient(transparent,var(--box-bg,var(--surface)))}
+.mtgbox.flow.pins > .boxnote{position:sticky;bottom:calc(var(--pin,0px) - 1.25rem);z-index:2}
+.mtgbox.flow.pins > .boxnote.error{
+  background:linear-gradient(var(--red-tint),var(--red-tint)),var(--box-bg,var(--surface))}
+.mtgbox.flow.pins > .boxnote.ok{
+  background:linear-gradient(var(--green-tint),var(--green-tint)),var(--box-bg,var(--surface))}
 .mtgbox .body textarea{max-height:min(50vh,50dvh)}
 @media (max-width:599.98px){ .mtgbox .body > .xtabs{flex:none}
   .mtgbox:not(.flow) .body .xpane textarea{field-sizing:content;max-height:none}
-  .mtgbox.flow .body > .xpane textarea{max-height:max(12rem,min(50vh,50dvh))} }
+  .mtgbox.flow:not(.pins) .body > .xpane textarea{max-height:max(12rem,min(50vh,50dvh))} }
+.mtgbox.flow.pins .body textarea{field-sizing:content;max-height:none}
 @media (min-width:600px){ .mtgbox .body .xpane textarea{min-height:min(12rem,max(9rem,100vh - 19rem));
   max-height:min(50vh,max(9rem,100vh - 19rem))} }
 .mtgbox .body .stack{display:flex;flex-direction:column;gap:.75rem}
