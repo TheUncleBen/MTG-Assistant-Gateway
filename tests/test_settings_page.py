@@ -103,9 +103,7 @@ async def test_the_stack_box_is_gone_and_each_locked_row_and_group_says_so(
         try:
             r = await b.http.get("/admin/settings", headers=NAVIGATE)
             assert "Your stack sets" not in r.text and "set-stack" not in r.text
-            chips = r.text.split("<nav class='ui-chips set-nav' aria-label='Setting groups'>", 1)[1].split(
-                "</nav>"
-            )[0]
+            chips = r.text.split(" aria-label='Setting groups'>", 1)[1].split("</nav>")[0]
             assert _words(chips).endswith("Set in your stack 2")
             assert "href='?locked=1' role='button' aria-pressed='false'" in chips
             assert r.text.index("Settings for the whole gateway.") < r.text.index("class='ui-chips set-nav'")
