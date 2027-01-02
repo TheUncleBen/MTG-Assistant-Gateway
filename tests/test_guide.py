@@ -57,7 +57,7 @@ def test_the_contents_page_lists_every_topic_once_and_keeps_the_old_anchors() ->
         re.findall(r"<ul class='gtoc'>", body)
         and len(re.findall(r"<section class='panel gpart' id='", body)) == 4
     )
-    listed = re.findall(r"<li><a href='/guide/([a-z0-9-]+)'>", body)
+    listed = re.findall(r"<li(?: class=half)?><a href='/guide/([a-z0-9-]+)'>", body)
     assert listed == [t[0] for t in g.topics]
     assert "id='guide-anchors'" in body
     assert g.owner_of("how-export-deck") == "how-export" and g.owner_of("ref-keys") == "ref-keys"

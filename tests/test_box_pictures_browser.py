@@ -68,6 +68,9 @@ def test_back_to_top_lies_on_no_topic_button_at_the_end_of_a_guide_page(server, 
         ctx, page = _open(browser, server, sid, key, "/guide/ref-assistant", text)
         page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
         redrawn(page)
+        for step in (-24, 20):
+            page.evaluate("y => window.scrollBy(0, y)", step)
+            redrawn(page)
         got = page.evaluate(CLEAR)
         assert got["shown"] and got["under"] == [], got
         ctx.close()

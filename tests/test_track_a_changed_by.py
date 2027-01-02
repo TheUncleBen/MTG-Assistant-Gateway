@@ -158,10 +158,11 @@ async def test_the_guide_says_what_full_auto_still_waits_for(stack: Stack) -> No
             "count in the deck and any edit of a description that has formatting, such as bold text, links "
             "or pictures" in page
         )
+        waits = page[page.index("<strong>Always waits for your press</strong>") :]
         assert (
-            "deleting a deck always wait for your press, and so does a held change, a change waiting for "
-            "another change first, one another app had a hand in, one that replaces another app's change, "
-            "or one that another app's waiting change would replace" in page
+            "deleting a deck, a held change, a change waiting for another change first, a change another "
+            "app had a hand in, a change that replaces another app's change and a change that another "
+            "app's waiting change would replace.</li>" in waits[: waits.index("</ul>")]
         )
         assert "applies the rest too" not in page
     finally:

@@ -131,27 +131,33 @@ def break_points(value: str) -> str:
     return ui.whole_tokens(value, "/_.:?&=|-")
 
 
+LONG_TEXT = 8
+
+
 def copy_field(key: str, label: str, value: str, rows: int = 0) -> str:
     e = html.escape
+    lab = f"<label id='{key}-lab'>{e(label)}</label>"
+    button = (
+        f"<button type='button' class='btn small copybtn' data-copy='{key}' "
+        f"aria-describedby='{key}-status'>{icon('copy')} <span class='label'>Copy</span></button>"
+    )
     if rows:
-        box = (
+        above = rows >= LONG_TEXT
+        head = f"<div class='copyhead'>{lab}{button}</div>" if above else lab
+        field = (
+            f"{head}<div class='copyline'>"
             f"<pre id='{key}' class='copyval copytext' tabindex='0' role='textbox' aria-readonly='true' "
             f"aria-multiline='true' aria-labelledby='{key}-lab' data-value='{e(value)}'>"
-            f"{break_points(value)}</pre>"
+            f"{break_points(value)}</pre>{'' if above else button}</div>"
         )
-        lab = f"<label id='{key}-lab'>{e(label)}</label>"
     else:
-        box = (
-            f"<code id='{key}' class='copyval' style='--n:{len(value)}' tabindex='0' "
-            f"role='textbox' aria-readonly='true' aria-labelledby='{key}-lab' "
-            f"data-value='{e(value)}'>{break_points(value)}</code>"
+        field = (
+            f"{lab}<div class='copyline'><code id='{key}' class='copyval' style='--n:{len(value)}' "
+            f"tabindex='0' role='textbox' aria-readonly='true' aria-labelledby='{key}-lab' "
+            f"data-value='{e(value)}'>{break_points(value)}</code>{button}</div>"
         )
-        lab = f"<label id='{key}-lab'>{e(label)}</label>"
     return (
-        f"<div class='copyfield'>{lab}<div class='copyline'>{box}<button "
-        f"type='button' class='btn small copybtn' data-copy='{key}' "
-        f"aria-describedby='{key}-status'>{icon('copy')} <span "
-        f"class='label'>Copy</span></button></div><span class='sr-only' id='{key}-status' role='status' "
+        f"<div class='copyfield'>{field}<span class='sr-only' id='{key}-status' role='status' "
         "aria-live='polite'></span></div>"
     )
 
@@ -571,8 +577,8 @@ def _android(ctx: Context) -> Section:
         paras=(
             "The MTG Assistant Gateway app is the Android app for this gateway: the same pages as here, "
             "full screen, plus a phone-camera scan screen with torch brightness, zoom and exposure. It is "
-            "free, has no app store and no account of its own, and on first launch you type this "
-            "gateway's address.",
+            "free, isn't in any app store and needs no account of its own. When you first open it, type "
+            "this gateway's address.",
         )
     )
     app = ctx.app
@@ -787,6 +793,7 @@ INSTALL_CSS = (
     ".inst .actions .btn{overflow-wrap:normal;max-width:100%}"
     "@media (max-width:599.98px){.inst .actions .step-main{flex:1 1 100%;justify-content:center}}"
     ".inst .actions > .btn:only-child{flex:1 1 100%;justify-content:center}"
+    "@media (min-width:600px){.inst .setup .actions > .btn:only-child{flex:0 1 auto;margin-right:auto}}"
     ".inst .actions{container-type:inline-size}"
     "@container (max-width:7em){.inst .actions .btn{flex-wrap:wrap}}"
     ".inst :is(p,li) a:is(:not([class]),.mdaddr){color:var(--link);text-decoration:underline;"
@@ -804,13 +811,15 @@ INSTALL_CSS = (
     ".copyline{display:flex;flex-wrap:wrap;gap:.5rem;align-items:stretch}"
     ".copyline .btn{flex:1 0 auto;margin:0;justify-content:center}"
     ".copyline .copyval{flex:1000 1 clamp(0px,(var(--n,999) * 1ch + 1.6rem - 100%) * 1000,100%);"
-    "min-width:0;display:block;box-sizing:border-box;"
+    "min-width:0;display:block;margin:0;box-sizing:border-box;"
     "min-height:var(--ctl);align-content:center;padding:.55rem .75rem;border:1px solid var(--control-border);"
     "border-radius:var(--radius);background:var(--surface);color:var(--text);font-size:.95rem;"
     "line-height:1.45;overflow-wrap:break-word;white-space:normal}"
     ".copyline .copytext{flex-basis:100%;margin:0;align-content:start;white-space:pre-wrap;"
     "font-size:.9rem}"
     ".copyline:has(> .copytext) > .btn{flex-basis:100%}"
+    ".copyhead{display:flex;flex-wrap:wrap;gap:.25rem .5rem;align-items:center;margin:0 0 .3rem}"
+    ".copyhead label{flex:1 1 8em;min-width:0;margin:0}.copyhead .btn{flex:none;margin:0}"
     "@container (max-width:16em){.setup .copyfield{margin-left:-2.2rem}"
     ".copyline .copyval{padding-inline:.4rem}}"
     "@container (max-width:11em){.setup>li{flex-wrap:wrap}.setup>li>div{flex:1 1 100%}"

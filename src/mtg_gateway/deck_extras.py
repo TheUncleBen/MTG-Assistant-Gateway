@@ -169,10 +169,18 @@ def check_labels(deck: Deck) -> str:
     tags = ", ".join(deck.tags)
     size, low, high = _help_size(deck)
     size_ok = low <= size <= high
-    needs = f"needs {low} to {high}"
-    if not deck.format:
-        needs = "needs {} to {} in a Commander format, {} to {} in the others".format(
-            *actions.HELP_SIZE_COMMANDER, *actions.HELP_SIZE_OTHER
+    note = "" if size_ok else f" (needs {low} to {high})"
+    unset = ""
+    if not (deck.format or size_ok):
+        unset = ui.label("No format set", "red", "alert")
+        low, high = actions.HELP_SIZE_COMMANDER
+        size_ok = low <= size <= high
+        note = (
+            " (fits a Commander format)"
+            if size_ok
+            else " (needs {} to {} in a Commander format, {} to {} in the others)".format(
+                *actions.HELP_SIZE_COMMANDER, *actions.HELP_SIZE_OTHER
+            )
         )
     return (
         "<div class='dx-why' id='dx-help-why'>"
@@ -181,8 +189,9 @@ def check_labels(deck: Deck) -> str:
             "green" if tags else "red",
             "check" if tags else "alert",
         )
+        + unset
         + ui.label(
-            f"Size: {size} cards" + ("" if size_ok else f" ({needs})"),
+            f"Size: {size} cards{note}",
             "green" if size_ok else "red",
             "check" if size_ok else "alert",
         )

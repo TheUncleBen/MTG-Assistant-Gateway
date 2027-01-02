@@ -146,9 +146,13 @@
 
   var totop = document.querySelector(".gtop");
   if (totop) {
-    var seen = false;
+    var seen = false, narrow = window.matchMedia("(max-width:599.98px)"), edge = window.scrollY, rising = false;
     function onScroll() {
-      var want = window.scrollY > window.innerHeight;
+      var most = document.documentElement.scrollHeight - window.innerHeight;
+      var y = Math.max(0, Math.min(window.scrollY, most));
+      edge = rising ? Math.min(edge, y) : Math.max(edge, y);
+      if (Math.abs(y - edge) >= 24) { rising = y < edge; edge = y; }
+      var want = y > window.innerHeight && (rising || !narrow.matches);
       if (want !== seen) { seen = want; totop.classList.toggle("hide", !want); }
     }
     window.addEventListener("scroll", onScroll, { passive: true });

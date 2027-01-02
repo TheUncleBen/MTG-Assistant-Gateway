@@ -134,7 +134,7 @@ One deck:
   type as Archidekt does, any of the deck's categories, the maybeboard, or
   **New category…**), **Printing** (the set used last on this deck first)
   and **Finish**. **Add to deck** saves it to Archidekt at once, with
-  **Undo** on the message. "3 sol ring" starts at three copies. A
+  **Undo** on the message. `3 sol ring` starts at three copies. A
   category's own menu has **Add a card here**, which files the next cards
   there until you clear its chip.
 - **More ways to add** beside the box (in the ⋮ menu on a phone): **Paste a
@@ -533,9 +533,9 @@ Claude on the web, desktop and phone counts as one assistant, and so does ChatGP
   while you or your assistant are working.
 - **History** is your decks' timeline: the changes applied to them (restores
   among them), their snapshots and their tests, with chips for each. Your own
-  edits on the deck page, each within 10 minutes of the last with nothing else
-  changing the deck, share the snapshot taken before the first and are one
-  entry; their snapshots count apart from the others, so they never push out
+  edits on the deck page made less than 10 minutes apart, with nothing else
+  changing the deck in between, share one snapshot, taken before the first,
+  and are one entry; their snapshots count apart from the others, so they never push out
   the one from before an assistant's change. A test
   opens its report page, its one home; **Reports** is the list of every test
   run. A snapshot's details have **Test this version**, which tests the deck

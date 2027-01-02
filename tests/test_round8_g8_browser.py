@@ -175,6 +175,8 @@ def test_the_way_back_to_the_top_ends_with_the_column(screen, key: str, text: fl
     page = screen(TOOLS, key, text)
     page.evaluate("window.scrollTo(0, 1e6)")
     redrawn(page)
+    page.evaluate("window.scrollBy(0, -24)")
+    redrawn(page)
     got = page.evaluate(
         """() => [document.querySelector('.gtop'), [...document.querySelectorAll('.gturn .btn')].pop()]
         .map(e => e.getBoundingClientRect().right)"""
