@@ -58,6 +58,12 @@
     list: "<path d='M8 6h12M8 12h12M8 18h12'/><circle cx='4' cy='6' r='1' fill='currentColor'/>"
       + "<circle cx='4' cy='12' r='1' fill='currentColor'/><circle cx='4' cy='18' r='1' fill='currentColor'/>",
     user: "<circle cx='12' cy='8' r='4'/><path d='M4 21a8 8 0 0 1 16 0'/>",
+    card: "<rect x='5' y='2.5' width='14' height='19' rx='2'/><path d='M8.5 6h7v6h-7zM8.5 15.5h7M8.5 18h4'/>",
+    newtab: "<path d='M3 5h18v15H3zM3 9h18M12 11.5v6M9 14.5h6'/>",
+    moveto: "<path d='M3 5h6l2 2.5h10V20H3z'/><path d='M7.5 13.8h8.5M12.8 10.5l3.3 3.3-3.3 3.3'/>",
+    up: "<path d='M12 20V5M6 11l6-6 6 6'/>",
+    down: "<path d='M12 4v15M6 13l6 6 6-6'/>",
+    next: "<path d='M5 12h14M13 6l6 6-6 6'/>",
     pin: "<path d='M9 3h6l-1 6 4 4H6l4-4z'/><path d='M12 13v8'/>"
   };
   function icon(name) {
@@ -235,7 +241,7 @@
     b.setAttribute("aria-label", on ? name + " is on your watchlist" : "Watch " + name);
     b.title = on ? "On your watchlist" : "Watch " + name;
     b.textContent = "";
-    b.appendChild(icon(on ? "check" : "bookmark"));
+    b.appendChild(icon(on ? "check" : "eye"));
     b.appendChild(el("span", null, on ? "On your watchlist" : "Watch"));
   }
   var watchedNames = null, watchedAsked = false;
@@ -621,7 +627,7 @@
 
   function open(s, x, y) {
     var name = s.name || "";
-    var items = [item("Open card", "eye", s.onOpen)];
+    var items = [item("Open card", "card", s.onOpen)];
     if (s.onAdd) {
       items.push(item("Add to deck…", "plus", s.onAdd, { disabled: !!s.addDisabled, title: s.addDisabled }));
     } else if (s.addHref) {
@@ -630,7 +636,7 @@
     if (s.collect) items.push(item("Add to binder", "collection", function () { collect(name); }));
     if (s.watch) {
       if (s.watch.watched || isWatched(name)) items.push(link("On your watchlist", "check", "/watchlist?q=" + enc(name)));
-      else items.push(item("Watch this card", "bookmark", s.watch.onWatch, { focusBack: true }));
+      else items.push(item("Watch this card", "eye", s.watch.onWatch, { focusBack: true }));
       if (s.watch.onArt && window.MtgPrintPick) items.push(item("Printings…", "image", s.watch.onArt));
     }
     if (s.collect) items.push(item("Pin card", "pin", function () { pin(name); }));

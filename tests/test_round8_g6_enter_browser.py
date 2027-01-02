@@ -66,7 +66,8 @@ def test_enter_sends_nothing_where_a_box_has_two_fields(browser, rows, second: s
         pressed = """(second) => { const b = window.MtgBox, body = document.createElement('div');
           body.append(document.createElement('input'), document.createElement(second));
           window.__pressed = 0;
-          b.open({ title: 'Two', body, actions: [b.button('Save', 'primary', () => { window.__pressed++; })] }); }"""
+          b.open({ title: 'Two', body,
+            actions: [b.button('Save', 'primary', () => { window.__pressed++; })] }); }"""
         page.evaluate(pressed, second)
         field = box(page).locator("input").first
         field.press("Enter")

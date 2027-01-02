@@ -104,6 +104,7 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
   height:max(20px, 1.4286em);fill:none;stroke:currentColor; stroke-width:2;stroke-linecap:round}
 .mtgbox[data-locked=true] .bx{display:none}
 html .cardview .head h3{overflow-wrap:anywhere}
+html .cardview .acts > :is(a,button):not(.btn-outline-danger) > svg.i{color:var(--orange-text)}
 html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
 .mtgbox > h2{margin:0 0 .75rem;font-size:1.25rem}
 .mtgbox .body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:break-word;

@@ -246,7 +246,7 @@
           if (!r.ok) return failed(box, r, "“" + d.name + "” was not moved");
           done(box, r.notice || "moved", "“" + d.name + "” is moved on Archidekt.");
         });
-      }, { icon: "folder" });
+      }, { icon: "moveto" });
       box.setBody(tree);
       box.setActions([cancelButton(), ok]);
       mustPick(box, tree, ok, "The deck's folder could not be read. Pick the folder it goes to.");
@@ -482,19 +482,19 @@
   function deckItems(d) {
     var id = enc(d.id), items = [];
     var archidekt = "https://archidekt.com/decks/" + id;
-    items.push(link("Open", "eye", d.href));
-    if (!inApp()) items.push(link("Open in a new tab", "external", d.href, { ext: true }));
+    items.push(link("Open", "decks", d.href));
+    if (!inApp()) items.push(link("Open in a new tab", "newtab", d.href, { ext: true }));
     items.push(sep());
     items.push(item("Clone deck", "clone", function () { cloneDeck(d); }));
     items.push(link("Goldfish", "play", "/decks/" + id + "/goldfish"));
     items.push(item("Run test", "stats", function () { submitForm("/decks/" + id + "/report", {}, "Testing “" + d.name + "”…", true); }));
     if (d.own) {
       items.push(item("Rename…", "edit", function () { renameDeck(d); }));
-      items.push(item("Move to folder…", "folder", function () { moveDeck(d); }));
+      items.push(item("Move to folder…", "moveto", function () { moveDeck(d); }));
     }
     items.push(item("Export…", "download", function () { exportDeck(d); }));
     if (d.own && d.pkg) items.push(item("Add to a deck…", "package", function () { addPackageToDeck(d); }));
-    items.push(item("Compare with…", "layers", function () { compareDeck(d); }));
+    items.push(item("Compare with…", "swap", function () { compareDeck(d); }));
     if (!d.own) items.push(item("Bookmark", "bookmark", function () { bookmarkDeck(d); }));
     if (Menu.enabled()) items.push(item("Watch deck price", "eye", function () { watchDeck(d); }));
     if (d.own) items.push(link("Deck settings", "settings", "/decks/" + id + "/settings"));
@@ -592,7 +592,7 @@
           if (!r.ok) return failed(box, r, "The folder “" + f.name + "” was not moved");
           done(box, r.notice || "folder_moved", "The folder “" + f.name + "” is moved on Archidekt.");
         });
-      }, { icon: "folder" });
+      }, { icon: "moveto" });
       box.setBody(body);
       box.setActions([cancelButton(), ok]);
       mustPick(box, tree, ok, "The place of this folder could not be read. Pick the folder it goes to.");
@@ -616,7 +616,7 @@
         box.close();
         again();
       });
-    }, { icon: "folder" });
+    }, { icon: "moveto" });
     box.setActions([cancelButton(), move]);
     move.focus();
   }
@@ -724,12 +724,12 @@
     var id = enc(f.id);
     var items = [
       link("Open", "folder", f.href),
-      inApp() ? null : link("Open in a new tab", "external", f.href, { ext: true }),
+      inApp() ? null : link("Open in a new tab", "newtab", f.href, { ext: true }),
       sep(),
       item("New folder inside…", "plus", function () { newFolder(f.id, f.focus); }),
       item("Rename…", "edit", function () { renameFolder(f); })
     ];
-    if (!f.backup) items.push(item("Move to folder…", "folder", function () { moveFolder(f); }));
+    if (!f.backup) items.push(item("Move to folder…", "moveto", function () { moveFolder(f); }));
     items.push(item("Copy link", "link", function () { Menu.copyAndSay(location.origin + "/decks?folder=" + id, "Link copied."); }));
     items.push(link("Open on Archidekt", "external", "https://archidekt.com/folders/" + id, { ext: true }));
     if (!f.backup) {
@@ -882,7 +882,7 @@
     if (card) {
       var name = card.getAttribute("data-card");
       var W = window.MtgWatchlist;
-      var move = W && $("#w-move") ? item("Move to list…", "folder", function () { W.moveOne(tr, more || tr); }) : null;
+      var move = W && $("#w-move") ? item("Move to list…", "moveto", function () { W.moveOne(tr, more || tr); }) : null;
       Card.open(cardMenuBase(name, {
         onOpen: function () { card.click(); }, noWatch: true,
         before: [details, alert, move].filter(Boolean), after: remove ? [sep(), remove] : [], focus: card
@@ -892,7 +892,7 @@
     var title = $(".title .t", tr), open = wx ? $("a[href^='/decks/']", wx) : null;
     var name2 = title ? window.MtgPlain(title) : "Deck";
     var items = [];
-    if (open) items.push(link("Open", "eye", open.getAttribute("href")));
+    if (open) items.push(link("Open", "decks", open.getAttribute("href")));
     if (details) items.push(details);
     items.push(alert);
     if (remove) { items.push(sep()); items.push(remove); }
@@ -935,7 +935,7 @@
     var pick = $("input[name=pick]", tr);
     var name = window.MtgPlain($(".title .t", tr)) || "Change";
     var deck = tr.getAttribute("data-deck") || (pick && pick.getAttribute("data-group") !== "untied" ? pick.getAttribute("data-group") : "");
-    var items = [link("Review", "eye", review.getAttribute("href"))];
+    var items = [link("Review", "proposals", review.getAttribute("href"))];
     if (pick) {
       var risk = pick.getAttribute("data-risk") || "";
       var form = pick.form;
@@ -982,7 +982,7 @@
     var test = $("form.hy-test button", tr);
     var review = tr.getAttribute("data-review"), backup = tr.getAttribute("data-backup");
     var items = [];
-    if (details) items.push(link("Details", "eye", details.getAttribute("href")));
+    if (details) items.push(link("Details", "history", details.getAttribute("href")));
     if (review) items.push(link(restore || remake || test ? "The change it was taken before" : "Open the review page", "proposals", review));
     if (backup) items.push(link("Backup copy on Archidekt", "external", backup, { ext: true }));
     if (restore) items.push(item("Restore (review first)", "undo", function () { restore.click(); }));
@@ -1008,7 +1008,7 @@
     var name = window.MtgPlain($(".title .t a", tr)) || "Report";
     var deck = tr.getAttribute("data-deck") || ($(".title", tr) || tr).getAttribute("data-deck");
     var items = [
-      link("Open", "eye", href),
+      link("Open", "report", href),
       link("Play more games", "play", href + "#forge-more"),
       item("Copy as Markdown", "copy", function () {
         fetch(href + "/export.md", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.text() : Promise.reject(new Error(String(r.status))); })
@@ -1031,7 +1031,7 @@
     var open = $(".mm-acts button.cardlink", li);
     var items = [
       item(d && d.open ? "Hide what's saved" : "Show what's saved", d && d.open ? "vote-up" : "chev", function () { if (M) M.toggle(li); else if (d) d.open = !d.open; }),
-      open ? item("Open card", "eye", function () { Menu.whenClosed(function () { open.click(); }); }) : null,
+      open ? item("Open card", "card", function () { Menu.whenClosed(function () { open.click(); }); }) : null,
       M ? item("Ask your assistant to change it", "copy", function () { M.ask(li); }) : null,
       sep(),
       item("Remove…", "trash", function () {

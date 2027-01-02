@@ -61,7 +61,7 @@
         var href = row.getAttribute("href"), id = row.getAttribute("data-id");
         var items = [
           Menu.link("Open thread", "comment", href),
-          window.MtgNative ? null : Menu.link("Open in a new tab", "external", href, { ext: true }),
+          window.MtgNative ? null : Menu.link("Open in a new tab", "newtab", href, { ext: true }),
           Menu.item("Copy link", "link", function () {
             Menu.copyAndSay(location.origin + href, "Copied the thread's link.");
           }),

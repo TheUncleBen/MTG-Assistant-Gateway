@@ -311,7 +311,7 @@
       if (canWrite && me !== null && c.id && !(c.owner && c.owner.id === me)) {
         var btn = el("button", "btn-ghost vote");
         btn.type = "button";
-        if (window.MtgMenu) btn.appendChild(window.MtgMenu.icon("vote-up")); else btn.appendChild(document.createTextNode("▲ "));
+        if (window.MtgMenu) btn.appendChild(window.MtgMenu.icon("up")); else btn.appendChild(document.createTextNode("▲ "));
         var count = el("span", "n", String(c.points || 0));
         btn.appendChild(count);
         var mine = function () { return c.user_vote === 1; };
@@ -553,8 +553,8 @@
         if (does.edit) items.push(Menu.item("Edit…", "edit", function () { does.edit.click(); }));
         if (does.del) { items.push(Menu.sep()); items.push(Menu.item("Delete…", "trash", function () { does.del.click(); }, { danger: true })); }
       } else {
-        if (does.up) items.push(Menu.item(c.user_vote === 1 ? "Take back your vote" : "Vote up", "plus", function () { does.up.click(); }));
-        if (does.down) items.push(Menu.item(c.user_vote === 2 ? "Take back your vote" : "Vote down", "minus", function () { does.down(); }));
+        if (does.up) items.push(Menu.item(c.user_vote === 1 ? "Take back your vote" : "Vote up", "up", function () { does.up.click(); }));
+        if (does.down) items.push(Menu.item(c.user_vote === 2 ? "Take back your vote" : "Vote down", "down", function () { does.down(); }));
         if (reportBox) { items.push(Menu.sep()); items.push(Menu.item("Report comment…", "flag", function () { openReport(c.id, who, pg, box); })); }
       }
       Menu.open({ head: who + "'s comment", label: "Menu for " + who + "'s comment", items: items, focusBack: box }, x, y);
