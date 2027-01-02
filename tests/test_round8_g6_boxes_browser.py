@@ -8,7 +8,7 @@ from .test_alerts_center_browser import _alerts
 from .test_deck_categories import _give_categories
 from .test_row_menus_browser import BREWS, CONTENTS, DECK, FOLDER, JOB, box, browser, holds, pick, rows
 from .test_viewer_menus_printings_browser import answers, at, grow
-from .waits import expect, poll, redrawn, settled
+from .waits import expect, poll, redrawn, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -21,7 +21,7 @@ RENAME = re.compile(r".*/decks/api/decks/42/rename$")
 SECOND_BOX = """() => { const i = document.createElement('input'); i.id = 'second';
   window.MtgBox.open({ title: 'Second', body: i, actions: [] }); }"""
 LATER = "(e) => { setTimeout(() => e.click(), 0); }"
-TWICE = "() => { document.documentElement.style.fontSize = '200%'; }"
+TWICE = sized("() => { document.documentElement.style.fontSize = '200%'; }")
 INSIDE = """(sel) => { const e = document.querySelector(sel), b = e.closest('.body');
   const r = e.getBoundingClientRect(), p = b.getBoundingClientRect();
   return r.top >= p.top - 1 && r.bottom <= p.bottom + 1 && r.bottom <= innerHeight; }"""

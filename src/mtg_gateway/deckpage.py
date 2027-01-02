@@ -2831,7 +2831,7 @@ GOLDFISH_CSS = """
 .gf-controls .gf-size{flex:1 1 auto;order:2}
 .gf-controls .gf-size .cardsize{justify-content:space-between}
 @media (min-width:560px){
-  .gf-controls > button{flex:0 1 7.4em;min-width:max-content;justify-content:center;padding-inline:.5rem}
+  .gf-controls > button{flex:0 1 7.4em;min-width:max-content;justify-content:center}
   .gf-controls > .btn-primary{order:1}
   .gf-controls .gf-size .cardsize{justify-content:flex-end}
   @container gfhead (27em < width <= 37.5em){
@@ -2841,6 +2841,7 @@ GOLDFISH_CSS = """
       grid-template-columns:repeat(3,minmax(0,1fr))}
     .gf-controls:has(> [data-act=untap]:not([hidden])) > .gf-size{grid-column:span 2} }
   @container gfhead (max-width:27em){ .gf-controls > .btn-primary{order:-1;flex:1 1 100%} } }
+@media (min-width:560px) and (max-width:1279.98px){ .gf-controls > button{padding-inline:.5rem} }
 @media (min-width:560px) and (max-width:599.98px){ .gf-controls > button{flex-grow:1} }
 .gf-zone{background:var(--surface);border:1px solid var(--card-border);border-radius:var(--radius-panel);
   padding:1rem;margin:0 0 1rem;min-width:0}

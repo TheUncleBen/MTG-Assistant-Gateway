@@ -5,7 +5,7 @@ import pytest
 from .test_alerts_center_browser import _alerts
 from .test_row_menus_browser import browser, rows
 from .test_viewer_menus_printings_browser import at, grow
-from .waits import expect, redrawn, settled
+from .waits import expect, redrawn, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -133,7 +133,7 @@ def test_the_profile_picture_field_says_that_nothing_is_chosen(browser, rows) ->
 @pytest.mark.parametrize("width", [600, 673, 720, 800, 884])
 def test_the_filters_button_comes_before_the_link_to_the_other_search(browser, rows, width: int) -> None:
     with at(browser, rows, "/cards", width, 900) as page:
-        page.evaluate("() => { document.documentElement.style.fontSize = '200%'; }")
+        page.evaluate(sized("() => { document.documentElement.style.fontSize = '200%'; }"))
         redrawn(page)
         field, button, link = (
             page.locator(f".spanel .srow {s}").first.bounding_box() for s in (".search", ".sp-open", ".xlink")

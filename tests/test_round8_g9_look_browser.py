@@ -7,7 +7,7 @@ import pytest
 from .test_consent_browser import _chromium_or_skip, _launch
 from .test_overflow_sweep_browser import _seed, server
 from .ui_matrix import DISPLAYS, TEXT_SCALE
-from .waits import frame, open_page, still
+from .waits import frame, open_page, resize, still
 
 pytest.importorskip("playwright")
 
@@ -321,7 +321,7 @@ def test_no_line_of_the_start_of_card_search_holds_one_word(show, display: str) 
 @pytest.mark.parametrize("width", [600, 640, 655, 680, 700, 760])
 def test_add_template_and_delete_unused_stay_inside_their_form_in_a_window(show, width: int) -> None:
     page = show("/decks/50/settings", "laptop")
-    page.set_viewport_size({"width": width, "height": 800})
+    resize(page, {"width": width, "height": 800})
     page.evaluate(TEXT_SCALE, 2)
     still(page)
     frame(page)

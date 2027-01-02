@@ -7,14 +7,14 @@ import pytest
 from .test_kept_printpick_browser import answer, printing
 from .test_row_menus_browser import browser, rows
 from .test_viewer_menus_printings_browser import at, grow, show
-from .waits import expect, open_page, poll, redrawn, settled
+from .waits import expect, open_page, poll, redrawn, settled, sized
 
 pytest.importorskip("playwright")
 
 __all__ = ["browser", "rows"]
 
 PHONE = {"has_touch": True, "is_mobile": True}
-TWICE = "() => { document.documentElement.style.fontSize = '200%'; }"
+TWICE = sized("() => { document.documentElement.style.fontSize = '200%'; }")
 PRINTS = "**/scan/api/prints?*"
 PICK = """(more) => window.MtgPrintPick.open({ name: 'Sol Ring', finish: 'normal', onPick: () => {},
   onWatch: () => Promise.resolve(), ...more })"""

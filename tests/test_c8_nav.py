@@ -140,7 +140,10 @@ async def test_the_lists_live_in_binder_with_the_pins_among_them(member: Browser
     assert "<span>Archidekt lists</span></a></p>" in page and "<h1>Archidekt lists <span class='cn'>" in page
     assert "<a class='ui-cap' href='/account'>Account</a>" not in page
     hub = (await member.http.get("/account")).text
-    assert "<a class='yrow' href='/collection/lists'>" in hub and "<span class='lbl'>Lists</span>" in hub
+    assert (
+        "<a class='yrow' href='/collection/lists'>" in hub
+        and "<span class='lbl'>Archidekt lists</span>" in hub
+    )
     assert "href='/lists'" not in hub and "My lists" not in hub
     details = (await member.http.get("/account/details")).text
     lists = details.split("<details class='yrow' id='lists'>")[1].split("</details>")[0]

@@ -13,7 +13,7 @@ from .test_deck_category_as_picked_browser import _cats, _open
 from .test_deck_saves_as_sent_browser import NAME, Net
 from .test_fixall_g2_saves_browser import _all_picked, _bulk, _checked, _fresh, _lines, _pick, _state
 from .test_lost_answers_browser import EDIT, Lost, _list_of, _move, _quiet_saves, _step, _undo, lost
-from .waits import expect, open_page, poll
+from .waits import expect, open_page, poll, resize
 
 __all__ = ["lost"]
 
@@ -693,7 +693,7 @@ def test_the_edhplay_box_is_the_shared_box(lost: Lost) -> None:
 
 
 def test_the_filter_of_the_view_box_has_its_magnifier(lost: Lost) -> None:
-    lost.page.set_viewport_size({"width": 390, "height": 800})
+    resize(lost.page, {"width": 390, "height": 800})
     lost.page.locator(".viewbtn").click()
     sheet = lost.page.locator(".viewsheet")
     field = sheet.locator(".ui-search")

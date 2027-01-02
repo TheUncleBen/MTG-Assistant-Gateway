@@ -17,7 +17,7 @@ from .test_binder_release3 import _tags
 from .test_collection_page_browser import _seed as seed_binder
 from .test_kept_binder_hub_browser import chromium  # noqa: F401
 from .ui_matrix import DISPLAYS
-from .waits import frame, open_page, settled
+from .waits import frame, open_page, resize, settled
 
 pytest.importorskip("playwright")
 
@@ -548,7 +548,7 @@ def test_a_turned_phone_shows_the_binder_list_as_a_fresh_page_does(site: Any) ->
     with site("/collection?view=list", 360, zoom=200) as page:
         fresh, tall = high(page), page.viewport_size["height"]
     with site("/collection?view=list", 834, zoom=200) as page:
-        page.set_viewport_size({"width": 360, "height": tall})
+        resize(page, {"width": 360, "height": tall})
         settled(page)
         frame(page)
         assert high(page) == fresh

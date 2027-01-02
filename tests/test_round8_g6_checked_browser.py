@@ -9,7 +9,7 @@ from .test_round8_g6_boxes_browser import LATER, PHONE, SECOND_BOX, SETTINGS, TW
 from .test_round8_g6_drafts_browser import _menu, _said, _thread
 from .test_row_menus_browser import BREWS, DECK, FOLDER, box, browser, pick, rows
 from .test_viewer_menus_printings_browser import at, grow
-from .waits import expect, open_page, poll, quiet, redrawn, reload_page, resize, settled, still
+from .waits import expect, open_page, poll, quiet, redrawn, reload_page, resize, settled, sized, still
 
 pytest.importorskip("playwright")
 
@@ -241,7 +241,7 @@ def test_a_forum_number_keeps_a_gap_to_its_label(browser, rows, width: int) -> N
 @pytest.mark.parametrize("height", [640, 660])
 def test_a_box_that_scrolls_whole_keeps_its_buttons_in_view(browser, rows, height: int) -> None:
     with at(browser, rows, "/decks", 360, height, **PHONE) as page:
-        page.evaluate("() => { document.documentElement.style.fontSize = '28px'; }")
+        page.evaluate(sized("() => { document.documentElement.style.fontSize = '28px'; }"))
         pick(page, FOLDER, "New folder")
         box(page).locator(".acts button").first.wait_for()
         redrawn(page)

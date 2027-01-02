@@ -88,7 +88,7 @@ def test_account_rows_keep_label_and_value_apart_at_200_percent(chromium, server
         page.evaluate(ZOOMS[zoom])
         redrawn(page)
         rows = page.evaluate(ROWS)
-        assert [r["label"] for r in rows] == ["Lists", "Theme", "Layout"]
+        assert [r["label"] for r in rows] == ["Archidekt lists", "Theme", "Layout"]
         assert all(not r["overlap"] and r["fits"] and r["inside"] for r in rows), rows
         assert sideways(page) == 0
 

@@ -4,14 +4,14 @@ import pytest
 
 from .test_row_menus_browser import FOLDER, browser, pick, rows
 from .test_viewer_menus_printings_browser import at, grow
-from .waits import redrawn, resize, settled, still
+from .waits import redrawn, resize, settled, sized, still
 
 pytest.importorskip("playwright")
 
 __all__ = ["browser", "rows"]
 
 PHONE = {"has_touch": True, "is_mobile": True}
-TWICE = "() => { document.documentElement.style.fontSize = '200%'; }"
+TWICE = sized("() => { document.documentElement.style.fontSize = '200%'; }")
 OPEN = ".mtgbox[role=dialog]:not([hidden])"
 SAMPLE = """([body, acts]) => { const b = window.MtgBox, d = document.createElement('div');
   d.innerHTML = body;
