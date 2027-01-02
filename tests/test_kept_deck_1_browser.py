@@ -331,7 +331,7 @@ def test_custom_card_changes_are_sent_one_at_a_time_in_the_order_made(deck: Deck
 
 
 def test_a_custom_cards_menu_offers_no_category_lock_which_a_printed_card_has(deck: Deck) -> None:
-    lock = deck.page.get_by_role("menuitem", name="Lock categories")
+    lock = deck.page.get_by_role("menuitem", name="Lock categories…")
     deck.menu("Cultivate")
     expect(lock).to_have_count(1)
     deck.page.keyboard.press("Escape")

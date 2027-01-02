@@ -1987,7 +1987,10 @@ REPORT_PAGE_CSS = (
 .rv-page .ig-info > summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
 .rv-page .ig-info h3{margin-top:0;flex-basis:100%}
 .rv-page .ig-info .n{color:var(--text-muted);font-size:.9rem}
-.rv-page .ig-info .ig-meta{display:flex;align-items:center;gap:.1rem .6rem;min-width:0}
+.rv-page .ig-info .ig-meta{display:flex;flex-wrap:wrap;align-items:center;gap:.1rem .6rem;min-width:0}
+.rv-page .ig-info .ig-meta > .disc{flex:none}
+.rv-page.meta-below .ig-info :is(.ig-meta,.n){flex:1 1 100%}
+.rv-page.meta-below .ig-meta > .disc{margin-left:-4px}
 .rv-page .ig-blurb{margin:.25rem 0 .5rem;padding:10px 14px;border:1px solid var(--border);
   border-radius:var(--radius-panel);
   font-size:.92rem;line-height:1.45}

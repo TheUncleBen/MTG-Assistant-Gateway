@@ -61,7 +61,7 @@
         }, UNLOCK_MS);
         actions.push(ok);
       }
-      window.MtgBox.open({ title: "Undo this change?", body: node, actions: actions, wide: "brief", returnFocus: opener });
+      window.MtgBox.open({ title: "Undo this change?", body: node, actions: actions, returnFocus: opener });
     }).catch(function () {
       form.removeAttribute("data-undo-box");
       form.submit();

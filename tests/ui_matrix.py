@@ -829,6 +829,7 @@ CHECKS = (
     if (formSave && atEnd && (atFoot || atHead)) continue;
     if (atEnd && b.closest('#catform > .acts')) continue;
     if (atEnd && b.closest('.fm-why, .fm-links.end')) continue;
+    if (atEnd && b.matches('.toolbar.compact .controls > .viewbtn') && [...b.parentElement.children].filter(visible).length === 1) continue;
     if (atEnd) {
       const HOSTS = '.card, .mtgbox, [role=dialog], .sio-p';
       let host = b.closest(HOSTS);

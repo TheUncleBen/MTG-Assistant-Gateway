@@ -94,8 +94,9 @@
     }
     if (b.unfit) b.unfit();
     if (b.ears) b.ears.abort();
-    b.panel.classList.remove("flow", "one-scroll", "more-start", "more-end");
-    b.panel.style.maxHeight = b.body.style.maxHeight = "";
+    b.panel.classList.remove("flow", "pins", "one-scroll", "more-start", "more-end");
+    b.panel.style.removeProperty("--pin");
+    uncut(b);
     b.panel.querySelectorAll(".field-err").forEach(function (n) { n.hidden = true; });
     b.panel.querySelectorAll("[aria-invalid]").forEach(function (n) { n.removeAttribute("aria-invalid"); });
     b.scrim.inert = false;
@@ -150,6 +151,15 @@
       acts.classList.toggle("lone", all.length > line && (line < 2 || all.length % line === 1));
     });
   }
+  function uncut(b) { b.panel.style.maxHeight = b.body.style.maxHeight = b.body.style.marginBottom = ""; }
+  function pin(b) {
+    b.panel.style.removeProperty("--pin");
+    var acts = b.panel.querySelector(".acts"), long = $$("textarea", b.body).some(function (x) { return x.offsetParent !== null; });
+    if (!acts || !long || !acts.offsetHeight || !b.panel.classList.contains("flow")) return;
+    b.panel.classList.add("pins");
+    if (acts.offsetHeight > b.panel.clientHeight / 2) b.panel.classList.remove("pins");
+    else b.panel.style.setProperty("--pin", acts.offsetHeight + "px");
+  }
   var LINES = 5;
   function line(body) {
     var s = getComputedStyle(body);
@@ -159,13 +169,15 @@
     var s = scroller(b), row = node && node.closest("label, .field") || node;
     if (!s || !row || !b.body.contains(row)) return;
     var room = s.getBoundingClientRect(), at = row.getBoundingClientRect(), edge = 28;
-    if (at.height > room.height - 2 * edge) at = node.getBoundingClientRect();
-    var over = at.bottom - (room.bottom - edge);
+    var foot = parseFloat(b.panel.style.getPropertyValue("--pin")) || 0;
+    if (at.height > room.height - foot - 2 * edge) at = node.getBoundingClientRect();
+    var over = at.bottom - (room.bottom - foot - edge);
     if (over > 0) s.scrollTop += Math.min(over, Math.max(0, at.top - room.top - edge));
   }
   function show(b) {
-    bring(b);
     var s = scroller(b);
+    if (s === b.panel) s.scrollTop = 0;
+    else bring(b);
     b.at = s ? s.scrollTop : 0;
   }
   function moved(b) {
@@ -203,18 +215,21 @@
     if (s.clientHeight - less < LINES * line(b.body)) return;
     var tall = b.panel.getBoundingClientRect().height;
     s.style.maxHeight = Math.floor(s.getBoundingClientRect().height - less) + "px";
-    if (less > 1 && b.panel.getBoundingClientRect().height > tall - less / 2) s.style.maxHeight = "";
+    if (less <= 1 || b.panel.getBoundingClientRect().height <= tall - less / 2) return;
+    if (s === b.body) s.style.marginBottom = Math.ceil(parseFloat(getComputedStyle(s).marginBottom) + less) + "px";
+    else s.style.maxHeight = "";
   }
   function fit(b) {
     var panel = b.panel;
     if (!panel.isConnected) return;
     var size = window.innerWidth + "x" + window.innerHeight;
-    if (!b.used || b.size !== size) panel.style.maxHeight = b.body.style.maxHeight = "";
+    if (!b.used || b.size !== size) uncut(b);
     b.size = size;
     even(b);
-    panel.classList.remove("flow");
+    panel.classList.remove("flow", "pins");
     var body = panel.querySelector(".body");
     if (body && body.scrollHeight > body.clientHeight + 1 && body.clientHeight < LINES * line(body)) panel.classList.add("flow");
+    pin(b);
     var list = body && !panel.classList.contains("one-scroll") && body.querySelector(".pickm[open] .pickm-pop");
     if (list && list.scrollHeight > list.clientHeight + 1 && body.scrollHeight > body.clientHeight + 1) panel.classList.add("one-scroll");
     if (!b.used) { show(b); endInRow(b); show(b); }

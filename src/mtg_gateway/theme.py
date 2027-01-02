@@ -613,7 +613,6 @@ button.disc:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .ww-below{padding-bottom:var(--ctl,44px) !important;box-sizing:border-box}
 :has(> .ww-trail){position:relative}
 .stackhead .ww-trail.ww-trail{margin-right:-6px !important}
-html ul.folderlist .folder:has(> .ww-trail) > a{padding-right:.85rem}
 html ul.decklist.list .deck.tags-below > .kebab{top:var(--dots,50%)}
 html ul.decklist.list .deck.tags-below .tags{flex-basis:calc(100% + var(--ctl) - .25rem);
   margin-right:calc(.25rem - var(--ctl))}
@@ -1484,9 +1483,9 @@ html[data-card-size=l] ul.decklist.grid{--a:300px;--m:330px}
 html[data-card-size=s] ul.decklist{--deck-thumb:140px;--deck-letter:2rem}
 html[data-card-size=l] ul.decklist{--deck-thumb:220px}
 html[data-card-size=s] ul.folderlist.grid{
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,11.25rem),1fr))}
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,max(11.25rem,var(--name-room,0px))),1fr))}
 html[data-card-size=l] ul.folderlist.grid{
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,20.25rem),1fr))}
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,max(20.25rem,var(--name-room,0px))),1fr))}
 html[data-card-size=s] .cardgrid{--a:126px;--m:139px}
 html[data-card-size=l] .cardgrid{--a:227px;--m:250px}
 html[data-card-size=s] ul.collgrid{--ap:128px;--mp:141px;--a:max(var(--ap),6.3em);--m:max(var(--mp),6.4em)}
@@ -2530,6 +2529,17 @@ ICONS = {
     "home": "<path d='M3 11l9-7 9 7'/><path d='M5 10v10h14V10'/><path d='M10 20v-6h4v6'/>",
     "guide": "<path d='M4 5a2 2 0 0 1 2-2h5v17H6a2 2 0 0 0-2 2z'/>"
     "<path d='M20 5a2 2 0 0 0-2-2h-5v17h5a2 2 0 0 1 2 2z'/>",
+    "card": "<rect x='5' y='2.5' width='14' height='19' rx='2'/>"
+    "<path d='M8.5 6h7v6h-7zM8.5 15.5h7M8.5 18h4'/>",
+    "newtab": "<path d='M3 5h18v15H3zM3 9h18M12 11.5v6M9 14.5h6'/>",
+    "moveto": "<path d='M3 5h6l2 2.5h10V20H3z'/><path d='M7.5 13.8h8.5M12.8 10.5l3.3 3.3-3.3 3.3'/>",
+    "up": "<path d='M12 20V5M6 11l6-6 6 6'/>",
+    "down": "<path d='M12 4v15M6 13l6 6 6-6'/>",
+    "logout": "<path d='M11 4H4v16h7'/><path d='M9 12h12M17 8l4 4-4 4'/>",
+    "keyboard": "<rect x='2' y='6' width='20' height='12' rx='2'/>"
+    "<path d='M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9.5 14h5'/>",
+    "page": "<path d='M6 3h8l4 4v14H6z'/><path d='M14 3v4h4'/>",
+    "upload": "<path d='M12 15V4M7 9l5-5 5 5'/><path d='M4 20h16'/>",
     "refresh": "<path d='M20 12a8 8 0 1 1-2.3-5.7'/><path d='M20 4v5h-5'/>",
     "link": "<path d='M10 14a4 4 0 0 1 0-5.7l3-3a4 4 0 0 1 5.7 5.7l-1.5 1.5'/>"
     "<path d='M14 10a4 4 0 0 1 0 5.7l-3 3a4 4 0 0 1-5.7-5.7L6.8 11.5'/>",
