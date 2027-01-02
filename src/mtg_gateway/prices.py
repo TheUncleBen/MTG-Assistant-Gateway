@@ -1809,7 +1809,8 @@ class DailyJobs:
         if self.summaries is not None and self._last_day("summaries") != day:
             out["summaries"] = await self.summaries.send_due(day)
             await dbwait.settle()
-            self._mark("summaries", day, {"sent": out["summaries"]})
+            if not self.summaries.unsent:
+                self._mark("summaries", day, {"sent": out["summaries"]})
         return out
 
     async def loop(self) -> None:

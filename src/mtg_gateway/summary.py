@@ -32,6 +32,7 @@ class Summaries:
         self.prices = prices
         self.notifier = notifier
         self.public_url = public_url.rstrip("/")
+        self.unsent = 0
 
     def build(self, sub: str, period: str = "week") -> dict[str, Any]:
         if period not in PERIODS:
@@ -124,7 +125,7 @@ class Summaries:
         out["text"] = text(out)
         return out
 
-    async def send(self, sub: str, period: str) -> bool:
+    async def send(self, sub: str, period: str, *, ukey: str | None = None) -> bool:
         if self.notifier is None or not self.notifier.enabled:
             return False
         summary = self.build(sub, period)
@@ -134,9 +135,38 @@ class Summaries:
             push_title(summary),
             short_text(summary),
             "/account/details/notifications#summary",
+            ukey=ukey,
+        )
+
+    def _alert(self, sub: str, days: list[str]) -> dict[str, Any] | None:
+        keys = [_ukey(d) for d in days]
+        with self.db._lock:
+            row = self.db._conn.execute(
+                "SELECT id, title, message, read_at, dismissed_at FROM gateway_alerts WHERE sub = ? "
+                f"AND ukey IN ({','.join('?' * len(keys))}) ORDER BY id DESC LIMIT 1",
+                (sub, *keys),
+            ).fetchone()
+        return None if row is None else dict(row)
+
+    async def _delivered(self, sub: str, period: str, day: str) -> bool | None:
+        prefs = notify.prefs(self.db, sub)
+        made = self._alert(sub, [day])
+        if made is None:
+            ok = await self.send(sub, period, ukey=_ukey(day))
+            return True if ok else None if prefs["deliver"].get("summary", "push") != "push" else False
+        if made["read_at"] or made["dismissed_at"] or prefs["deliver"].get("summary", "push") != "push":
+            return None
+        return await self.notifier.publish(
+            prefs["ntfy_topic"],
+            made["title"],
+            made["message"],
+            f"/notifications/open/{made['id']}",
+            tags=notify.TAGS.get("summary", ""),
+            group=f"a-{made['id']}",
         )
 
     async def send_due(self, day: str) -> int:
+        self.unsent = 0
         if self.notifier is None or not self.notifier.enabled:
             return 0
         today = _dt.date.fromisoformat(day)
@@ -154,16 +184,27 @@ class Summaries:
                 last = r["summary_sent_day"]
                 if (last is None and today.weekday() != 0) or (last is not None and last >= monday):
                     continue
+                earlier = [(today - _dt.timedelta(days=n + 1)).isoformat() for n in range(today.weekday())]
+                if earlier and self._alert(r["sub"], earlier) is not None:
+                    continue
             period = "day" if r["summary_every"] == "daily" else "week"
             try:
-                ok = await self.send(r["sub"], period)
+                ok = await self._delivered(r["sub"], period, day)
             except Exception:
                 logger.exception("summary failed for one member")
+                self.unsent += 1
+                continue
+            if ok is False:
+                self.unsent += 1
                 continue
             with self.db.tx() as c:
                 c.execute("UPDATE notify_prefs SET summary_sent_day = ? WHERE sub = ?", (day, r["sub"]))
-            sent += ok
+            sent += bool(ok)
         return sent
+
+
+def _ukey(day: str) -> str:
+    return f"summary-{day}"
 
 
 def _day(day: str, today: str) -> str:

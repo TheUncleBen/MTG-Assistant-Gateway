@@ -1816,7 +1816,7 @@ class Database:
     def interrupted_to_read_back(self, since: int, limit: int = 20) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._conn.execute(
-                "SELECT id, owner_sub FROM proposals WHERE state = 'failed' AND kind = 'edit' "
+                "SELECT id, owner_sub FROM proposals WHERE state = 'failed' AND kind IN ('edit', 'restore') "
                 "AND snapshot_id IS NOT NULL AND COALESCE(applied_at, created_at) >= ? "
                 "AND json_extract(result_json, '$.error') = 'interrupted' "
                 "AND COALESCE(json_extract(result_json, '$.writes_started'), 1) != 0 "
