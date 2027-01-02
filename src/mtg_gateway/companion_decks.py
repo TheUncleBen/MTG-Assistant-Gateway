@@ -47,6 +47,7 @@ from .decks import (
     MAX_PENDING_PROPOSALS,
     DeckError,
     current_client,
+    details_in_json,
     is_pull,
     is_reload,
     may_have_changed,
@@ -786,7 +787,9 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
                     new_deck={"values": values, "error_html": new_deck_error_html(exc)},
                     status=400,
                 )
-            if (state.db.get_proposal(p["proposal_id"], sub) or {}).get("changes", {}).get("details"):
+            left_out = data.get("kind") == "json" and details_in_json(source)[1]
+            shown = (state.db.get_proposal(p["proposal_id"], sub) or {}).get("changes", {}).get("details")
+            if left_out or shown:
                 return RedirectResponse(f"/proposals/{p['proposal_id']}", status_code=303)
             return await apply_now(sub, p["proposal_id"], ok="created")
 
