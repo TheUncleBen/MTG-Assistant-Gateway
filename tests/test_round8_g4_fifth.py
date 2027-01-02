@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import json
 from typing import Any
 
@@ -287,6 +288,88 @@ async def test_the_finish_lookups_of_one_plan_have_a_limit(
     adds = [
         Change("add", c.name, set_code=c.set_code.lower(), collector_number=c.collector_number) for c in cards
     ]
-    made = await decks._own_finishes(sub, deck, adds)
+    with pytest.raises(DeckError) as err:
+        await decks._own_finishes(sub, deck, adds)
+    assert err.value.kind == "unavailable" and "Name the finish" in str(err.value)
     assert len(asked) == (1 if refused else 8)
-    assert sum(ch.finish == "Foil" for ch in made) == (0 if refused else 8)
+    if not refused:
+        for _ in range(2):
+            with contextlib.suppress(DeckError):
+                made = await decks._own_finishes(sub, deck, adds)
+        assert len(asked) == 20 and all(ch.finish == "Foil" for ch in made)
+
+
+WHERE = [("main", "Ramp", "Draw"), ("side", "Sideboard", "Maybeboard")]
+SLD = {"set_code": "sld", "collector_number": "1074"}
+
+
+async def only_etched(stack: Stack, token: str, zone: str, board: str) -> dict[str, Any]:
+    boards(stack, Maybeboard=False, Sideboard=False)
+    deck = stack.ark.decks[42]
+    deck["cards"] = [c for c in deck["cards"] if c not in own_rows(stack)]
+    add = {"action": "add", "name": "Sol Ring", "zone": zone}
+    first = await propose(stack, token, [{**add, **SLD, "finish": "etched", "category": board}])
+    await apply(stack, first["proposal_id"])
+    return add
+
+
+def nobody_answers(stack: Stack, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    asked: list[str] = []
+
+    async def silent(_wanted: Any) -> dict[Any, Any]:
+        return {}
+
+    async def busy(_token: str, name: str, **_more: Any) -> dict[str, Any]:
+        asked.append(name)
+        raise DeckError("unavailable", "busy")
+
+    decks = stack.gw.decks
+    decks._printings.clear()
+    monkeypatch.setattr(decks, "_made_as", silent)
+    monkeypatch.setattr(decks.client, "resolve_card", busy)
+    return asked
+
+
+@pytest.mark.parametrize(("zone", "a", "b"), WHERE)
+async def test_the_deck_itself_tells_the_finish_of_its_printing(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch, zone: str, a: str, b: str
+) -> None:
+    token = await linked_user(stack)
+    add = await only_etched(stack, token, zone, a)
+    own_rows(stack)[0]["card"]["options"] = ["Etched"]
+    with monkeypatch.context() as quiet:
+        asked = nobody_answers(stack, quiet)
+        changes = [{**add, **SLD, "quantity": 2, "category": b}, {**add, "category": a}]
+        made = await propose(stack, token, changes)
+    assert made["ok"] and not asked, made
+    assert ("new row" in made["diff"]) is (zone == "side"), made["diff"]
+    await apply(stack, made["proposal_id"])
+    ends = {c["categories"][0]: c["quantity"] for c in own_rows(stack)}
+    assert ends == ({a: 4} if zone == "main" else {a: 2, b: 2})
+
+
+@pytest.mark.parametrize(("zone", "a", "b"), WHERE)
+async def test_a_plan_never_names_a_row_it_does_not_know(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch, zone: str, a: str, b: str
+) -> None:
+    token = await linked_user(stack)
+    add = await only_etched(stack, token, zone, a)
+    own_rows(stack)[0]["card"].pop("options", None)
+    nobody_answers(stack, monkeypatch)
+    plain = [{**add, **SLD, "quantity": 2, "category": b}]
+    made = await propose(stack, token, plain)
+    assert not made["ok"] and made["message"] == (
+        "The finishes of “Sol Ring” (SLD 1074) can't be looked up right now, so this change can't tell which "
+        "row the copies go to. Name the finish (normal, foil or etched), or try again."
+    )
+    for sure in ({"finish": "etched"}, {"label": "Buy"}):
+        assert (await propose(stack, token, [{**plain[0], **sure}]))["ok"]
+
+
+async def test_a_new_row_needs_no_finish(stack: Stack, monkeypatch: pytest.MonkeyPatch) -> None:
+    token = await linked_user(stack)
+    await only_etched(stack, token, "side", "Sideboard")
+    own_rows(stack)[0]["card"].pop("options", None)
+    nobody_answers(stack, monkeypatch)
+    made = await propose(stack, token, [{"action": "add", "name": "Sol Ring", **SLD}])
+    assert made["ok"] and "Add 1 Sol Ring" in made["diff"]

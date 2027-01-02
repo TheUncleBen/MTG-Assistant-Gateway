@@ -776,7 +776,7 @@ def _lock_box(page, name: str):
     from .test_deck_extras_browser import _pick_card_item
 
     page.locator(f".deckview .row[data-card='{name}']").first.click(button="right")
-    _pick_card_item(page, "Lock categories")
+    _pick_card_item(page, "Lock categories…")
     box = page.locator("#lock")
     expect(box.locator("h2")).to_contain_text(name)
     return box
