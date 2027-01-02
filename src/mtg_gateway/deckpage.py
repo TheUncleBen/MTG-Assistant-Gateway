@@ -3868,7 +3868,7 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
 .deckview.stacks .c:not(:has(> .ph)):has(> .finish):not(:last-child){
   margin-bottom:max(0px,calc(var(--foil-mark) + 4px - var(--strip-spare,2%)))}
 .deckview.stacks .cards.fanned .c{--strip-spare:10%}
-@container (width >= 3rem){
+@container (width > 0px){
   html .deckview.stacks .stack .cards .c:has(> :is(.owned,.finish)){
     --mark-strip:max(12.2cqi,var(--foil-mark) + 4px);
     --mark-mid:calc(var(--name-low,17cqi + var(--mark-strip) + 4px) - 4px - var(--mark-strip) / 2)}

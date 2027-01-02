@@ -1451,7 +1451,7 @@ html .deckview.stacks .c:has(> .owned):not(:has(> :is(.finish,.tagdot))) > .ph{
     height:calc(12.2cqi / var(--shown))}
   html .deckview.stacks .c > .ph > .t > .nm{flex-basis:100%}
 }
-@container (3rem <= width < 5.9rem){
+@container (width < 5.9rem){
   html .deckview.stacks .stack .c:has(> .ph):not(:has(> :is(
     .qty:not([hidden]),.corner))) > :is(.owned,.finish){left:calc(6cqi + 4px)}
   html .deckview.stacks .stack .c:has(> .ph):has(> .owned):not(:has(> :is(
@@ -1465,10 +1465,6 @@ html .deckview .c:has(> .corner) > .ph{padding-top:calc(max(12cqi,34px) / var(--
 html .deckview.stacks .c:has(> .corner) > .ph{padding-top:3%}
 html .deckview.stacks .c:has(> .corner) > .ph > .t{padding-right:calc(30px / var(--shown))}
 html .deckview.stacks .c:has(> .corner) > .ph > .t::before{height:calc(34px / var(--shown))}
-@container (width < 3rem){
-  html .deckview.stacks .c:has(> .ph) > .owned{left:auto;right:8px;bottom:auto;top:8px}
-  html .deckview.stacks .c:has(> .ph):has(> .tagdot) > .owned{top:32px}
-  html .deckview.stacks .c:has(> .ph) > .finish{left:6px} }
 html .deckview.stacks > :not(.whole-span,.addcat){--stack:min(100%, max(calc(var(--stack-w,170px) * 1.1),
   var(--head-w,0px)));
   max-width:var(--stack);margin-left:0}
