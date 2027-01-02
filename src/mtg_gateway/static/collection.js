@@ -19,7 +19,7 @@
   }
   var unsure = {};
   function waiting(button) { return Object.keys(unsure).some(function (id) { return unsure[id] === button; }); }
-  function holds(notice) { return $$("button", notice).some(waiting); }
+  function holds(notice) { return $$("button", notice).some(function (b) { return b.saveId || waiting(b); }); }
   function strip(text, kind, actions, about) {
     if (!notes) { say(text); return null; }
     var stack = $(".own-notes", notes);

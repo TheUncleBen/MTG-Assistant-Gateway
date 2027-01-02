@@ -309,3 +309,34 @@ def test_n59_a_long_tag_breaks_inside_its_card(full: Any, width: int, zoom: int)
             )
             beside = t["nm"]["top"] < t["pic"]["bottom"]
             assert not beside or zoom == 100 or tick["x"] >= t["pic"]["right"] - 1, t
+
+
+@pytest.mark.parametrize("width", [360, 834, 984, 1280])
+def test_n65_an_own_list_keeps_air_and_its_own_press_area_at_large_text(lists: Any, width: int) -> None:
+    with lists("/binder", width, zoom=200) as page:
+        row = page.locator(".bn-lib .yrow.wlrow").first
+        box, link = row.bounding_box(), row.locator("a.lbl").bounding_box()
+        assert link["y"] >= box["y"] - 1
+        assert link["y"] + link["height"] <= box["y"] + box["height"] + 1, (link, box)
+        air = row.evaluate(
+            "e => { const g = document.createRange(); g.selectNodeContents(e.querySelector('a.lbl > span'));"
+            " const w = g.getBoundingClientRect(), r = e.getBoundingClientRect();"
+            " return Math.min(w.top - r.top, r.bottom - w.bottom); }"
+        )
+        assert air >= 8, air
+
+
+def test_n59_no_fact_breaks_inside_a_word_at_the_largest_text(full: Any) -> None:  # noqa: F811
+    with full("/collection?view=grid", 360, zoom=250) as page:
+        page.set_viewport_size({"width": 320, "height": 800})
+        frame(page)
+        torn = page.evaluate(
+            """() => [...document.querySelectorAll('ul.collgrid .ty')].flatMap(t => {
+              const w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
+              const out = [], g = document.createRange();
+              while (w.nextNode()) for (const m of w.currentNode.data.matchAll(/[^\\s\u00a0]+/g)) {
+                g.setStart(w.currentNode, m.index); g.setEnd(w.currentNode, m.index + m[0].length);
+                if (new Set([...g.getClientRects()].map(q => Math.round(q.top))).size > 1) out.push(m[0]); }
+              return out; })"""
+        )
+        assert torn == [], torn

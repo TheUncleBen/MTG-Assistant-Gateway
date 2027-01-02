@@ -1345,7 +1345,7 @@ def custom_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str, afte
 
 
 ADD_DEFAULT_CATEGORY = "The deck's default"
-ADD_CUSTOM_NOTE = "Without a category Archidekt picks one. The deck is read back to check."
+ADD_CUSTOM_NOTE = "With the deck's default, Archidekt chooses the category. The deck is read back to check."
 
 
 def custom_add_box(csrf: str, st: dict[str, Any]) -> str:

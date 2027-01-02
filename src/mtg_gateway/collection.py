@@ -3313,7 +3313,8 @@ main.wrap{container-name:binder}
     html:not([data-card-size=l]) ul.collgrid .meta :is(.name,.ty,.pr){max-width:100cqw}
     html:not([data-card-size=l]) ul.collgrid .meta > .tagrow{width:0;min-width:100%}
     html:not([data-card-size=l]) ul.collgrid .nm .chk{margin-left:0}
-    html:not([data-card-size=l]) ul.collgrid .meta > .ty{grid-column:2 / -1;grid-row:2;min-height:0}
+    html:not([data-card-size=l]) ul.collgrid .meta > .ty{grid-column:2 / -1;grid-row:2;min-height:0;
+      overflow-wrap:normal}
     html:not([data-card-size=l]) ul.collgrid .meta > .ty::before{content:"";float:right;
       width:var(--ctl-icon);height:calc((44px + 1.3em) / 2);margin-left:.25rem}
     html:not([data-card-size=l]) ul.collgrid .nm:not(.roomy) .name{

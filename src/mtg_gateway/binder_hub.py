@@ -702,9 +702,11 @@ CSS = """
 .bn-lib .ygrp .rows{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(51px,auto)}
 .bn-lib .yrow.wlrow{--yrow-end:.25rem;gap:.5rem}
 .bn-lib .yrow.wlrow a.lbl{display:flex;align-items:center;gap:.8rem;flex:1 1 auto;min-width:0;
-  min-height:var(--ctl);margin-block:-.45rem;
+  min-height:var(--ctl);
   color:inherit;text-decoration:none}
-.bn-lib .yrow.wlrow > .bn-dd{margin-block:-.45rem}
+@container (max-width:28em){
+  .bn-lib .yrow.wlrow > :is(a.lbl,.bn-dd){margin-block:-.45rem}
+  .bn-lib .yrow.wlrow > a.lbl > span{padding-block:.45rem} }
 .bn-lib .yrow.wlrow a.lbl svg.i{width:max(20px,1.4em);height:max(20px,1.4em);flex:none;
   color:var(--orange-text)}
 .bn-lib .yrow.wlrow a.lbl span{min-width:0;overflow-wrap:break-word}

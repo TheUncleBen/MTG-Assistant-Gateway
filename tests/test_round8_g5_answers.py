@@ -203,6 +203,10 @@ def test_e3_an_undo_without_an_answer_keeps_its_button(site: Any) -> None:  # no
         again = page.locator("#col-notes .notice", has_text=name).locator("button", has_text="Undo")
         again.wait_for(timeout=20000)
         page.unroute("**/collection/api/**")
+        other = page.locator("ul.colllist > li[data-id]").first
+        other.evaluate("(e, n) => { e.querySelector('input[name=name]').value = n; }", name)
+        other.locator("button[value=inc]").click()
+        settled(page)
         again.click()
         page.locator(".toast .msg", has_text=f"“{name}” is back").wait_for()
         assert len(s.ark.collections["alice"]) == held + 1

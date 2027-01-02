@@ -18,7 +18,10 @@ SOURCE = Path(lists_page.__file__).parent
 def test_the_words_other_parts_of_the_round_asked_for() -> None:
     kept = (SOURCE / "lists_page.py").read_text()
     assert "just before" not in kept and "as they were before" in kept and "custom card ID, as" not in kept
-    assert "Without a category Archidekt picks one" in kept and "Clear categories" in kept
+    assert (
+        "With the deck's default, Archidekt chooses the category. The deck is read" in kept
+        and "Clear categories" in kept
+    )
     assert "Cards you add here go to your binder." in Path(collection.__file__).read_text()
     assert binder_hub._defaults_words({"drop": 10, "rise": 20}) == "Alerts: 10% below · 20% above"
     table = watchlist_page.table_html([{"day": "2027-01-01", "price": 1.5}] * 2, "usd", "Opt")
