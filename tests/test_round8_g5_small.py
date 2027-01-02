@@ -17,7 +17,7 @@ from .test_kept_binder_hub_browser import chromium  # noqa: F401
 from .test_round8_g5_browser import _custom
 from .test_round8_g5_looks import LONG, _one, _opener, _rects, _watch
 from .test_round8_g5_looks import site as full  # noqa: F401
-from .waits import frame, settled
+from .waits import frame, resize, settled
 
 
 @pytest.fixture(scope="module")
@@ -283,7 +283,7 @@ def test_n59_a_large_card_and_a_wide_page_keep_the_words_below(full: Any) -> Non
 @pytest.mark.parametrize("width", [320, 360, 412])
 def test_n59_two_cards_side_by_side_keep_their_whole_width(full: Any, width: int) -> None:  # noqa: F811
     with full("/collection?view=grid", 360 if width == 320 else width) as page:
-        page.set_viewport_size({"width": width, "height": 800})
+        resize(page, {"width": width, "height": 800})
         frame(page)
         ends = page.evaluate(
             "() => [...document.querySelectorAll('ul.collgrid > li.cc')].map(t => "
@@ -328,7 +328,7 @@ def test_n65_an_own_list_keeps_air_and_its_own_press_area_at_large_text(lists: A
 
 def test_n59_no_fact_breaks_inside_a_word_at_the_largest_text(full: Any) -> None:  # noqa: F811
     with full("/collection?view=grid", 360, zoom=250) as page:
-        page.set_viewport_size({"width": 320, "height": 800})
+        resize(page, {"width": 320, "height": 800})
         frame(page)
         torn = page.evaluate(
             """() => [...document.querySelectorAll('ul.collgrid .ty')].flatMap(t => {

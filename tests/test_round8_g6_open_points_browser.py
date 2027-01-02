@@ -6,7 +6,7 @@ from .test_round8_g6_boxes_browser import BREWS, DECK, box, pick
 from .test_round8_g6_cards_browser import PHONE
 from .test_row_menus_browser import browser, rows
 from .test_viewer_menus_printings_browser import at, grow, picker, site
-from .waits import redrawn, resize, settled, still
+from .waits import redrawn, resize, settled, sized, still
 
 __all__ = ["browser", "rows", "site"]
 
@@ -65,7 +65,7 @@ def test_a_field_shows_all_its_text_where_the_whole_box_scrolls(browser, rows, w
 @pytest.mark.parametrize("size", ["32px", "36px"])
 def test_the_delete_box_opens_at_its_title_at_very_large_text(browser, rows, size: str) -> None:
     with at(browser, rows, BREWS, 360, 780, **PHONE) as page:
-        page.evaluate("(size) => { document.documentElement.style.fontSize = size; }", size)
+        page.evaluate(sized("(size) => { document.documentElement.style.fontSize = size; }"), size)
         pick(page, DECK, "Delete")
         box(page).locator("#mb-typed").wait_for()
         redrawn(page)

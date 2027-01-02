@@ -253,7 +253,6 @@ SETTINGS_CSS = """
   .ds #catform:has(.ds-save[hidden]):has(> .ds-unused) > .acts.ds-unused{flex:1 1 100%}}
 .ds .ds-pkg h2{display:flex;align-items:center;gap:.5rem}
 .ds .ds-pkg h2 svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
-.mtgbox.ds-tplbox .body p + .tree{margin-top:.5rem}
 .mtgbox.ds-tplbox .body .tree ~ p{margin-top:.75rem}
 """
 
