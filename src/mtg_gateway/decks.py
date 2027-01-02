@@ -2198,7 +2198,8 @@ def categories_left_out(deck: Deck, changes: list[Change]) -> list[str]:
 
 def left_out_said(names: list[str]) -> str:
     if len(names) == 1:
-        return f"“{names[0]}” is already in the deck, so it stays where it is and the category given is left out."
+        said = "is already in the deck, so it stays where it is and the category given is left out."
+        return f"“{names[0]}” {said}"
     return (
         f"{_quoted_few(names)} are already in the deck, so they stay where they are and the categories given "
         "are left out."
@@ -7098,12 +7099,16 @@ class DeckService:
             row.get("state") == "failed"
             and (
                 (kind == "edit" and (result.get("sent_entries") or result.get("answer_lost")))
-                or (kind == "restore" and (may_have_changed(result) or result.get("deck_written")))
+                or (kind == "restore" and may_have_changed(result))
                 or (kind in ("edit", "restore") and cut_off in ("may", "part"))
             )
             and cut_off not in ("all", "none")
             and result.get("snapshot_id")
             and not result.get("rest_proposal_id")
+            and (
+                kind != "restore"
+                or self.db.has_snapshot(str(row["changes"].get("snapshot_id")), row["owner_sub"])
+            )
         )
 
     async def propose_rest(self, sub: str, proposal_id: str) -> dict[str, Any]:
@@ -7998,7 +8003,7 @@ class DeckService:
                     continue
                 card, qty = entry.get("cardid"), entry["modifications"]["quantity"]
                 k = key(card, entry.get("categories"))
-                if spare[card] >= qty if not entry.get("categories") else have[k] > 0:
+                if spare[card] >= qty and (have[k] > 0 or not entry.get("categories")):
                     have[k] -= 1
                     spare[card] -= qty
                 else:
@@ -9095,7 +9100,15 @@ class DeckService:
             except DeckError as exc:
                 payload, stuck = [], [_sentence(exc).rstrip(".")]
         if payload:
-            await self._send(sub, deck.id, payload, progress)
+            try:
+                await self._send(sub, deck.id, payload, progress)
+            except DeckError as exc:
+                if not (saved := progress.get("categories_saved")):
+                    raise
+                done = ", ".join(f"“{n}”" for n in saved)
+                raise DeckError(
+                    exc.kind, f"{_sentence(exc)} Categories saved before it stopped: {done}.", **exc.extra
+                ) from exc
         reviewed = {
             r.get("id")
             for r in row.get("rows") or []
@@ -14156,11 +14169,22 @@ def _csv_settings(cats: list[str], marks: list[str]) -> dict[str, Any]:
     return {**({} if counts else {"in_deck": False}), **_with_settings(cats, settings)}
 
 
+def _json_read(text: str) -> Any:
+    try:
+        data = json.loads(text)
+        whole = json.dumps(data, ensure_ascii=False)
+    except RecursionError as exc:
+        raise ValueError("it is nested too deeply") from exc
+    if re.search("[\ud800-\udfff]", whole):
+        return json.loads(whole.encode("utf-8", "replace"))
+    return data
+
+
 def cards_from_json(text: str) -> list[dict[str, Any]]:
     if len(text) > 4_000_000:
         raise DeckError("invalid", "Deck JSON larger than 4 MB.")
     try:
-        data = json.loads(text)
+        data = _json_read(text)
     except ValueError as exc:
         raise DeckError("invalid", f"Deck JSON could not be read: {refusals.sentence(exc)}") from exc
     rows = data.get("cards") if isinstance(data, dict) else data
@@ -14228,7 +14252,7 @@ _card_seq = card_seq_of
 
 def _deck_in_json(json_text: str | None) -> dict[str, Any]:
     try:
-        data = json.loads(json_text or "null")
+        data = _json_read(json_text or "null")
     except ValueError:
         return {}
     return data if isinstance(data, dict) else {}

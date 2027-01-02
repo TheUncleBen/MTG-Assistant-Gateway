@@ -273,3 +273,53 @@ def test_a_land_in_two_printings_is_added_before_any_is_taken_off(stack: Stack) 
         c["id"] = c["card"]["id"] = 92000 + n
     payload, _lines = restore_rows(parse_deck(body), parse_deck(now))
     assert [e["action"] for e in payload] == ["add", "add", "remove", "remove"]
+
+
+async def stopped(stack: Stack, step: int, snapshot: str) -> str:
+    decks, sub = stack.gw.decks, stack.h.idp.user["sub"]
+    made = await decks.propose_restore(sub, snapshot)
+    usual, _seen = stop_at(stack, step, False)
+    with pytest.raises(DeckError):
+        await apply(stack, made["proposal_id"])
+    stack.ark.transport.handler = usual
+    return made["proposal_id"]
+
+
+async def test_the_version_stays_while_its_rest_is_open(stack: Stack) -> None:
+    _token, snapshot, want = await reprinted(stack, 3)
+    db, sub = stack.gw.db, stack.h.idp.user["sub"]
+    pid = await stopped(stack, 4, snapshot)
+    with db.tx() as c:
+        c.execute("DELETE FROM job_runs")
+        db._prune_snapshots(c, 1)
+    assert db.has_snapshot(snapshot, sub)
+    await go_on(stack, pid, want, False)
+
+
+async def test_no_rest_is_offered_once_the_version_is_deleted(stack: Stack) -> None:
+    _token, snapshot, _want = await reprinted(stack, 3)
+    db, sub = stack.gw.db, stack.h.idp.user["sub"]
+    pid = await stopped(stack, 4, snapshot)
+    with db.tx() as c:
+        c.execute("DELETE FROM snapshots WHERE id = ?", (snapshot,))
+    assert not stack.gw.decks.describe(sub, pid).get("rest_offered")
+
+
+@pytest.mark.parametrize(("step", "offered"), [(0, False), (2, True)])
+async def test_a_refused_restore_says_what_was_saved(stack: Stack, step: int, offered: bool) -> None:
+    _token, snapshot, _want = await reprinted(stack, 3)
+    decks, sub = stack.gw.decks, stack.h.idp.user["sub"]
+    made = await decks.propose_restore(sub, snapshot)
+    usual, seen = stack.ark.transport.handler, [0]
+
+    def refused(req: httpx.Request) -> httpx.Response:
+        seen[0] += of_deck(req)
+        if of_deck(req) and seen[0] == step + 1:
+            return httpx.Response(400, json={"detail": "no"})
+        return usual(req)
+
+    stack.ark.transport.handler = refused
+    with pytest.raises(DeckError) as told:
+        await apply(stack, made["proposal_id"])
+    assert bool(decks.describe(sub, made["proposal_id"]).get("rest_offered")) is offered
+    assert ("Categories saved before it stopped: “Ramp”, “Draw”." in str(told.value)) is offered
