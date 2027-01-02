@@ -2,11 +2,34 @@
   "use strict";
   var RESET_MS = 10000;
   var LONG_RESET_MS = 120000;
+  var held = new WeakMap();
 
   function measureAgain(label) {
     document.dispatchEvent(new CustomEvent("mtg:short-words", { detail: [label] }));
   }
+  function hold(button) {
+    var row = button.parentElement ? button.parentElement.children : [button], kept = [];
+    for (var i = 0; i < row.length; i++) {
+      if (!row[i].matches("button, .btn") || !row[i].getClientRects().length) continue;
+      var box = row[i].getBoundingClientRect();
+      kept.push({ b: row[i], w: box.width, h: box.height, minW: row[i].style.minWidth, minH: row[i].style.minHeight });
+    }
+    kept.forEach(function (k) { k.b.style.minWidth = k.w + "px"; k.b.style.minHeight = k.h + "px"; });
+    held.set(button, kept);
+    return function () {
+      return kept.some(function (k) {
+        var now = k.b.getBoundingClientRect();
+        return now.width > k.w + 1 || now.height > k.h + 1;
+      });
+    };
+  }
+  window.MtgHold = hold;
+  function unhold(button) {
+    (held.get(button) || []).forEach(function (k) { k.b.style.minWidth = k.minW; k.b.style.minHeight = k.minH; });
+    held.delete(button);
+  }
   function unbusy(button) {
+    unhold(button);
     button.removeAttribute("aria-busy");
     if (button.dataset.busyRestore !== undefined) {
       button.disabled = false;
@@ -44,8 +67,9 @@
     }
     if (!label) return;
     button.dataset.busyRestore = label.textContent;
+    var grown = hold(button);
     label.textContent = text;
-    measureAgain(label);
+    if (grown()) measureAgain(label);
     setTimeout(function () { button.disabled = true; }, 0);
   }
 
