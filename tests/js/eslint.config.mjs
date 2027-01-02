@@ -95,8 +95,7 @@ export const judged = {
     "no-undef s"
   ],
   "tests/test_nav_round2.py": [
-    "no-undef barEnd",
-    "no-undef pad"
+    "no-undef barEnd"
   ],
   "tests/test_no_code_comments.py": [
     "parse /* eslint-disable no-var */"
