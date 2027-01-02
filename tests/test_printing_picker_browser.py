@@ -334,7 +334,7 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
         assert not any(c.startswith(("YMID", "FUT", "STA")) for c in codes), codes
         assert "2 digital-only or preview printings hidden." in page.locator(".ppstatus").inner_text()
         cur = page.locator(".printpick .pptile.current")
-        assert cur.count() == 1 and "CMR #472" in cur.inner_text() and "Current" in cur.inner_text()
+        assert cur.count() == 1 and "CMR #472" in cur.inner_text() and "In the deck now" in cur.inner_text()
         assert (
             "Commander Legends" in cur.inner_text()
             and "Normal" in cur.inner_text()

@@ -198,4 +198,4 @@ async def test_the_scripts_carry_the_icons_their_buttons_ask_for(member: Browser
     menu = (await member.http.get("/static/cardmenu.js")).text
     assert '"vote-up": "<path d=\'M6 15l6-6 6 6\'/>"' in menu
     social = (await member.http.get("/static/social.js")).text
-    assert 'icon("vote-up")' in social and 'icon("plus")' not in social
+    assert 'icon("up")' in social and 'icon("vote-up")' not in social and 'icon("plus")' not in social

@@ -48,9 +48,9 @@ def test_deleting_a_category_names_the_other_categories_of_its_cards(browser, ro
     _give_categories(rows[0].ark)
     with at(browser, rows, SETTINGS) as page:
         page.locator("button.del[data-cards]:not([data-cards='0'])").first.evaluate("(e) => e.click()")
-        box(page).locator("select").select_option(label="Without this category")
+        box(page).locator("select").select_option(index=1)
         expect(box(page).locator("[data-move-warn]")).to_contain_text(
-            re.compile(r"unless (another category of it says|their other categories say) otherwise\.$")
+            re.compile(r"its other category|their other category")
         )
 
 

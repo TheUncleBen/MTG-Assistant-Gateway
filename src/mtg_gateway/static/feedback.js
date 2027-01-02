@@ -348,7 +348,7 @@
       ph.innerHTML = "<span class='t'><span class='nm'></span></span>";
       words = ph.querySelector(".nm");
     }
-    words.textContent = name || "Image unavailable";
+    words.textContent = img.hasAttribute("data-no-name") ? "Image unavailable" : name || "Image unavailable";
     if (decorative) {
       ph.setAttribute("aria-hidden", "true");
     } else {
@@ -526,7 +526,9 @@
   var EVEN_ROWS = ".banner .controls .primary, .ui-head.phead > .acts, .rv-page .rv-acts, .rv-page .ig-actions.two, .mm-acts, .spanel .srow, .spanel .colors .in, .gf-controls, main form.bn-tools, .statctl > .ui-chips, [data-even-rows]";
   function rowItems(row) {
     var out = [];
-    Array.prototype.forEach.call(row.children, function (c) {
+    var kids = Array.prototype.slice.call(row.children);
+    if (row.matches(".turned")) kids.sort(function (a, b) { return a.__place - b.__place; });
+    kids.forEach(function (c) {
       var cs = getComputedStyle(c);
       if (cs.display === "contents") { out = out.concat(rowItems(c)); return; }
       if (cs.display === "none" || cs.position === "absolute" || cs.position === "fixed" || !c.getClientRects().length) return;

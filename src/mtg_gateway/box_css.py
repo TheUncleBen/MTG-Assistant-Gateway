@@ -104,6 +104,7 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
   height:max(20px, 1.4286em);fill:none;stroke:currentColor; stroke-width:2;stroke-linecap:round}
 .mtgbox[data-locked=true] .bx{display:none}
 html .cardview .head h3{overflow-wrap:anywhere}
+html .cardview .acts > :is(a,button):not(.btn-outline-danger) > svg.i{color:var(--orange-text)}
 html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
 .mtgbox > h2{margin:0 0 .75rem;font-size:1.25rem}
 .mtgbox .body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:break-word;
@@ -216,11 +217,14 @@ html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
 .mtgbox .boxnote{margin:.75rem 0 0}
 .mtgbox .acts{display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:.5rem;margin-top:1rem}
 .mtgbox .acts > :is(button,.btn){flex:0 1 var(--even,auto);justify-content:center}
+.turned.turned.turned.turned{flex-wrap:wrap}
+.turned.turned.turned.turned > *{order:0}
 .mtgbox .acts.measure > :is(button,.btn){flex:none!important;width:max-content!important}
 .mtgbox .acts > :not(button,.btn,form,.dx-gap){order:1;flex:1 1 100%}
 .mtgbox .acts:empty{display:none}
 .mtgbox .acts.lone > :is(button,.btn){flex-grow:1}
-.mtgbox .acts.lone > :is(button,.btn):last-child{flex-basis:100%}
+.mtgbox .acts.lone:not(.turned) > :is(button,.btn):last-child,
+.mtgbox .acts.lone.turned > :is(button,.btn):first-child{flex-basis:100%}
 .mtgbox .acts button,.mtgbox .acts .btn{margin:0;max-width:100%;overflow-wrap:anywhere}
 .mtgbox .acts svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);fill:none;stroke:currentColor;
   stroke-width:2}
@@ -244,9 +248,6 @@ html .cardview :is(.info,.acts,.box) > .notice{margin-block:0}
     padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))}
   .mtgbox-scrim > .mtgbox{transform:translateY(100%)}
   .mtgbox-scrim.in > .mtgbox{transform:none}
-  .mtgbox.wide:not(.brief){height:calc(100vh - var(--tab-room,0px) - var(--bar-room,60px));
-    height:calc(100dvh - var(--tab-room,0px) - var(--bar-room,60px))}
-  #newdeck.mtgbox.wide,#newpkg.mtgbox.wide{height:auto;border-radius:var(--radius-box) var(--radius-box) 0 0}
   .mtgbox .acts{justify-content:stretch}
   .mtgbox .acts:not(:has(> :not([hidden]) ~ :not([hidden]))){justify-content:flex-end}
   .mtgbox .acts > :is(button,.btn){flex:1 1 var(--even,0)}
@@ -453,7 +454,8 @@ SEARCH_PANEL_CSS = """
   .spanel .srow > :is(.btn,button),.spanel .rbar > :is(.btn,button,.g){flex:1 1 100%;margin:0}
   .spanel .rbar > :is(.btn,button){justify-content:center}
   .spanel .rbar > .segc{flex:none;display:flex}
-  .spanel .rbar:has(> .cnt + .btn) > .segc,.precons .spanel .rbar > .segc{margin-inline:auto}
+  .spanel .rbar:has(> .cnt ~ .btn:where(:not(.clr))) > .segc,
+  .precons .spanel .rbar > .segc{margin-inline:auto}
   .spanel .rbar > .segc > label{flex:1 1 0;justify-content:center}
   .spanel .rbar > .g > :is(.segc,.sizeseg,.ui-seg){flex:1 1 auto}
   .spanel .rbar > .g.cardsize{display:flex;flex:1 1 100%}
@@ -563,7 +565,7 @@ SEARCH_PANEL_CSS = """
   border-top:1px solid var(--border-soft);padding-top:12px}
 .spanel .rbar .cnt{margin:0 auto 0 0;min-width:0}
 .spanel .rbar .g{display:inline-flex;align-items:center;gap:8px;flex:none;margin:0}
-.spanel .rbar .cnt + .btn{margin:0}
+.spanel .rbar .cnt ~ .btn:where(:not(.clr)){margin:0}
 .spanel .rbar .lbl{font-weight:400;color:var(--text-muted);margin:0;white-space:nowrap}
 .spanel .rbar .sortw,.spanel .rbar .dirw,.spanel .rbar .sortcw{position:relative;display:block;min-width:0}
 .spanel .rbar .sortw select,.spanel .rbar .dirw select,.spanel .rbar .sortcw select,
@@ -582,7 +584,7 @@ SEARCH_PANEL_CSS = """
   .spanel .rbar > .g.sort > span{flex:1 1 auto}
   .spanel .rbar > .g.sort .msel-btn,.spanel .rbar > .g.sort select{width:100%} } }
 @media (min-width:600px){ @container sp (min-width:47.143em) and (max-width:59.284em){
-  .spanel .rbar:has(> .cnt + .btn) .brk{display:block} } }
+  .spanel .rbar:has(> .cnt ~ .btn:where(:not(.clr))) .brk{display:block} } }
 @container sp (max-width:35.713em){ .spanel .rbar.cards .brk{display:none} .spanel .rbar.cards
   .brka{display:block} }
 .spanel .rbar .g.sort > .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);
@@ -614,14 +616,14 @@ SEARCH_PANEL_CSS = """
   .spanel .rbar .g.sort{flex:1 1 7em;min-width:7em}
   .precons .spanel .rbar .cnt{flex:1 1 100%}
   .precons .spanel .rbar .sortcw,.precons .spanel .rbar .g.sort{flex:1 1 12em}
-  .spanel .rbar .cnt + .btn + .brka{display:block}
+  .spanel .rbar:has(> .cnt ~ .btn:where(:not(.clr))) > .brka{display:block}
   @container sp (max-width:20em){
     .spanel .rbar .g.sort{flex:1 1 100%;min-width:0;order:5}
     .spanel .rbar .clr{order:6}
     .spanel .rbar > .segc{flex:none;display:flex}
     .spanel .rbar > .segc > label{flex:1 1 0;justify-content:center}
-    .spanel .rbar:has(> .cnt + .btn) > .cnt{order:-2;flex:1 1 auto}
-    .spanel .rbar:has(> .cnt + .btn) > .segc{order:-1;flex:none;margin-inline:auto}
+    .spanel .rbar:has(> .cnt ~ .btn:where(:not(.clr))) > .cnt{order:-2;flex:1 1 auto}
+    .spanel .rbar:has(> .cnt ~ .btn:where(:not(.clr))) > .segc{order:-1;flex:none;margin-inline:auto}
   }
   @container sp (min-width:20.001em) and (max-width:23em){
     .spanel .rbar{column-gap:6px} .spanel .rbar .g.sort{gap:.35rem}
@@ -691,7 +693,7 @@ SEARCH_PANEL_CSS = """
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort > span{flex:1 1 auto}
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort :is(.msel-btn,select){width:100%}
   .spanel .rbar.rb.rb-six > .g.sort{flex:1 1 100%}
-  .spanel .rbar.rb.rb-six > .cnt + .btn{flex:0 1 auto}
+  .spanel .rbar.rb.rb-six > .cnt ~ .btn:where(:not(.clr)){flex:0 1 auto}
   .spanel .rbar.rb.rb-six:has(> .clr:not([hidden])) > .g.sort{flex-basis:auto}
   .spanel .rbar.rb.rb-six > :is(.segc,.g.view,.g.size,.g.cardsize){order:4}
   .spanel .rbar.rb.rb-fill > :is(.segc,.g.view,.g.size,.g.cardsize){flex:none;margin-inline:auto}

@@ -204,7 +204,7 @@
     var main = row.querySelector(".al-main");
     var title = (row.querySelector(".al-title") || {}).textContent || "";
     var items = [
-      Menu.item("Open", "eye", function () { Menu.whenClosed(function () { location.href = main.getAttribute("href"); }); }),
+      Menu.item("Open", "next", function () { Menu.whenClosed(function () { location.href = main.getAttribute("href"); }); }),
       Menu.item(read ? "Mark unread" : "Mark read", read ? "bell" : "check", function () { act(read ? "unread" : "read", [id]); }),
       Menu.item("Dismiss", "x", function () { act("dismiss", [id]); })
     ];
