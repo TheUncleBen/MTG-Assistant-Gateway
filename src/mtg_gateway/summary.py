@@ -34,6 +34,7 @@ class Summaries:
         self.notifier = notifier
         self.public_url = public_url.rstrip("/")
         self.unsent = 0
+        self._round_day = ""
 
     def build(self, sub: str, period: str = "week") -> dict[str, Any]:
         if period not in PERIODS:
@@ -129,6 +130,9 @@ class Summaries:
     async def send(self, sub: str, period: str, *, ukey: str | None = None) -> bool:
         if self.notifier is None or not self.notifier.enabled:
             return False
+        today = day_of(_prices.now())
+        if ukey is None and self._round_day == today and self._alert(sub, [today]) is None:
+            ukey = _ukey(today)
         summary = self.build(sub, period)
         ok = await self.notifier.send(
             sub,
@@ -139,7 +143,7 @@ class Summaries:
             ukey=ukey,
         )
         if ok:
-            self._through(sub, ukey or _ukey(day_of(_prices.now())))
+            self._through(sub, ukey or _ukey(today))
         return ok
 
     def _through(self, sub: str, ukey: str) -> None:
@@ -186,6 +190,7 @@ class Summaries:
 
     async def send_due(self, day: str) -> int:
         self.unsent = 0
+        self._round_day = day
         if self.notifier is None or not self.notifier.enabled:
             return 0
         today = _dt.date.fromisoformat(day)

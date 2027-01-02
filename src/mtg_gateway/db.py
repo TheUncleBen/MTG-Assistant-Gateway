@@ -1988,7 +1988,13 @@ class Database:
                               WHERE kind = 'restore'
                                 AND (state IN ('pending', 'applying') OR (state = 'failed'
                                      AND json_extract(result_json, '$.snapshot_id') IS NOT NULL
-                                     AND json_extract(result_json, '$.rest_proposal_id') IS NULL))
+                                     AND json_extract(result_json, '$.rest_proposal_id') IS NULL
+                                     AND json_extract(result_json, '$.rest_done') IS NULL
+                                     AND (json_extract(result_json, '$.sent_entries') > 0
+                                          OR json_extract(result_json, '$.answer_lost') = 1
+                                          OR json_array_length(result_json, '$.categories_saved') > 0
+                                          OR json_extract(result_json, '$.error')
+                                             IN ('interrupted', 'verify_mismatch'))))
                                 AND json_extract(changes_json, '$.snapshot_id') IS NOT NULL)
             AND id NOT IN (SELECT snapshot_id FROM backup_deletes)
             AND id NOT IN (SELECT (SELECT s2.id FROM snapshots s2

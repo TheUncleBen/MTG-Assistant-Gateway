@@ -106,3 +106,17 @@ async def test_a_summary_sent_by_hand_ends_the_tries_of_that_day(
     pushing.ntfy.status = 200
     assert await pushing.gw.summaries.send("m-one", "day")
     assert await due(DAY) == 0 and len(pushing.ntfy.messages) == 1
+
+
+async def test_switched_on_and_sent_by_hand_after_the_round_gives_one_push(
+    pushing: Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    Clock(monkeypatch)
+    _wants_summaries(pushing, "m-one")
+    notify.save_prefs(pushing.gw.db, "m-one", summary_every="off")
+    due = pushing.gw.summaries.send_due
+    assert await due(DAY) == 0
+    notify.save_prefs(pushing.gw.db, "m-one", summary_every="daily")
+    assert await pushing.gw.summaries.send("m-one", "day")
+    assert await due(DAY) == 0
+    assert len(pushing.ntfy.messages) == 1 and kept(pushing, "m-one") == 1
