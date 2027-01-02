@@ -414,7 +414,7 @@ own linked account. Follow every step, in order.
   again; a second attempt is a new decision for them. When Archidekt
   didn't answer and nothing reached it, the proposal waits again with
   `try_again: true`: tell the user to press Try again on its card or
-  review page. When part of an edit reached Archidekt before it stopped
+  review page. When part of an edit or a restore reached Archidekt before it stopped
   (`rest_offered: true`), tell the user that Propose the rest, on its
   card or review page, makes a new proposal of what is still missing.
 - A later propose for a deck where your app already has a waiting change
