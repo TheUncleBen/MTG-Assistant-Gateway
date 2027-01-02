@@ -161,3 +161,21 @@ def test_the_waiting_strip_of_a_deck_starts_with_a_button_that_does_nothing() ->
     line = {"proposal_id": "p1", "summary": "Add 1 Opt", "version": 1, "created_at": 0}
     html = waiting_strip.deck_box_html([line], csrf="token", deck_id="42")
     assert html.split("<form", 1)[1].split("<button", 1)[1].startswith(ui.NO_ENTER.removeprefix("<button"))
+
+
+@pytest.mark.parametrize("code", [229, 13])
+def test_the_enter_that_ends_a_word_of_an_input_method_sends_nothing(show, code: int) -> None:
+    page, sent = _chosen(show, "/decks")
+    page.evaluate("() => document.querySelector('.ui-bar [data-box-open=decks-bulk-vis]').click()")
+    settled(page)
+    still(page)
+    page.locator("#decks-bulk-vis input:visible").first.evaluate(
+        "(e, c) => e.dispatchEvent(new KeyboardEvent('keydown',"
+        " {key: 'Enter', keyCode: c, bubbles: true, cancelable: true}))",
+        code,
+    )
+    if code == 13:
+        poll(page, lambda: len(sent) == 1)
+        return
+    still(page)
+    assert sent == []

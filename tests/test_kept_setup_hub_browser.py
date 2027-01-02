@@ -129,14 +129,16 @@ def test_a_steps_button_keeps_its_words_whole_at_large_text_on_a_phone(
             assert page.evaluate(SPLIT_WORDS, ".inst li .actions .btn") == [], (width, px)
 
 
-def test_a_steps_only_action_takes_the_whole_row_on_every_screen(
+def test_a_lone_action_takes_the_whole_row_but_in_a_step_on_a_phone_only(
     chromium: Any, site: tuple[Server, str]
 ) -> None:
     for width in (360, 900, 1366):
         with install(chromium, site, "chatgpt", width) as page:
             only = page.evaluate(BOXES, ".inst .actions > .btn:only-child")
-        assert only
-        assert [b for b in only if b["w"] < b["pw"] - 1] == [], (width, only)
+            steps = page.evaluate(BOXES, ".inst .setup .actions > .btn:only-child")
+        assert only and steps
+        narrower = [b for b in only if b["w"] < b["pw"] - 1]
+        assert narrower == ([] if width < 600 else steps), (width, only)
 
 
 def test_a_narrow_step_keeps_its_icon_and_keeps_the_word_inside(

@@ -5,7 +5,7 @@ import pytest
 from .test_overflow_sweep_browser import server
 from .test_round8_g9_look_browser import show
 from .ui_matrix import TEXT_SCALE
-from .waits import frame, still
+from .waits import frame, resize, still
 
 pytest.importorskip("playwright")
 
@@ -52,7 +52,7 @@ def test_folder_tiles_change_their_arrangement_at_one_width_only(
         page.evaluate(TEXT_SCALE, text)
     seen: list[tuple[int, bool]] = []
     for width in range(320, 1921, 10):
-        page.set_viewport_size({"width": width, "height": 900})
+        resize(page, {"width": width, "height": 900})
         frame(page)
         still(page)
         tiles = page.evaluate(LOOK)
@@ -72,7 +72,7 @@ def test_folder_rows_of_the_list_change_their_arrangement_at_one_width_only(show
         page.evaluate(TEXT_SCALE, text)
     seen = []
     for width in range(320, 1921, 40):
-        page.set_viewport_size({"width": width, "height": 900})
+        resize(page, {"width": width, "height": 900})
         frame(page)
         still(page)
         tiles = page.evaluate(LOOK)

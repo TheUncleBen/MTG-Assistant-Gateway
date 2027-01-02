@@ -2710,7 +2710,7 @@
   }
   document.addEventListener("keydown", function (ev) {
     var t = ev.target;
-    if (ev.key !== "Enter" || ev.isComposing || !t.matches || !t.matches("textarea.oneline")) return;
+    if (ev.key !== "Enter" || ev.isComposing || ev.keyCode === 229 || !t.matches || !t.matches("textarea.oneline")) return;
     ev.preventDefault();
     var f = t.form, save = f && Array.prototype.filter.call(f.elements, function (b) { return b.type === "submit"; })[0];
     t.blur();

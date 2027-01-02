@@ -251,7 +251,7 @@ def test_a_part_switch_scrolled_by_hand_stays_when_only_the_height_changes(visit
     at = page.evaluate(
         "() => { const n = document.querySelector('.hubseg'); n.scrollLeft = 999; return n.scrollLeft; }"
     )
-    page.set_viewport_size({"width": 360, "height": 700})
+    resize(page, {"width": 360, "height": 700})
     redrawn(page)
     settled(page)
     assert at > 150 and page.evaluate("() => document.querySelector('.hubseg').scrollLeft") == at

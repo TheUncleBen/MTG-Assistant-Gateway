@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import html
 import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from mtg_gateway import deck_extras, guide, modes, setup_hub, theme
+from mtg_gateway import deck_extras, decks, guide, modes, setup_hub, theme
 
 from .test_guide import _guide
 
@@ -142,3 +143,32 @@ def test_deck_help_names_the_missing_format() -> None:
     assert size[1] == "Size: 10 cards (needs 80 to 120 in a Commander format, 50 to 85 in the others)"
     for fmt, count in ((None, 60), ("commander", 100), ("standard", 60)):
         assert [text for _cls, text in _labels(fmt, count)][1:] == [f"Size: {count} cards"]
+
+
+def test_guide_and_document_say_how_much_one_restore_can_put_back() -> None:
+    most = f"One restore can put back up to {decks.MAX_RESTORE_ENTRIES // 2} changed printings"
+    text = _text(_body("how-restore"))
+    using = " ".join(Path("docs/USING.md").read_text("utf-8").split())
+    assert most in text and most in using
+    for said in (text, using.replace("**", "")):
+        assert "about 8 minutes for 100 cards" in said and "Propose the rest goes on from there" in said
+
+
+def test_undo_is_told_in_the_words_of_the_pages() -> None:
+    text = _text(_body("how-approve"))
+    assert "Undo puts the deck back as it was before;" in text and "just before" not in text
+
+
+def test_the_documents_use_the_words_of_the_boxes_on_help_and_folders() -> None:
+    read = {n: " ".join(Path(f"docs/{n}.md").read_text("utf-8").split()) for n in ("CAPABILITIES", "USING")}
+    assert "delist)" not in read["CAPABILITIES"] and "edit, delist" not in read["CAPABILITIES"]
+    folder = read["USING"][read["USING"].index("Deleting a folder deletes") :]
+    assert "History can make a new deck from it" in folder[:600]
+
+
+def test_the_menu_without_scripts_names_history_as_the_one_with_scripts() -> None:
+    plain, scripted = (
+        Path(f"src/mtg_gateway/{n}").read_text("utf-8") for n in ("deckpage.py", "static/deck.js")
+    )
+    assert "History and snapshots" not in plain and "{icon('history')} History</a>" in plain
+    assert '"History"' in scripted

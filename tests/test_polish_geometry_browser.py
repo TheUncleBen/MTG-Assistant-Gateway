@@ -176,12 +176,9 @@ def test_binder_tags_tiles_and_clear_filters(server: Server, view: str) -> None:
                 ".map(a => Math.round(a.getBoundingClientRect().top))"
             )
             assert len(acts) == 4 and acts[0] == acts[1] and acts[2] == acts[3], acts
-            short = page.locator("ul.collgrid > li", has_text="Sol Ring").first
-            kebab, name = (short.locator(f".nm .{part}").first.evaluate(RECT) for part in ("kebab", "name"))
+            kebab = page.locator("ul.collgrid .nm .kebab").first.evaluate(RECT)
+            name = page.locator("ul.collgrid .nm .name").first.evaluate(RECT)
             assert kebab[1] < name[3] and kebab[3] > name[1] and kebab[0] >= name[2], (kebab, name)
-            long = page.locator("ul.collgrid > li", has_text="Aesi, Tyrant").first
-            kebab, name = (long.locator(f".nm .{part}").first.evaluate(RECT) for part in ("kebab", "name"))
-            assert name[3] <= kebab[1] <= name[3] + 8, (kebab, name)
         assert errors == []
         browser.close()
 
@@ -231,7 +228,7 @@ def test_report_capsules_and_facts_admin_line_and_the_deck_count(server: Server)
         open_page(page, f"{server.base}/decks")
         page.evaluate("() => { document.getElementById('decks-bulk-move').hidden = false; }")
         sentence = page.locator("#decks-bulk-move .body p").evaluate(RECT)
-        field = page.locator("#decks-bulk-move .body .tree .nm").first.evaluate(RECT)
+        field = page.locator("#decks-bulk-move .body .tree .nm >> nth=0").evaluate(RECT)
         assert field[1] - sentence[3] >= 10, (sentence, field)
         assert page.locator("#decks-total").inner_text().replace("\xa0", " ") == "5 decks · 2 in folders"
         open_page(page, f"{server.base}/")

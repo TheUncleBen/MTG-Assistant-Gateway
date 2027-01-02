@@ -123,3 +123,16 @@ def test_back_to_top_waits_for_a_scroll_up_on_a_phone(screen) -> None:
 def test_back_to_top_shows_on_the_way_down_on_a_wide_page(screen) -> None:
     page = screen("/guide", "tablet", 2)
     assert _scroll(page, 2500)
+
+
+@pytest.mark.parametrize("key", ["phone", "laptop"])
+@pytest.mark.parametrize("path", ["/guide", "/guide/how-approve", "/guide/search"])
+def test_found_topics_start_level_with_the_search_field(screen, key: str, path: str) -> None:
+    page = screen(path, key)
+    page.locator("#guide-q").fill("snapshot")
+    page.locator("#guide-results a").first.wait_for(state="visible")
+    got = page.evaluate(
+        """() => ['.gsearch .ui-search', '#guide-results li a'].map(
+        s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.right]; })"""
+    )
+    assert abs(got[0][0] - got[1][0]) <= 1 and abs(got[0][1] - got[1][1]) <= 1, got
