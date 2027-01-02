@@ -814,6 +814,12 @@
     clearPicture();
   }
   function pinActs(pv, acts) {
+    pv.classList.remove("low");
+    if (wide()) {
+      var choices = pv.querySelector(".ppfinish"), room = pv.clientHeight - acts.offsetHeight;
+      var under = choices ? choices.getBoundingClientRect().bottom - pv.getBoundingClientRect().top + pv.scrollTop : 0;
+      if (under > room || acts.offsetHeight > pv.clientHeight * 0.6) pv.classList.add("low");
+    }
     var loose = acts.offsetHeight > pv.clientHeight * (wide() ? 0.6 : 0.5);
     acts.style.position = loose ? "static" : "";
     var pinned = loose ? 0 : acts.offsetHeight + 6;

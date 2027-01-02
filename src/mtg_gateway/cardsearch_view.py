@@ -111,6 +111,7 @@ html[data-card-size=l] .cardgrid:not(.collgrid){--least:max(227px,7.8em);--a:max
   color:var(--text);overflow-wrap:break-word;font-size:.85rem}
 .cardgrid .pic:has(> .ph){overflow:visible;min-height:auto}
 .cardgrid .pic > .ph{position:relative;inset:auto;min-height:100%;border-radius:inherit}
+.cardgrid .side{display:contents}
 .cardgrid .meta{display:flex;flex-direction:column;gap:.15rem;min-width:0}
 .cardgrid .meta{padding-top:max(0px,(var(--ctl) - 1.25em) / 2 - 7px)}
 .cardgrid .nm{display:grid;grid-template-columns:minmax(0,1fr) auto;
@@ -128,14 +129,15 @@ html[data-card-size=l] .cardgrid:not(.collgrid){--least:max(227px,7.8em);--a:max
 .cardgrid:not(.collgrid) .cc{display:grid;grid-row:span 5;grid-template-columns:minmax(0,1fr);
   grid-template-rows:subgrid;row-gap:0}
 .cardgrid:not(.collgrid) .cc > :first-child{margin-bottom:.5rem}
-.cardgrid:not(.collgrid) .cc > .meta{display:grid;grid-row:2 / span 3;grid-template-columns:minmax(0,1fr);
+.cardgrid:not(.collgrid) .cc > .side > .meta{
+    display:grid;grid-row:2 / span 3;grid-template-columns:minmax(0,1fr);
   grid-template-rows:subgrid;row-gap:0}
-.cardgrid:not(.collgrid) .cc > .meta > :not(.nm){margin-top:.15rem}
-.cardgrid:not(.collgrid) .cc > .add{grid-row:5;margin-top:.5rem;align-self:start}
+.cardgrid:not(.collgrid) .cc > .side > .meta > :not(.nm){margin-top:.15rem}
+.cardgrid:not(.collgrid) .cc > .side > .add{grid-row:5;margin-top:.5rem;align-self:start}
 .cardgrid:not(.collgrid) .nm{align-content:space-between}
 .cardgrid:not(.collgrid):not(:has(.pr)) .cc{grid-row:span 4}
-.cardgrid:not(.collgrid):not(:has(.pr)) .cc > .meta{grid-row:2 / span 2}
-.cardgrid:not(.collgrid):not(:has(.pr)) .cc > .add{grid-row:4;margin-top:0}
+.cardgrid:not(.collgrid):not(:has(.pr)) .cc > .side > .meta{grid-row:2 / span 2}
+.cardgrid:not(.collgrid):not(:has(.pr)) .cc > .side > .add{grid-row:4;margin-top:0}
 .cardgrid .ty,.cardgrid .pr{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word}
 .cardgrid .ty{line-height:1.3;min-height:2.6em}
 .cardgrid:not(.collgrid) :is(.nm:not(.wide-word) > span:first-child,.ty){min-height:0}
@@ -229,9 +231,32 @@ html[data-card-size=s] .cardgrid .wbtn{width:var(--ctl)}
     html:not([data-card-size=l]) .cardgrid{grid-template-columns:minmax(0,1fr);--pic-w:calc(50% - 6.3px);
       --tile-max:none}
     html:not([data-card-size=l]) .cardgrid:not(.collgrid) .nm > span:first-child{min-height:0}
-    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .nm:not(.wide-word):has(> .mana:empty){
-      grid-template-rows:auto}
-    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .nm > .mana:empty{display:none} }
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .nm > .mana:empty{display:none}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .cc{
+      display:flex;flex-flow:row wrap;gap:.5rem var(--g);
+      max-width:none;
+      align-items:flex-start}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .cc > :first-child{margin-bottom:0}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .cc > .side{display:flex;flex-direction:column;
+      flex:1 1 auto;width:min-content;min-width:0;gap:.5rem}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .cc > .side > .meta{display:flex;margin:0;
+      padding-top:0}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .cc > .side > .add{margin-top:0}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .nm{display:flex;flex-wrap:wrap;
+      align-items:center}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .nm > span:first-child{flex:1 1 100%}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .nm > .mana{flex:0 1 auto;flex-wrap:wrap;
+      height:auto;min-height:1.4em;overflow:visible;row-gap:.15rem}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .nm > .kebab{
+      margin:calc((1.4em - var(--ctl)) / 2) 0 calc((1.4em - var(--ctl)) / 2) auto}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .meta:has(.mana:empty) > .nm{display:contents}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .cc > .side > .meta:has(.mana:empty){display:grid;
+      grid-template:auto auto / minmax(min-content,1fr) auto}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .meta:has(.mana:empty) .nm > span:first-child{
+      grid-area:1 / 1 / 2 / -1}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .meta:has(.mana:empty) .pr{grid-column:1 / -1}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .meta:has(.mana:empty) .kebab{grid-area:2 / 2}
+    html:not([data-card-size=l]) .cardgrid:not(.collgrid) .meta:has(.mana:empty) .ty{grid-area:2 / 1} }
   html:not([data-card-size=l]) .cardgrid .cc > :is(.picwrap,.pic){width:min(var(--pic-w,100%),var(--m))}
   html:not([data-card-size=l]) .cardgrid:not(.collgrid) .cc > :is(.picwrap,.pic){
     width:min(var(--pic-w,100%),var(--mp))}
@@ -683,12 +708,13 @@ def card_tile_html(
     if watched is not None:
         pic = f"<span class='picwrap'>{pic}{watch_button(card, watched=watched, printing=printing)}</span>"
     return (
-        f"<li class='cc'>{pic}<div class='meta'><span class='nm'><span>{_esc(shown_name(name))}</span>"
+        f"<li class='cc'>{pic}<div class='side'>"
+        f"<div class='meta'><span class='nm'><span>{_esc(shown_name(name))}</span>"
         f"{_cost(card) or MANA_ROOM}</span>"
         f"<span class='ty' title='{_esc(card.get('type_line') or '')}'>"
         f"{_esc(shown_type(str(card.get('type_line') or '')))}</span>{extra}</div>"
         + _add_button(card, can_add=can_add, reason=reason, printing=printing)
-        + "</li>"
+        + "</div></li>"
     )
 
 

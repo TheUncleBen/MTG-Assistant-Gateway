@@ -263,7 +263,7 @@
         var out = cats.filter(function (c) { return names.indexOf(c) < 0; });
         sentence.textContent = "";
         if (!kept.length) {
-          sentence.appendChild(document.createTextNode((cats.length ? "None of this card's categories (" + cats.join(", ") + ") is one of your category templates" : "This card has no category in this deck") + ", so there is nothing to lock. Make a template first on "));
+          sentence.appendChild(document.createTextNode((cats.length ? (cats.length === 1 ? "This card's category, “" + cats[0] + "”, is not one of your category templates" : "None of this card's categories (" + cats.join(", ") + ") is one of your category templates") : "This card has no category in this deck") + ", so there is nothing to lock. Make a template first on "));
           var a = el("a", "tlink", "Archidekt lists, Category templates"); a.href = "/lists/templates";
           sentence.appendChild(a);
           sentence.appendChild(document.createTextNode("."));
