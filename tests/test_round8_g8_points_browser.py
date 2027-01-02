@@ -68,9 +68,10 @@ def test_the_two_end_buttons_share_a_row_where_their_words_fit(screen, key: str)
     assert one["y"] == two["y"] and two["x"] > one["x"] + one["width"]
 
 
+@pytest.mark.parametrize("topic", ["exp-approvals", "exp-assistant", "ref-syntax", "how-scan"])
 @pytest.mark.parametrize("key", ["phone", "fold-cover"])
-def test_large_text_keeps_the_contents_beside_the_search_name(screen, key: str) -> None:
-    page = screen("/guide/exp-approvals", key, 2)
+def test_large_text_keeps_the_contents_beside_the_search_name(screen, key: str, topic: str) -> None:
+    page = screen(f"/guide/{topic}", key, 2)
     button = page.locator("details.gnav > summary")
     name, field = (page.locator(s).bounding_box() for s in (".gsearch label", ".gsearch .ui-search"))
     at = button.bounding_box()
@@ -78,7 +79,7 @@ def test_large_text_keeps_the_contents_beside_the_search_name(screen, key: str) 
     assert at["width"] >= 44 and at["height"] >= 44
     assert button.inner_text().strip() == "Contents"
     first = page.evaluate(
-        "() => [document.querySelector('.gmain p').getBoundingClientRect().top,"
+        "() => [document.querySelector('.gmain .ui-head + *').getBoundingClientRect().top,"
         " document.querySelector('.tabbar').getBoundingClientRect().top]"
     )
     assert first[0] + 30 < first[1], first

@@ -160,9 +160,10 @@ async def test_the_guide_says_what_full_auto_still_waits_for(stack: Stack) -> No
         )
         waits = page[page.index("<strong>Always waits for your press</strong>") :]
         assert (
-            "deleting a deck, a held change, a change waiting for another change first, a change another "
-            "app had a hand in, a change that replaces another app's change and a change that another "
-            "app's waiting change would replace.</li>" in waits[: waits.index("</ul>")]
+            "taking custom cards out of a deck, a held change, a change waiting for another "
+            "change first, a change another app had a hand in, a change that replaces another app's "
+            "change and a change that another app's waiting change would replace.</li>"
+            in waits[: waits.index("</ul>")]
         )
         assert "applies the rest too" not in page
     finally:

@@ -43,6 +43,9 @@ def _body(topic: str, **facts: object) -> str:
             "opens the playtester",
             "a step for nothing",
         ),
+        ("exp-playtest", "opens the playtester", "Old links"),
+        ("how-scan", "matches it on Scryfall through the gateway.", "as below"),
+        ("ref-approval", "the assistant applies it, with exceptions", "(below)"),
     ],
 )
 def test_a_topic_says_it_in_plain_words(topic: str, now: str, gone: str) -> None:
@@ -60,7 +63,7 @@ def test_a_topic_carries_the_one_picture_of_its_meaning() -> None:
 
 def test_what_always_waits_is_a_list_of_five() -> None:
     body = _body("exp-approvals")
-    block = body[body.index("These always wait for your press:") :]
+    block = body[body.index("In these cases it waits for your press in every mode") :]
     points = re.findall(r"<li>(.*?)</li>", block[: block.index("</ul>")])
     assert points == list(guide.HELD_CASES) and len(points) == 5
 
@@ -73,8 +76,9 @@ def test_each_approval_mode_has_a_point_of_its_own() -> None:
     for point, mode in zip(points, ("manual", "semi", "auto"), strict=False):
         assert point.startswith(modes.MODE_LABELS[mode])
     assert points[3].startswith("Always waits for your press") and "deleting a deck" in points[3]
-    for case in guide.HELD_CASES:
-        assert case in points[3]
+    own = ("clearing your binder", modes.LISTS_DELETE_TEXT, modes.LISTS_PREMIER_TEXT, modes.CUSTOM_OUT_TEXT)
+    for case in (*own, *guide.HELD_CASES):
+        assert case in points[3] and (case not in own or case in modes.MEMBER_ONLY_TEXT)
 
 
 def test_the_order_of_the_stacks_is_a_point_of_its_own() -> None:

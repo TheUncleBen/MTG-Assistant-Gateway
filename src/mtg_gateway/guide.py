@@ -157,7 +157,8 @@ details.gnav > summary::-webkit-details-marker{display:none}
   .guide:has(details.gnav) .gside{position:relative}
   .guide:has(details.gnav) .gsearch label{display:flex;align-items:center;min-height:var(--ctl);margin-top:0;
     padding-right:calc(var(--ctl) + .5rem)}
-  details.gnav{margin:0}
+  details.gnav,.guide:has(details.gnav) .gsearch{margin:0}
+  .guide:has(details.gnav){gap:.25rem}
   details.gnav > summary{position:absolute;top:0;right:0;width:var(--ctl);height:var(--ctl);
     min-height:0;padding:0;justify-content:center}
   details.gnav > summary span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
@@ -784,7 +785,8 @@ def build(
         f"{_esc(modes.auto_waits_line(big_rows))}. What assistants applied to the same deck, binder or "
         "lists in the last 24 hours counts too.</li>"
         "<li><strong>Always waits for your press</strong>, in every mode: actions on your Archidekt account "
-        "(likes, follows, comments and the like), deleting a deck, "
+        "(likes, follows, comments and the like), deleting a deck, clearing your binder, "
+        f"{modes.LISTS_DELETE_TEXT}, {modes.LISTS_PREMIER_TEXT}, {modes.CUSTOM_OUT_TEXT}, "
         f"{', '.join(HELD_CASES[:-1])} and {HELD_CASES[-1]}.</li>"
         "</ul>"
         "<p>When a change waits for your press, its card and "
@@ -872,7 +874,7 @@ def build(
         "is found by its picture and added at once. The bar under the camera shows the card added; "
         "<strong>Change</strong> fixes its printing, finish, count or the card itself, and "
         "<strong>Undo</strong> takes it back. Until then the page reads the title on the phone and "
-        "matches it on Scryfall through the gateway, as below.</p>"
+        "matches it on Scryfall through the gateway.</p>"
         "<ol class='ui-steps'>"
         "<li><span><strong>Camera.</strong> Hold a card in the frame with its title in the dashed box and "
         "tap the shutter, or switch on <strong>Auto</strong> and show cards one after another: sure "
@@ -1222,7 +1224,7 @@ def build(
         "<td>the assistant applies it</td><td>you press Apply</td>"
         f"{own_press}</tr>"
         f"<tr><td><strong>Full auto</strong>:<br>{_esc(modes.MODE_LABELS['auto'])}</td>"
-        "<td>the assistant applies it</td><td>the assistant applies it, with exceptions (below)</td>"
+        "<td>the assistant applies it</td><td>the assistant applies it, with exceptions</td>"
         f"{own_press}</tr>"
         "</tbody></table></div>"
         "<p>You press Apply on the card in the chat or on the review page; a few things, such as deleting a "
@@ -1364,7 +1366,7 @@ def build(
         "would change, stored on the gateway with a review page and, in a chat that shows cards, a card "
         "with Apply and Reject. Whether the assistant may then apply the proposal itself depends only on "
         "your approval mode and the proposal's risk level (<a href='#ref-approval'>the reference</a> has "
-        "the rules). These always wait for your press:</p>"
+        "the rules). In these cases it waits for your press in every mode, whatever its risk level:</p>"
         f"<ul>{''.join(f'<li>{held}</li>' for held in HELD_CASES)}</ul>"
         "<p>Your own saves count as approved by the press. Before anything is applied the "
         "gateway checks the change still fits the deck as it is now, and after the write it reads the deck "
@@ -1479,8 +1481,7 @@ def build(
         "shows a private deck to a browser signed in to Archidekt. A "
         "frame on a page of the gateway can't carry your Archidekt sign-in, so "
         "<strong>Playtest on Archidekt</strong> opens the playtester "
-        f"{opens_playtest} "
-        "Old links to the framed page are sent on to Archidekt.</p>"
+        f"{opens_playtest}</p>"
     )
 
     bodies: dict[str, str] = {
@@ -1761,7 +1762,7 @@ def search(g: Guide, q: str) -> list[dict[str, str]]:
                 "part": part,
                 "snippet": _snippet(passages, words[0]),
                 "word": words[0],
-                "_rank": (not in_title, at > OPENING, at > EARLY),
+                "_rank": (not in_title, at > OPENING and not in_title, at > EARLY and not in_title),
             }
         )
     hits.sort(key=lambda h: h["_rank"])
