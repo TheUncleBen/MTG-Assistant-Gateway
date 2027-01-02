@@ -127,6 +127,14 @@ ROWS_OF_WORDS = """() => [...document.querySelectorAll('.set-row.sw .set-label')
       e.closest('.name-over') !== null]; })"""
 
 
+@pytest.mark.parametrize("width", [320, 330, 340])
+def test_a_name_over_its_switch_breaks_evenly_too(show: Any, width: int) -> None:
+    page = show("/admin/settings", width, True)
+    page.wait_for_timeout(300)
+    found = {n[0]: n[1] for n in page.evaluate(ROWS_OF_WORDS)}["Watchlist and price features"]
+    assert len(found) == 2 and min(found) >= max(found) * 0.8, found
+
+
 @pytest.mark.parametrize("key", ["phone", "app", "fold-cover"])
 def test_the_last_line_of_a_setting_beside_its_switch_is_not_one_short_word(site: Any, key: str) -> None:
     with on_display(site, key, "/admin/settings", True) as page:

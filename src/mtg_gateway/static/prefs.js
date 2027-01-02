@@ -224,12 +224,13 @@
       });
     });
     rows.forEach(function (r) { r.was = lines(r.name); r.under = under(r); });
-    var short = rows.filter(function (r) { return r.was === 2 && !r.under && r.row.matches(".set-row:not(.wide-word)"); });
+    var all = rows;
     rows = rows.filter(function (r) { return (r.was > 2 || r.under) && !r.row.classList.contains("wide-word"); });
     rows.forEach(function (r) { r.row.classList.add("name-over"); });
     rows.forEach(function (r) { r.now = under(r) ? 99 : lines(r.name); });
     rows.forEach(function (r) { if (r.now > r.was || (r.now === r.was && !r.row.matches(".set-row"))) r.row.classList.remove("name-over"); });
-    short.forEach(function (r) {
+    all.forEach(function (r) {
+      if (!r.row.matches(".set-row:not(.wide-word):not(.name-over)") || lines(r.name) !== 2) return;
       r.name.style.maxWidth = Math.ceil(r.name.getBoundingClientRect().width) + "px";
       r.name.classList.add("even");
       if (lines(r.name) === 2) even(r.name);
