@@ -356,7 +356,7 @@ def test_narrow_card_keeps_badges_whole_and_names_readable() -> None:
   const n = document.querySelector('ul.changes li.category .name').getBoundingClientRect();
   const ink = (sel) => { const r = document.createRange();
     r.selectNodeContents(document.querySelector(sel)); return r.getBoundingClientRect(); };
-  const a = ink('ul.changes li.category .act');
+  const a = ink('ul.changes li.category :is(.act, .verb)');
   const q = ink('ul.changes li.category .qty');
   const apart = a.right <= q.left || q.right <= a.left || a.bottom <= q.top || q.bottom <= a.top;
   const lines = [...document.getElementById('title').getClientRects()];
