@@ -2371,10 +2371,11 @@ def compare_page_html(
     ]
     lists = "".join(f"<section class='cmp-none'>{body}</section>" for rows, body in sides if not rows)
     one_list = bool(removed) != bool(added)
+    long = " cmp-long" if one_list and len(removed_rows or added_rows) > 1 else ""
     if one_list:
         sides = [sides[2], *sides[:2]]
     filled = "".join(
-        f"<section class='cmp-col{' cmp-long' if one_list and i and len(rows) > 1 else ''}'>{body}</section>"
+        f"<section class='cmp-col{long if i else ''}'>{body}</section>"
         for i, (rows, body) in enumerate(sides)
         if rows
     )
