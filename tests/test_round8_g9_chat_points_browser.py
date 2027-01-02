@@ -64,7 +64,8 @@ TORN = """() => [...document.querySelectorAll('.sub, .cap, .s, .v')].flatMap(e =
       g.setStart(t, at); g.setEnd(t, at + words.length);
       const q = [...g.getClientRects()].filter(r => r.width > 0);
       if (new Set(q.map(r => Math.round(r.top))).size > 1
-        && q.reduce((n, r) => n + r.width, 0) < room - 12) out.push(words);
+        && q.reduce((n, r) => n + r.width, 0)
+        < room - 1.2 * parseFloat(getComputedStyle(e).fontSize)) out.push(words);
     } } return out; })"""
 
 
@@ -259,3 +260,48 @@ def test_the_waiting_card_names_the_button_that_was_pressed(card) -> None:
         f"() => window.log.filter({told}).map(m => m.params.content[0].text).join(' ')"
     )
     assert "pressed “Apply 2 changes” on the waiting changes card" in said, said
+
+
+def test_a_lost_answer_leaves_the_way_to_the_proposals_page(card) -> None:
+    shown, inner = card("waiting-confirm")
+    inner.evaluate("() => { Bridge.request = () => Promise.reject(new Error('lost')); }")
+    shown.locator("#go:not(:disabled)").click()
+    shown.locator("#status.err").wait_for()
+    assert shown.locator("#actions a", has_text="Review all").is_visible()
+    assert shown.locator("#apply-all").is_enabled() and shown.locator("#confirm").is_hidden()
+
+
+def test_a_change_decided_in_its_row_closes_the_open_question(card) -> None:
+    shown, inner = card("waiting-confirm")
+    done = "{structuredContent: {ok: true, state: 'applied'}}"
+    inner.evaluate(f"() => {{ Bridge.request = () => Promise.resolve({done}); }}")
+    shown.locator(".wl li").first.get_by_role("button", name="Apply").click()
+    shown.locator("#status.ok").wait_for()
+    assert shown.locator("#confirm").is_hidden()
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_a_long_deck_name_stays_inside_the_way_back(card, text: int) -> None:
+    _, inner = card("deck-detail", 360, text)
+    name = "Asmoranomardicadaistinaculdacar" * 2
+    inner.evaluate("n => { document.querySelector('#backname').textContent = n; }", name)
+    frame(inner)
+    page = "() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]"
+    wide, room = inner.evaluate(page)
+    assert wide <= room
+
+
+DOTS = """() => [...document.querySelectorAll('.sub, .cap, .s, .v, #dcap *, #dcap')]
+  .flatMap(e => [...e.childNodes]
+  .filter(t => t.nodeType === 3 && e.getClientRects().length).flatMap(t => {
+    const g = document.createRange(), out = [];
+    for (let at = t.data.indexOf('·'); at > 1; at = t.data.indexOf('·', at + 1)) {
+      const r = k => { g.setStart(t, k); g.setEnd(t, k + 1); return g.getBoundingClientRect(); };
+      if (r(at).top > r(at - 2).bottom - 2) out.push(t.data.slice(0, at + 1)); }
+    return out; }))"""
+
+
+@pytest.mark.parametrize("key", ["deck", "deck-detail", "printings", "printings-chosen"])
+def test_no_line_starts_with_a_dot(card, key: str) -> None:
+    for width in (352, 360, 376, 412):
+        assert card(key, width, 2)[1].evaluate(DOTS) == [], width

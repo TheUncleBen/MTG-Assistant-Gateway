@@ -251,8 +251,10 @@ var Bridge = (function () {
     var facts = {}, from = 0;
     if (src.indexOf("·") >= 0 && !p.closest(".name, [data-name]")) for (i = 0; i <= src.length + 1; i += 2)
       if (i >= src.length || src[i] === "·") { if (i - from <= 10) for (var f = from + 1; f < i - 1; f += 2) facts[f] = src[f - 1] && src[f + 1]; from = i + 2; }
+    for (i = 1; i < end; i += 2) if (src[i + 1] === "·") join(i);
     for (i = 1; i < end; i += 2)
-      if (src[i + 1] === "·" || facts[i] || /^#\d/.test(src[i + 1]) || !p.closest(".name, [data-name]") && /^\d[\d,.]*$/.test(src[i - 1].split(/[^\p{L}\p{N},.]/u).pop()) && UNIT.test(src[i + 1])) join(i);
+      if (on[i]) continue;
+      else if (facts[i] || /^#\d/.test(src[i + 1]) || !p.closest(".name, [data-name]") && /^\d[\d,.]*$/.test(src[i - 1].split(/[^\p{L}\p{N},.]/u).pop()) && UNIT.test(src[i + 1])) join(i);
     for (i = end - 1 - (tail && fits(wide(words[end]) + tail, room) ? 2 : 0); el && i > 0; i -= 2)
       if ((i === end - 1 || /\n/.test(src[i + 2])) && !on[i] && !/\n/.test(src[i]) && words[i + 1][0] && words[i - 1][0] && src[i + 1].indexOf(NB) < 0 &&
           (r.on[i] || words[i + 1][0].top > words[i - 1].slice(-1)[0].bottom - 2)) join(i);
