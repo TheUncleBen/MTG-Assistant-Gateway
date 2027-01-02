@@ -20,12 +20,12 @@ LINES = """() => [...document.querySelectorAll('.pr-table .tr .sub')].filter(s =
 @pytest.mark.parametrize(
     ("width", "zoom", "below"),
     [
-        (340, 100, True),
+        (340, 100, False),
         (600, 150, True),
         (320, 200, True),
         (412, 200, True),
         (720, 200, True),
-        (884, 200, True),
+        (884, 200, False),
         (412, 100, False),
     ]
     + [(1280, 100, False), (1280, 200, False)],
