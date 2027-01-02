@@ -119,7 +119,7 @@ def test_f234_a_late_rules_text_never_stands_under_another_card(page) -> None:  
 
     card.locator(".cardrow", has_text="Aesi").click()
     poll(page, lambda: len(asked) == 1)
-    card.locator("#close").click()
+    card.locator("#back").click()
     card.locator(".cardrow", has_text="Sol Ring").click()
     poll(page, lambda: len(asked) == 2)
     answer(asked[1], "Sol Ring")
@@ -128,7 +128,7 @@ def test_f234_a_late_rules_text_never_stands_under_another_card(page) -> None:  
         answer(asked[0], "Aesi")
     frame(page)
     assert "Text of Sol Ring" in _said(card.locator("#dtext"))
-    card.locator("#close").click()
+    card.locator("#back").click()
     card.locator(".cardrow", has_text="Aesi").click()
     expect(card.locator("#dtext")).to_contain_text("Text of Aesi")
     assert len(asked) == 2

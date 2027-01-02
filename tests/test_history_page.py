@@ -287,7 +287,7 @@ async def test_history_page_filters_groups_and_pages(stack: Stack, monkeypatch: 
             in body
         )
         assert "<select name='when' aria-label='When'>" in body
-        assert "<option value='day' selected>Group by day</option>" in body
+        assert "<option value='day' data-row='Day' selected>Group by day</option>" in body
         older = (await b.http.get("/history?deck_id=42&offset=25", headers=NAV)).text.split("<main")[1]
         assert "50 of 52</p>" in older
         last = (await b.http.get("/history?deck_id=42&offset=50", headers=NAV)).text.split("<main")[1]
@@ -308,7 +308,7 @@ async def test_history_page_filters_groups_and_pages(stack: Stack, monkeypatch: 
         assert odd.status_code == 200
         obody = odd.text.split("<main")[1]
         assert "<option value='' selected>Any time</option>" in obody
-        assert "<option value='day' selected>Group by day</option>" in obody
+        assert "<option value='day' data-row='Day' selected>Group by day</option>" in obody
         links = obody.split("<nav class='ui-chips'")[1]
         assert "when=" not in links and "group=" not in links
     finally:
@@ -407,7 +407,7 @@ async def test_history_grouped_by_deck(stack: Stack) -> None:
         assert page.status_code == 200
         body = page.text.split("<main")[1]
         listing = _table(body)
-        assert "<option value='deck' selected>Group by deck</option>" in body
+        assert "<option value='deck' data-row='Deck' selected>Group by deck</option>" in body
         heads = re.findall(
             r"<div class='tr group hy-group nochk'><span class='m'><a href='/decks/(\d+)'>([^<]+)</a>",
             listing,

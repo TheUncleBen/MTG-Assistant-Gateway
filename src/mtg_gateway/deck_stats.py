@@ -221,6 +221,14 @@ def bracket_estimate(
     }
 
 
+_RARITIES = ("common", "uncommon", "rare", "mythic")
+
+
+def _rarity_place(name: str) -> tuple[int, str]:
+    low = name.lower()
+    return (_RARITIES.index(low) if low in _RARITIES else len(_RARITIES), low)
+
+
 def compute(deck: Deck) -> dict[str, Any]:
     cards = deck.main_cards
     lands = [c for c in cards if is_land(c)]
@@ -281,7 +289,7 @@ def compute(deck: Deck) -> dict[str, Any]:
         "mana_curve_by_type": curve_by(cards, primary_type),
         "mana_curve_by_category": curve_by(cards, primary_category),
         "type_counts": dict(types.most_common()),
-        "rarity_counts": dict(rarities.most_common()),
+        "rarity_counts": dict(sorted(rarities.items(), key=lambda kv: (-kv[1], _rarity_place(kv[0])))),
         "subtype_counts": counts_of(cards, "subtypes"),
         "keyword_counts": counts_of(cards, "keywords"),
         "price_total": _round(price_total),

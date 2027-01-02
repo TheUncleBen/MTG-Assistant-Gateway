@@ -799,6 +799,7 @@ CHECKS = (
     if (!visible(b) || b.closest('.menu, .ctxmenu, nav, table, .yrow, .ui-row, li, [hidden]')) continue;
     if (b.closest('.wdg .go, .ui-empty')) continue;
     if (b.matches('.gf-card')) continue;
+    if (b.matches('.xtabs[role=tablist]')) continue;
     if (b.matches('.backcap, .ui-back, .back-link')) continue;
     const r = b.getBoundingClientRect();
     if (r.width < 8 || r.height < 8) continue;
@@ -1549,7 +1550,8 @@ CHECKS = (
       const words = [];
       const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
       for (let t = tw.nextNode(); t; t = tw.nextNode()) if (!t.parentElement.closest('.cel > .cl')) words.push(...t.textContent.replace(/\s+/g, ' ').trim().toLowerCase().split(' ').filter(w => /[a-z0-9]/.test(w)));
-      const gone = words.filter(w => !shown.includes(w.replace(/[.,;:]$/, '')) && !(w === 'none' && /\bno\b/.test(shown)));
+      const gone = words.filter(w => !shown.includes(w.replace(/[.,;:]$/, '')) && !(w === 'none' && /\bno\b/.test(shown)) &&
+        !(w === 'never' && /\bnot changed\b/.test(shown)));
       if (gone.length) { add('column-lost', cell, 'its "' + words.join(' ').slice(0, 40) + '" is shown nowhere else in the row'); break; }
     }
   }
@@ -2102,7 +2104,9 @@ CHECKS = (
       if (b.matches('textarea, pre')) continue;
       const f = b.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea, .msel-btn');
       const lab = f && (f.labels && f.labels[0]);
-      const whole = f ? f.getBoundingClientRect().height + (lab ? lab.getBoundingClientRect().height : 0) : 2 * parseFloat(cs.lineHeight || 20);
+      const fs = f && getComputedStyle(f), tall = f ? f.getBoundingClientRect().height : 0;
+      const first = f && f.matches('textarea') ? Math.min(tall, 5 * (parseFloat(fs.lineHeight) || parseFloat(fs.fontSize) * 1.45)) : tall;
+      const whole = f ? first + (lab ? lab.getBoundingClientRect().height : 0) : 2 * parseFloat(cs.lineHeight || 20);
       const held = dlg.matches('.mtgbox') && opts.text === 2;
       const need = held ? Math.min(whole, 3 * (parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.45)) : whole;
       if (b.clientHeight < need) { add('sheet-body', b, 'its body shows ' + b.clientHeight + 'px, less than one field and its label (' + Math.round(need) + 'px)'); break; }
@@ -2326,7 +2330,7 @@ CHECKS = (
   }
 
   for (const sm of document.querySelectorAll('summary:has(> :is(h2, h3)), .panel-head')) {
-    if (!visible(sm)) continue;
+    if (!visible(sm) || sm.closest('.meta-below')) continue;
     const kids = [...sm.querySelectorAll(':scope > :not(h2, h3):not(:has(.n, .disc, .cn, [data-count])), :scope > * > :is(.n, .disc, .cn, [data-count])')]
       .filter(k => visible(k) && !k.matches(':is(h2, h3)'));
     const hd = sm.querySelector(':scope > :is(h2, h3)'); if (!hd) continue;

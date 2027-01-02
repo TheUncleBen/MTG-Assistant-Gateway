@@ -301,6 +301,7 @@ def summary(now: dict[str, Any]) -> dict[str, Any]:
 
 AVATAR_MAX_BYTES = 1_000_000
 AVATAR_FORMATS = {"JPEG": "image/jpeg", "PNG": "image/png"}
+PICTURE_TYPES = ("JPEG", "PNG", "WEBP")
 AVATAR_SIDE = 1024
 
 
@@ -333,7 +334,7 @@ def _clean_avatar(raw: bytes) -> tuple[bytes, str]:
     if len(raw) > AVATAR_MAX_BYTES:
         raise _err("The picture is larger than 1 MB, Archidekt's limit. Choose a smaller one.")
     try:
-        with Image.open(io.BytesIO(raw)) as probe:
+        with Image.open(io.BytesIO(raw), formats=PICTURE_TYPES) as probe:
             fmt = probe.format
             w, h = probe.size
     except Image.DecompressionBombError as exc:
@@ -343,7 +344,7 @@ def _clean_avatar(raw: bytes) -> tuple[bytes, str]:
     if fmt not in AVATAR_FORMATS:
         raise _err("Use a JPEG or PNG picture.")
     try:
-        with Image.open(io.BytesIO(raw)) as img:
+        with Image.open(io.BytesIO(raw), formats=PICTURE_TYPES) as img:
             ratio = min(1.0, AVATAR_SIDE / max(w, h))
             jpeg_scale(img, (round(w * ratio), round(h * ratio)))
             if img.size[0] * img.size[1] > PICTURE_MAX_PIXELS:

@@ -101,6 +101,7 @@ button.picbtn:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
 .toolbar>*{flex:1 1 160px}
 .toolbar>button{flex:1 0 auto;max-width:100%}
+@media (min-width:520px){.toolbar>button{flex:none}}
 .toolbar>.chips.finish{flex:1 1 auto;margin:0}
 .toolbar>.srch{flex:1 1 calc(var(--ph,8em) + 12px + max(16px,1.1429em) + max(6px,.45em) + 1.5em);
   min-width:min(100%,calc(var(--ph,8em) + 12px + max(16px,1.1429em) + max(6px,.45em) + 12px))}
@@ -130,7 +131,7 @@ button.picbtn:focus-visible{outline:2px solid var(--text);outline-offset:2px}
   border-top:1px solid var(--border);background:var(--bg);min-height:56px}
 .row:first-child{border-top:0}
 .name{display:block;overflow-wrap:break-word;font-weight:500}
-.name .pill{max-width:100%}
+.name .pill{max-width:100%;padding-inline:min(9px,1.5cqi);white-space:normal}
 .wordlong .name{overflow-wrap:normal} .wordlong .name .pill{max-width:none}
 .sub{display:block;font-size:.75rem;color:var(--muted);overflow-wrap:break-word}
 .qty{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;font-size:.8125rem;color:var(--muted)}
@@ -165,19 +166,10 @@ label.ck{display:flex;align-items:center;justify-content:center;width:max(44px,3
 .scroll .more{margin:8px auto}
 .more::after{content:"";flex:none;width:max(6px, .36em);height:max(6px, .36em);border:solid currentColor;
   border-width:0 max(2px, .12em) max(2px, .12em) 0;transform:translateY(min(-2px, -.15em)) rotate(45deg)}
-.detail{background:var(--bg);padding:12px;display:flex;flex-direction:column;gap:10px}
-body:has(> .detail:not(.hidden)) > :not(.detail):not(script){display:none!important}
-.detail.flow{padding:8px 0 0}
+.detail{background:var(--bg);padding:8px 0 0;display:flex;flex-direction:column;gap:10px}
 .card:not(.viewing) > .backrow,.card.viewing > :not(.backrow,.detail,.status){display:none}
 .backrow{display:flex;margin:0 0 8px}
 .backrow button{text-align:left}
-.detail .top.x{position:relative;min-height:max(44px, 2.75rem)}
-.detail .top.x h1{margin:0;padding:calc((max(44px, 2.75rem) / var(--zoom, 1) - 1.3em) / 2) calc((max(44px, 2.75rem) - 4px) / var(--zoom, 1)) calc((max(44px, 2.75rem) / var(--zoom, 1) - 1.3em) / 2) 0}
-.detail .top.x > .bx{position:absolute;top:0;right:calc((max(20px,1.4286em) - max(44px,2.75rem)) / 2);display:inline-flex;align-items:center;
-  justify-content:center;width:max(44px, 2.75rem);height:max(44px, 2.75rem);min-height:0;padding:0;border:0;border-radius:50%;
-  background:transparent;color:var(--muted);font-size:inherit}
-.detail .top.x > .bx:hover,.detail .top.x > .bx:focus-visible{background:var(--bg2);color:var(--text)}
-.detail .top.x > .bx svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .backcap svg.i{flex:none;width:max(16px,1.2308em);height:max(16px,1.2308em);fill:none;stroke:currentColor;stroke-width:2;
   stroke-linecap:round;stroke-linejoin:round}
 .detail .body{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
@@ -187,15 +179,14 @@ body:has(> .detail:not(.hidden)) > :not(.detail):not(script){display:none!import
 .detail :is(img,.ph).big{max-width:400px;margin-inline:auto}
 .detail .body > :has(.text){display:flex;flex-direction:column}
 .detail .body .actions{margin-top:auto;padding-top:12px}
-.detail .cap{margin:0;font-size:.8125rem;color:var(--muted);overflow-wrap:break-word}
+.detail .cap{margin:0 0 8px;font-size:.8125rem;color:var(--muted);overflow-wrap:break-word}
 .detail .cap b{color:var(--text);font-weight:600;font-size:.9375rem}
 .detail .text{white-space:pre-wrap;overflow-wrap:break-word;font-size:.875rem;line-height:1.5;margin:0}
 .detail .text.wait{color:var(--muted)}
-.detail .meta{margin:0 0 8px;font-size:.75rem;color:var(--muted)}
 .stat{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.75rem;color:var(--muted);margin:0 0 10px}
 .stat b{color:var(--text);font-weight:600}
 .curvew{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1 1 100%;min-width:0}
-.curve{display:flex;align-items:flex-end;gap:3px;height:36px;flex:1 1 calc(8 * (1.2em + 3px) + 21px);max-width:max(220px,calc(8 * (1.2em + 3px) + 21px));
+.curve{display:flex;align-items:flex-end;gap:3px;height:2.25rem;flex:1 1 calc(8 * (1.2em + 3px) + 21px);max-width:max(220px,calc(8 * (1.2em + 3px) + 21px));
   margin-bottom:calc(.6875rem * 1.2 + 2px)}
 .curve span{flex:1;min-width:min(calc(1.2em + 3px), calc((100% - 21px) / 8));align-self:stretch;display:flex;align-items:flex-end;position:relative}
 .curve span b{display:block;width:100%;background:var(--blue);border-radius:2px 2px 0 0;min-height:2px}
@@ -220,5 +211,8 @@ body:has(> .detail:not(.hidden)) > :not(.detail):not(script){display:none!import
   mask-image:linear-gradient(to left,#000 calc(100% - min(2.5rem,24px)),transparent)}
 .chips.more-start.more-end{-webkit-mask-image:linear-gradient(to right,transparent,#000 min(2.5rem,24px),#000 calc(100% - min(2.5rem,24px)),transparent);
   mask-image:linear-gradient(to right,transparent,#000 min(2.5rem,24px),#000 calc(100% - min(2.5rem,24px)),transparent)}
+.chips.tight{gap:4px}
+.chips.tight.tight > button{padding-inline:max(8px,.6em)}
+.chips.tighter.tighter > button{padding-inline:5px}
 .chips button{flex:none;white-space:nowrap;padding:0 max(12px, .9231em);font-size:.8125rem;border-radius:999px;background:transparent}
 button[aria-pressed=true]{background:var(--on-bg);border-color:var(--on-border)}

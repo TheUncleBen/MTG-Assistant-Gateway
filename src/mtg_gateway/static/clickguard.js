@@ -136,6 +136,33 @@
     }
   };
   var fitWidth = window.innerWidth;
+  function jump(form, box, drawer) {
+    var bar = form.querySelector(":scope > .choice-go");
+    if (!drawer || !form.classList.contains("tall") || !box.querySelector("button[value=apply], button[data-box-open]")) {
+      if (bar) bar.remove();
+      return;
+    }
+    if (!bar) {
+      var go = document.createElement("button");
+      bar = document.createElement("div");
+      bar.className = "choice-go";
+      go.type = "button";
+      go.className = "btn btn-plain";
+      go.textContent = "Review and apply";
+      go.addEventListener("click", function () {
+        drawer.scrollTop += box.getBoundingClientRect().top - drawer.getBoundingClientRect().top - 16;
+        box.tabIndex = -1;
+        box.focus({ preventScroll: true });
+      });
+      bar.appendChild(go);
+      form.insertBefore(bar, box);
+      if (!drawer._jump) drawer.addEventListener("scroll", function () { drawer._jump(); }, { passive: true });
+      drawer._jump = function () {
+        bar.hidden = box.getBoundingClientRect().top < drawer.getBoundingClientRect().bottom - 24;
+      };
+    }
+    drawer._jump();
+  }
   function fitChoice(again) {
     var guarded = document.querySelectorAll(".apply form.guarded"), pinned = 0;
     for (var i = 0; i < guarded.length; i++) {
@@ -159,6 +186,8 @@
         }
       }
       if (room && (h > room / 3 || covers)) guarded[i].classList.add("tall");
+      var pane = box.closest(".ui-split.with-panel .ui-drawer");
+      jump(guarded[i], box, pane && getComputedStyle(pane).overflowY === "auto" ? pane : null);
       if (pos === "fixed" && !guarded[i].classList.contains("tall")) pinned = Math.max(pinned, h);
     }
     var root = document.documentElement.style;

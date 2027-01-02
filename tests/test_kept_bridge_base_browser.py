@@ -86,12 +86,12 @@ def test_a_cards_detail_takes_the_cards_place_and_the_frame_grows_to_hold_all_of
     assert height > 600
     poll(page, lambda: page.locator("#f").bounding_box()["height"] >= height)
     frame(inner)
-    link = fl.locator("#dactions a").evaluate(BOX)
+    link = fl.locator("#dacts a").evaluate(BOX)
     assert link[3] <= inner.evaluate("() => innerHeight")
     assert detail.evaluate("e => e.scrollHeight - e.clientHeight") <= 1
 
 
-def test_no_line_of_a_long_title_runs_under_the_close_button(card) -> None:
+def test_every_line_of_a_long_title_stands_under_the_way_back(card) -> None:
     _, fl, inner = card("deck-card", DECK_RESULT, width=360, deck=DECK)
     _detail(fl)
     inner.evaluate(
@@ -103,9 +103,9 @@ def test_no_line_of_a_long_title_runs_under_the_close_button(card) -> None:
         "e => { const r = document.createRange(); r.selectNodeContents(e);"
         " return [...r.getClientRects()].map(x => [x.top, x.right]); }"
     )
-    button = fl.locator("#close").evaluate(BOX)
+    button = fl.locator("#back").evaluate(BOX)
     assert len({top for top, _ in lines}) > 2, lines
-    assert max(right for _, right in lines) <= button[0] + 1, (lines, button)
+    assert min(top for top, _ in lines) >= button[3], (lines, button)
 
 
 def test_the_way_back_stands_alone_at_the_start_above_the_detail(card) -> None:
@@ -150,7 +150,7 @@ def test_the_picture_stands_beside_the_words_only_where_the_card_holds_both(
     _detail(fl)
     if text != 1:
         inner.evaluate(sized("() => { document.documentElement.style.fontSize = '32px'; }"))
-    picture = fl.locator("#dimg").evaluate(BOX)
+    picture = fl.locator("#dpic .big").evaluate(BOX)
     words = fl.locator("#dtext").evaluate(BOX)
     assert (words[0] >= picture[2]) is beside, (picture, words)
 

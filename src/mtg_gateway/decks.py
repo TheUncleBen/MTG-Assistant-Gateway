@@ -19,7 +19,7 @@ import time
 import uuid
 import weakref
 from collections import Counter
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -2179,6 +2179,33 @@ def _adds_of(changes: list[Change], name: str, zone: str) -> list[Change]:
     ]
 
 
+def categories_left_out(deck: Deck, changes: list[Change]) -> list[str]:
+    out: dict[str, None] = {}
+    for name, zone in dict.fromkeys((ch.card_name, ch.zone) for ch in changes if ch.action == "add"):
+        face = front_face(name).casefold()
+        held = deck.side_cards if zone == "side" else deck.main_cards
+        rows = [c for c in held if front_face(c.name).casefold() == face]
+        if not rows:
+            continue
+        for p in adds_placed(deck, rows, _adds_of(changes, name, zone)):
+            asked = _all_categories([p.change])
+            if p.row is None or not asked:
+                continue
+            if not {c.casefold() for c in asked} <= {c.casefold() for c in p.row.categories or []}:
+                out[p.row.name] = None
+    return list(out)
+
+
+def left_out_said(names: list[str]) -> str:
+    if len(names) == 1:
+        said = "is already in the deck, so it stays where it is and the category given is left out."
+        return f"“{names[0]}” {said}"
+    return (
+        f"{_quoted_few(names)} are already in the deck, so they stay where they are and the categories given "
+        "are left out."
+    )
+
+
 def _rows_then(
     deck: Deck, rows: list[Any], chs: list[Change], left: int
 ) -> tuple[dict[int, int], list[Placed]]:
@@ -3071,7 +3098,7 @@ def _rows_kept_first(deck: Deck, rows: list[Any]) -> list[Any]:
     return sorted(rows, key=lambda c: not _in_premier(premier, c.categories))
 
 
-MAX_RESTORE_ENTRIES = 150
+MAX_RESTORE_ENTRIES = 300
 
 
 def category_key(categories: Any) -> tuple[str, ...]:
@@ -3148,6 +3175,12 @@ def copy_marks(source: Deck, copy: Deck) -> tuple[list[dict[str, Any]], list[str
     return entries, wrong, list(dict.fromkeys(gone))
 
 
+def _left_to_restore(wanted: Deck, now: Deck) -> tuple[Any, ...]:
+    details = details_rows(now, snapshot_details(wanted))[0]
+    rows = [{k: v for k, v in e.items() if k != "patchId"} for e in restore_rows(wanted, now)[0]]
+    return rows, category_restore_plan(wanted, now)[0], details
+
+
 def restore_steps(snapshot: Deck, current: Deck) -> tuple[list[dict[str, Any]], list[str]]:
     payload, rows = restore_rows(snapshot, current)
     return payload, [row_line(r) for r in rows]
@@ -3155,6 +3188,9 @@ def restore_steps(snapshot: Deck, current: Deck) -> tuple[list[dict[str, Any]], 
 
 NOTE_LOST = "{name}: its card note on Archidekt is lost, because the gateway can't write card notes."
 CUSTOM_NOT_BACK = "{name}: this custom card is left out. Add it from the new deck's page."
+DESCRIPTION_LEFT_OUT = (
+    "The file's description is left out: it has {length:,} characters, and a deck's has at most {most:,}."
+)
 CATEGORY_NOT_BACK = (
     "Category “{name}”: the new deck starts with its usual settings. Set on its Categories page: {what}."
 )
@@ -3311,9 +3347,10 @@ def restore_rows(snapshot: Deck, current: Deck) -> tuple[list[dict[str, Any]], l
             payload.append(_row_put_back(row, card))
             lines += said
     added: dict[tuple[Any, ...], tuple[Any, int]] = {}
+    steps: dict[str, list[dict[str, Any]]] = {c.name: [] for c in new}
     for card in new:
         flags = AddFlags(bool(card.companion), bool(card.flipped_default), card.custom_cmc)
-        payload.append(
+        steps[card.name].append(
             _add_entry(
                 card.card_id,
                 card.quantity,
@@ -3327,8 +3364,9 @@ def restore_rows(snapshot: Deck, current: Deck) -> tuple[list[dict[str, Any]], l
     lines += [_rel_row("add", card, qty=qty) for card, qty in added.values()]
     gone: dict[tuple[Any, ...], tuple[Any, int]] = {}
     for row in out:
-        payload.append(_entry("remove", row, 0))
+        steps.setdefault(row.name, []).append(_entry("remove", row, 0))
         gone[_rel_key(row)] = (row, gone.get(_rel_key(row), (row, 0))[1] + row.quantity)
+    payload += [entry for of_card in steps.values() for entry in of_card]
     lines += [_rel_row("remove", row, qty=qty) for row, qty in gone.values()]
     lost = {r.name: note_row(r) for r in out if r.notes}
     noted = Counter((c.name, c.card_id, c.notes) for c in snapshot.cards if c.notes)
@@ -5554,6 +5592,9 @@ class DeckService:
         if same:
             out["unchanged"] = same
             warnings += unchanged_said(same)
+        kept = categories_left_out(deck, changes)
+        if kept:
+            warnings.append(left_out_said(kept))
         if warnings:
             out["warnings"] = warnings
         return out
@@ -5663,6 +5704,9 @@ class DeckService:
                 cards=cards, decklist_text=decklist_text, csv_text=csv_text, json_text=json_text
             )
             own = [CUSTOM_NOT_BACK.format(name=n) for n in customs_named(json_text)]
+            of_file, too_long = details_in_json(json_text)
+            details = {**(details or {}), **of_file} or None
+            own += [DESCRIPTION_LEFT_OUT.format(length=too_long, most=MAX_DESCRIPTION)] if too_long else []
             not_back = [*(not_back or []), *own] or None
         _token, link = self._token(sub)
         folder = None
@@ -6979,6 +7023,21 @@ class DeckService:
             raise DeckError("invalid", "None of the selected changes can be applied together.")
         return self.batches.start(self, sub, the_plan, via=via)
 
+    def _read_back_outcome(self, sub: str, row: dict[str, Any], before: Deck, now: Deck) -> str:
+        same_rows = now.rows_fingerprint() == before.rows_fingerprint()
+        if row.get("kind") == "restore":
+            wanted = parse_deck(self.snapshot(sub, str(row["changes"]["snapshot_id"]))["deck"])
+            left, had = _left_to_restore(wanted, now), _left_to_restore(wanted, before)
+            return "all" if not any(left) else "none" if same_rows and left == had else "part"
+        changes = stored_changes(row["changes"])
+        if not (
+            changes_left(before, changes, now)
+            or edit_mismatches(before, changes, now)
+            or label_mismatches(changes, before, now)
+        ):
+            return "all"
+        return "none" if same_rows else "part"
+
     async def read_back_interrupted(self) -> int:
         n = 0
         since = int(time.time()) - int(READ_BACK_WITHIN_SECONDS)
@@ -6990,21 +7049,10 @@ class DeckService:
             try:
                 before = parse_deck(self.snapshot(sub, str(row["snapshot_id"]))["deck"])
                 now = await self.get_own_deck(sub, row["deck_id"])
-                changes = stored_changes(row["changes"])
+                outcome = self._read_back_outcome(sub, row, before, now)
             except Exception as exc:
                 logger.info("could not read back the deck of an interrupted change: %s", exc)
                 continue
-            if not (
-                changes_left(before, changes, now)
-                or edit_mismatches(before, changes, now)
-                or label_mismatches(changes, before, now)
-            ):
-                outcome = "all"
-            elif now.rows_fingerprint() == before.rows_fingerprint():
-                outcome = "none"
-            else:
-                outcome = "part"
-
             if outcome == "all":
                 result = {
                     "snapshot_id": row["snapshot_id"],
@@ -7046,13 +7094,22 @@ class DeckService:
     def rest_offered(self, row: dict[str, Any]) -> bool:
         result = row.get("result") if isinstance(row.get("result"), dict) else {}
         cut_off = interrupted_outcome(result)
+        kind = row.get("kind") or "edit"
         return bool(
             row.get("state") == "failed"
-            and (row.get("kind") or "edit") == "edit"
-            and (result.get("sent_entries") or result.get("answer_lost") or cut_off in ("may", "part"))
+            and (
+                (kind == "edit" and (result.get("sent_entries") or result.get("answer_lost")))
+                or (kind == "restore" and may_have_changed(result))
+                or (kind in ("edit", "restore") and cut_off in ("may", "part"))
+            )
             and cut_off not in ("all", "none")
             and result.get("snapshot_id")
             and not result.get("rest_proposal_id")
+            and not result.get("rest_done")
+            and (
+                kind != "restore"
+                or self.db.has_snapshot(str(row["changes"].get("snapshot_id")), row["owner_sub"])
+            )
         )
 
     async def propose_rest(self, sub: str, proposal_id: str) -> dict[str, Any]:
@@ -7072,23 +7129,32 @@ class DeckService:
             return self.describe(sub, str(made))
         if not self.rest_offered(row):
             raise DeckError("invalid", "Only a deck change that stopped partway has a rest to propose.")
-        snap = self.snapshot(sub, str(row["result"]["snapshot_id"]))
-        before = parse_deck(snap["deck"])
         now = await self.get_own_deck(sub, row["deck_id"])
-        changes = stored_changes(row["changes"])
-        rest = changes_left(before, changes, now)
-        if not rest:
+        if row.get("kind") == "restore":
+            wanted = parse_deck(self.snapshot(sub, str(row["changes"]["snapshot_id"]))["deck"])
+            rest: list[Change] = []
+            done = not any(_left_to_restore(wanted, now))
+        else:
+            before = parse_deck(self.snapshot(sub, str(row["result"]["snapshot_id"]))["deck"])
+            rest = changes_left(before, stored_changes(row["changes"]), now)
+            done = not rest
+        if done:
+            self.db.edit_proposal_result(proposal_id, sub, lambda r: {**(r or {}), "rest_done": True})
             raise DeckError(
                 "invalid",
                 "Everything in this change is on the deck now, so there is nothing left to propose.",
             )
-        out = await self.propose(
-            sub,
-            row["deck_id"],
-            [c.as_dict() for c in rest],
-            row_flags=True,
-            read=now,
-            most=MAX_PACKAGE_CHANGES,
+        out = (
+            await self.propose_restore(sub, str(row["changes"]["snapshot_id"]))
+            if row.get("kind") == "restore"
+            else await self.propose(
+                sub,
+                row["deck_id"],
+                [c.as_dict() for c in rest],
+                row_flags=True,
+                read=now,
+                most=MAX_PACKAGE_CHANGES,
+            )
         )
         self.db.edit_proposal_result(
             proposal_id, sub, lambda r: {**(r or {}), "rest_proposal_id": out["proposal_id"]}
@@ -7849,7 +7915,19 @@ class DeckService:
         *,
         held: Deck | None = None,
     ) -> None:
-        there = [{"cardid": c.card_id, "categories": c.categories} for c in held.cards] if held else []
+        there = (
+            [
+                {
+                    "cardid": c.card_id,
+                    "categories": c.categories,
+                    "held": c.relation_id,
+                    "quantity": c.quantity,
+                }
+                for c in held.cards
+            ]
+            if held
+            else []
+        )
         progress["sent_entries"], progress["of_entries"] = 0, len(payload)
         for start in range(0, len(payload), CARD_WRITE_BATCH):
             batch = payload[start : start + CARD_WRITE_BATCH]
@@ -7898,6 +7976,21 @@ class DeckService:
         def key(card_id: Any, categories: Any) -> tuple[Any, str]:
             return card_id, str((list(categories or []) or [""])[0]).casefold()
 
+        def copies_to_spare(cards: list[Any]) -> Counter[Any]:
+            asked = {
+                e["deckRelationId"]: e["modifications"]["quantity"]
+                for e in [*before, *batch]
+                if e.get("action") == "modify"
+            }
+            stood = {e["held"]: max(e["quantity"], asked.get(e["held"], 0)) for e in before if "held" in e}
+            spare: Counter[Any] = Counter()
+            for c in cards:
+                spare[c.card_id] += max(0, c.quantity - stood.get(c.relation_id, 0))
+            for e in before:
+                if e.get("action") == "add":
+                    spare[e.get("cardid")] -= e["modifications"]["quantity"]
+            return spare
+
         async def missing() -> list[dict[str, Any]]:
             deck = await self.get_deck(sub, deck_id)
             have = Counter(key(c.card_id, c.categories) for c in deck.cards)
@@ -7906,18 +7999,21 @@ class DeckService:
                 if entry.get("action") == "modify":
                     continue
                 have[key(entry.get("cardid"), entry.get("categories"))] -= 1
+            spare = copies_to_spare(deck.cards)
             out = []
-            for entry in batch:
+            for entry in sorted(batch, key=lambda e: not e.get("categories")):
                 if entry.get("action") == "modify":
                     if count.get(entry["deckRelationId"]) != entry["modifications"]["quantity"]:
                         out.append(entry)
                     continue
-                k = key(entry.get("cardid"), entry.get("categories"))
-                if have[k] > 0:
+                card, qty = entry.get("cardid"), entry["modifications"]["quantity"]
+                k = key(card, entry.get("categories"))
+                if spare[card] >= qty and (have[k] > 0 or not entry.get("categories")):
                     have[k] -= 1
+                    spare[card] -= qty
                 else:
                     out.append(entry)
-            return out
+            return [e for e in batch if e in out]
 
         first = await missing()
         if not first:
@@ -9009,7 +9105,8 @@ class DeckService:
             except DeckError as exc:
                 payload, stuck = [], [_sentence(exc).rstrip(".")]
         if payload:
-            await self._send(sub, deck.id, payload, progress)
+            with _naming_saved_categories(progress):
+                await self._send(sub, deck.id, payload, progress)
         reviewed = {
             r.get("id")
             for r in row.get("rows") or []
@@ -9019,9 +9116,10 @@ class DeckService:
         kept = await self._delete_empty_categories(sub, deck.id, late, progress) if late else []
         details, _lines = details_rows(deck, snapshot_details(wanted))
         if details:
-            await _writing(
-                progress, self._call(sub, self.client.update_deck, deck.id, details_payload(details))
-            )
+            with _naming_saved_categories(progress):
+                await _writing(
+                    progress, self._call(sub, self.client.update_deck, deck.id, details_payload(details))
+                )
 
         def not_restored(now: Deck) -> list[str]:
             try:
@@ -12917,6 +13015,19 @@ async def settled(
         return first[0]
 
 
+@contextlib.contextmanager
+def _naming_saved_categories(progress: dict[str, Any]) -> Iterator[None]:
+    try:
+        yield
+    except DeckError as exc:
+        if not (saved := progress.get("categories_saved")):
+            raise
+        done = ", ".join(f"“{n}”" for n in saved)
+        raise DeckError(
+            exc.kind, f"{_sentence(exc)} Categories saved before it stopped: {done}.", **exc.extra
+        ) from exc
+
+
 async def _writing(progress: dict[str, Any] | None, work: Awaitable[Any]) -> Any:
     if progress is None:
         return await work
@@ -13944,7 +14055,7 @@ def _next_step(
         return rate_limited
     if state == "failed" and interrupted:
         return _interrupted_step(interrupted, kind)
-    if state == "failed" and partial and kind == "edit":
+    if state == "failed" and partial and kind in ("edit", "restore"):
         return (
             "Part of this change reached Archidekt before it stopped. Tell the user: Propose the rest, "
             "on its card or review page, makes a new proposal of what is still missing (or "
@@ -13993,14 +14104,14 @@ def _interrupted_step(outcome: str, kind: str) -> str:
             "Applying stopped when the gateway restarted, before anything was sent to Archidekt. "
             "Nothing was changed on Archidekt. Create a new proposal if you still want these edits."
         )
-    if kind == "edit" and outcome == "part":
+    if kind in ("edit", "restore") and outcome == "part":
         return (
             "The gateway stopped partway through this change, and the deck read again afterwards shows "
             "part of it. Tell the user: Propose the rest, on its card or review page, makes a new "
             "proposal of what is still missing (or propose_restore_snapshot with result.snapshot_id "
             "puts the deck back). Don't retry it yourself."
         )
-    if kind == "edit":
+    if kind in ("edit", "restore"):
         return (
             "The gateway stopped while this change was being sent to Archidekt, so part or all of it "
             "may be on the deck. Tell the user: Propose the rest, on its card or review page, reads "
@@ -14070,11 +14181,22 @@ def _csv_settings(cats: list[str], marks: list[str]) -> dict[str, Any]:
     return {**({} if counts else {"in_deck": False}), **_with_settings(cats, settings)}
 
 
+def _json_read(text: str) -> Any:
+    try:
+        data = json.loads(text)
+        whole = json.dumps(data, ensure_ascii=False)
+    except RecursionError as exc:
+        raise ValueError("it is nested too deeply") from exc
+    if re.search("[\ud800-\udfff]", whole):
+        return json.loads(whole.encode("utf-8", "replace"))
+    return data
+
+
 def cards_from_json(text: str) -> list[dict[str, Any]]:
     if len(text) > 4_000_000:
         raise DeckError("invalid", "Deck JSON larger than 4 MB.")
     try:
-        data = json.loads(text)
+        data = _json_read(text)
     except ValueError as exc:
         raise DeckError("invalid", f"Deck JSON could not be read: {refusals.sentence(exc)}") from exc
     rows = data.get("cards") if isinstance(data, dict) else data
@@ -14140,12 +14262,30 @@ def import_label(raw: Any) -> str:
 _card_seq = card_seq_of
 
 
-def customs_named(json_text: str | None) -> list[str]:
+def _deck_in_json(json_text: str | None) -> dict[str, Any]:
     try:
-        data = json.loads(json_text or "null")
+        data = _json_read(json_text or "null")
     except ValueError:
-        return []
-    found = data.get("custom_cards") if isinstance(data, dict) else None
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def details_in_json(json_text: str | None) -> tuple[dict[str, Any], int]:
+    data = _deck_in_json(json_text)
+    out: dict[str, Any] = {}
+    said = data.get("description")
+    text = plain_text(said) if isinstance(said, str) else ""
+    too_long = len(text) if len(text) > MAX_DESCRIPTION else 0
+    if text.strip() and not too_long:
+        out["description"] = text
+    bracket = data.get("edh_bracket")
+    if isinstance(bracket, int) and not isinstance(bracket, bool) and 1 <= bracket <= 5:
+        out["edh_bracket"] = bracket
+    return out, too_long
+
+
+def customs_named(json_text: str | None) -> list[str]:
+    found = _deck_in_json(json_text).get("custom_cards")
     if not isinstance(found, list):
         return []
     names = [clean_text(c.get("name") or "")[:200] for c in found if isinstance(c, dict)]

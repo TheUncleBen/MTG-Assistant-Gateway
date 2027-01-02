@@ -99,10 +99,10 @@ def test_the_card_model_menus_icons_say_the_same_as_elsewhere(browser, rows) -> 
         menu = page.locator(".ctxmenu")
         drawn = menu.locator("[role=menuitem]", has_text="Show what's saved").locator("svg").inner_html()
         row = page.locator(".mm-item .mm-sum svg.chev").first.inner_html()
-        plain = "() => { const d = document.createElement('i'); d.appendChild(window.MtgMenu.icon('eye'));"
-        eye = page.evaluate(plain + " return d.firstChild.innerHTML; }")
+        plain = "() => { const d = document.createElement('i'); d.appendChild(window.MtgMenu.icon('card'));"
+        card = page.evaluate(plain + " return d.firstChild.innerHTML; }")
         opens = menu.locator("[role=menuitem]", has_text="Open card").locator("svg").inner_html()
-        assert opens == eye and re.findall(r"d=.([^'\"]+)", drawn) == re.findall(r"d=.([^'\"]+)", row)
+        assert opens == card and re.findall(r"d=.([^'\"]+)", drawn) == re.findall(r"d=.([^'\"]+)", row)
 
 
 TEXTS = {
@@ -174,8 +174,7 @@ def holds(c: dict) -> dict:
                 "can't be restored onto a deleted deck)",
                 "The folder itself",
             ],
-            "The gateway makes the snapshot first and stops if it fails. Then Archidekt deletes everything "
-            "in one step, which can't be undone.",
+            "Archidekt deletes everything in one step, which can't be undone.",
         ),
         (
             {"decks": 2, "packages": 1, "folders": 1},
@@ -185,8 +184,7 @@ def holds(c: dict) -> dict:
                 "1 card package: no snapshot or copy, it is lost",
                 "1 folder inside it, and the folder itself",
             ],
-            "The gateway makes the snapshots first and stops if any of them fails. Then Archidekt deletes "
-            "everything in one step, which can't be undone.",
+            "Archidekt deletes everything in one step, which can't be undone.",
         ),
     ],
     ids=["empty", "one-deck", "all"],

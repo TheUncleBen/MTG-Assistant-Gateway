@@ -1816,7 +1816,7 @@ class Database:
     def interrupted_to_read_back(self, since: int, limit: int = 20) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._conn.execute(
-                "SELECT id, owner_sub FROM proposals WHERE state = 'failed' AND kind = 'edit' "
+                "SELECT id, owner_sub FROM proposals WHERE state = 'failed' AND kind IN ('edit', 'restore') "
                 "AND snapshot_id IS NOT NULL AND COALESCE(applied_at, created_at) >= ? "
                 "AND json_extract(result_json, '$.error') = 'interrupted' "
                 "AND COALESCE(json_extract(result_json, '$.writes_started'), 1) != 0 "
@@ -1985,7 +1985,16 @@ class Database:
             + """ AS page FROM snapshots s))
                    WHERE n > ?)
                AND id NOT IN (SELECT json_extract(changes_json, '$.snapshot_id') FROM proposals
-                              WHERE kind = 'restore' AND state IN ('pending', 'applying')
+                              WHERE kind = 'restore'
+                                AND (state IN ('pending', 'applying') OR (state = 'failed'
+                                     AND json_extract(result_json, '$.snapshot_id') IS NOT NULL
+                                     AND json_extract(result_json, '$.rest_proposal_id') IS NULL
+                                     AND json_extract(result_json, '$.rest_done') IS NULL
+                                     AND (json_extract(result_json, '$.sent_entries') > 0
+                                          OR json_extract(result_json, '$.answer_lost') = 1
+                                          OR json_array_length(result_json, '$.categories_saved') > 0
+                                          OR json_extract(result_json, '$.error')
+                                             IN ('interrupted', 'verify_mismatch'))))
                                 AND json_extract(changes_json, '$.snapshot_id') IS NOT NULL)
             AND id NOT IN (SELECT snapshot_id FROM backup_deletes)
             AND id NOT IN (SELECT (SELECT s2.id FROM snapshots s2
@@ -3812,6 +3821,12 @@ class Database:
                 ).rowcount
                 > 0
             )
+
+    def has_snapshot(self, snapshot_id: str, owner_sub: str) -> bool:
+        return (
+            self._one("SELECT 1 FROM snapshots WHERE id = ? AND owner_sub = ?", (snapshot_id, owner_sub))
+            is not None
+        )
 
     def get_snapshot(self, snapshot_id: str, owner_sub: str) -> dict[str, Any] | None:
         row = self._one("SELECT * FROM snapshots WHERE id = ? AND owner_sub = ?", (snapshot_id, owner_sub))

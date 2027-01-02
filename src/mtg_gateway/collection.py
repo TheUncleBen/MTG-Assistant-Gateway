@@ -3244,6 +3244,10 @@ ul.colllist .cardc .tagrow{margin-top:.25rem}
   stroke:currentColor;stroke-width:2}
 .collection .spanel .rbar .sortcw select{min-width:0}
 .collection .spanel .apply{margin:.5rem 0 0}
+@media (min-width:720px){
+  .collection .spanel:has(.tagg){display:grid;column-gap:12px;
+    grid-template-columns:minmax(0,2fr) minmax(10rem,1fr)}
+  .collection .spanel:has(.tagg) > :is(form,noscript) > :is(.rbar,noscript){grid-column:1 / -1} }
 .collection .spanel .rbar .sort:has(.sortcw) .dirbtn{display:none}
 @media (max-width:599.98px){
   .collection .spanel .rbar .brka{display:block} }
@@ -4463,8 +4467,9 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 f"<a href='/collection/export.csv'>{icon('download')} Export CSV</a>{clear_form}"
                 "</div></details>"
             )
-            acts = more + ui.box_opener(
-                "Add cards", "/collection?add=1", "col-add", kind="primary", icon_name="plus"
+            acts = (
+                ui.box_opener("Add cards", "/collection?add=1", "col-add", kind="primary", icon_name="plus")
+                + more
             )
             cards = (
                 list_html(rows, csrf, view=view, tag_colors=tag_colors)

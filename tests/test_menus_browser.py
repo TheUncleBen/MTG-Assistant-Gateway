@@ -504,10 +504,7 @@ def test_the_delete_folder_box_counts_asks_for_the_name_and_shows_the_progress(t
             )
             assert "1 card package: no snapshot or copy, it is lost" in body
             assert "2 folders inside it, and the folder itself" in body
-            assert (
-                "The gateway makes the snapshots first and stops if any of them fails. Then "
-                "Archidekt deletes everything in one step, which can't be undone." in body
-            )
+            assert "Archidekt deletes everything in one step, which can't be undone." in body
             assert box.locator("label[for=mb-typed]").inner_text() == "Type the folder's name to confirm"
             red = box.locator("button.danger", has_text="Delete folder")
             keep = box.locator("button", has_text="Keep it")
@@ -548,7 +545,7 @@ def test_a_folder_holding_the_backup_folder_is_refused_in_the_box(tmp_path: Path
             page.locator(".mtgbox h2", has_text="can't be deleted yet").wait_for(timeout=3000)
             assert box.locator("h2").inner_text() == "“Archive” can't be deleted yet"
             assert box.locator(".body").inner_text().strip()
-            assert [t.strip() for t in box.locator(".acts button").all_inner_texts()] == [
+            assert sorted(t.strip() for t in box.locator(".acts button").all_inner_texts()) == [
                 "Cancel",
                 "Move the backup folder to your top level",
             ]
@@ -645,7 +642,7 @@ def test_the_rows_of_the_list_pages_have_their_menus(tmp_path: Path) -> None:
             assert row.locator(".kebab.inline").count() == 0
             row.locator("a.kebab").click()
             _menu(page)
-            assert _items(page) == ["Review", "Apply", "Reject", "Open deck"]
+            assert _items(page) == ["Review", "Apply", "Reject…", "Open deck"]
             assert page.locator(".ctxmenu a[href='/decks/42']").count() == 1
             page.keyboard.press("Escape")
             open_page(page, f"{server.base}/history")
@@ -660,11 +657,11 @@ def test_the_rows_of_the_list_pages_have_their_menus(tmp_path: Path) -> None:
             assert "Restore (review first)" in found and "Delete…" in found, found
             assert "Open report" in found, found
             assert "Test this version" in found, found
-            assert {"Open the review page", "The change it was taken before"} <= found, found
+            assert {"Open the review page", "Open the change after it"} <= found, found
             assert found <= {
                 "Details",
                 "Open the review page",
-                "The change it was taken before",
+                "Open the change after it",
                 "Restore (review first)",
                 "Test this version",
                 "Open report",

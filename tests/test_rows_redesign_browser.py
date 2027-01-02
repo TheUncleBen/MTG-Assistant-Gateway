@@ -118,12 +118,12 @@ def test_the_rows_menus_open_from_a_tap_and_a_right_click_and_restore_sends_its_
             row = page.locator(ROWS["/proposals"], has_text="Arcane Signet").first
             row.locator("a.kebab").tap()
             _menu(page)
-            assert _items(page) == ["Review", "Apply", "Reject", "Open deck"]
+            assert _items(page) == ["Review", "Apply", "Reject…", "Open deck"]
             page.keyboard.press("Escape")
             assert page.url.endswith("/proposals")
             row.locator(".title").click(button="right")
             _menu(page)
-            assert _items(page) == ["Review", "Apply", "Reject", "Open deck"]
+            assert _items(page) == ["Review", "Apply", "Reject…", "Open deck"]
             page.keyboard.press("Escape")
             open_page(page, f"{server.base}/history")
             rows = page.locator(ROWS["/history"])
@@ -207,7 +207,7 @@ def test_a_history_row_on_a_phone_is_its_title_its_words_and_its_facts(tmp_path:
             snap = page.locator(ROWS["/history"], has_text="as it stood").first
             snap.locator("a.kebab").tap()
             _menu(page)
-            assert "The change it was taken before" in _items(page), _items(page)
+            assert "Open the change after it" in _items(page), _items(page)
             page.keyboard.press("Escape")
             page.evaluate(TEXT_200)
             redrawn(page)

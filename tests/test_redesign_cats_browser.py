@@ -264,13 +264,13 @@ def test_rename_premier_delete_and_add_from_the_deck_page(
         expect(box.locator("h2")).to_have_text("Delete “Ramp”?")
         assert box.locator("h2").inner_text() == "Delete “Ramp”?"
         options = box.locator("select#catmove option").all_inner_texts()
-        assert "Ramp" not in options and "Without this category" in options
+        assert "Ramp" not in options and "Stay, without a category" in options
         assert "Commander (makes them commanders)" in options and "Removal (makes them commanders)" in options
         assert "Maybeboard (leaves the deck)" in options
         assert box.locator("select#catmove").input_value() == ""
         assert (
-            "Its 2 cards stay in the deck without this category; "
-            "those with no other category are listed by type." in box.locator(".body").inner_text()
+            "Its 2 cards stay in the deck, listed by their type or their other category."
+            in box.locator(".body").inner_text()
         )
         box.locator("select#catmove").select_option("Removal")
         assert "Its 2 cards move to “Removal” and become commanders." in box.locator(".body").inner_text()
@@ -352,14 +352,14 @@ def test_the_delete_box_never_picks_commander_and_offers_no_category(server: Ser
         assert select.input_value() == "Ramp"
         assert "Its 3 cards stay in the deck, in “Ramp”." in box.locator(".body").inner_text()
         labels = select.locator("option").all_inner_texts()
-        assert labels[0] == "Without this category" and "Commander (makes them commanders)" in labels
+        assert labels[0] == "Stay, without a category" and "Commander (makes them commanders)" in labels
         assert "Maybeboard (leaves the deck)" in labels and "Removal" not in labels
         select.select_option("Maybeboard")
         assert "Its 3 cards move to “Maybeboard”, out of the deck." in box.locator(".body").inner_text()
         select.select_option("")
         assert (
-            "Its 3 cards stay in the deck without this category; "
-            "those with no other category are listed by type." in box.locator(".body").inner_text()
+            "Its 3 cards stay in the deck, listed by their type or their other category."
+            in box.locator(".body").inner_text()
         )
         _shot(page, "delete-no-category-375")
         box.locator(".acts button.danger").click()
@@ -417,12 +417,14 @@ def test_the_delete_box_says_what_happens_to_cards_out_of_the_deck_and_to_comman
         assert its + f"move{'s' if one else ''} to “Sideboard”, still out of the deck." in body.inner_text()
         labels = select.locator("option").all_inner_texts()
         assert "Sideboard (still out of the deck)" in labels and "leaves the deck" not in " ".join(labels)
-        assert labels[0] == "Without this category (joins the deck)" and "Ramp (joins the deck)" in labels
+        assert labels[0] == ("Joins" if one else "Join") + " the deck, without a category"
+        assert "Ramp (joins the deck)" in labels
         assert f"Commander (makes {'it a commander' if one else 'them commanders'})" in labels
         select.select_option("")
         joins = its + f"join{'s' if one else ''} the deck"
         assert (
-            joins + " without this category; those with no other category are listed by type."
+            joins
+            + f", listed by {'its' if one else 'their'} type or {'its' if one else 'their'} other category."
             in body.inner_text()
         )
         select.select_option("Ramp")
@@ -452,7 +454,7 @@ def test_the_delete_box_says_what_happens_to_cards_out_of_the_deck_and_to_comman
         assert n >= 1
         select.select_option("")
         text = body.inner_text()
-        assert "without this category; " in text and "listed by type, and " in text
+        assert "listed by " in text and "unless " in text
         assert "no longer" in text and "commander" in text
         select.select_option("Ramp")
         assert "in “Ramp” and " in body.inner_text() and "no longer" in body.inner_text()

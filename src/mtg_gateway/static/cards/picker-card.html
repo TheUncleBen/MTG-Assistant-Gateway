@@ -13,7 +13,7 @@
 .row .sugg{display:flex;gap:6px;overflow-x:auto;padding:6px 0 2px;grid-column:1 / -1}
 .sugg .tile{flex:0 0 auto;width:max-content;min-width:126px;max-width:max(126px,8.8em)}
 .sugg .tile > :is(img,.ph){width:114px;align-self:center}
-.sugg .cap{font-size:.75rem}
+.sugg .cap{font-size:.75rem;min-height:0}
 .row.ask{grid-template-rows:auto auto}
 
 :where(.card.nopics) .row{grid-template-columns:auto minmax(0,1fr) auto}
@@ -28,16 +28,15 @@
   <div class="head"><h1 id="title">Recognized cards</h1><span class="badge" id="count"></span></div>
   <p class="sum" id="summary">Loading…</p>
   <div class="scroll"><div id="rows" role="list"></div></div>
-  <div class="detail flow hidden" id="detail" role="region" aria-label="One card">
-    <h1 id="dname"></h1><p class="cap" id="dcap"></p>
-    <div class="body"><div id="dpic"></div></div>
-  </div>
+  /*@VIEW_HTML@*/
   <p class="note hidden" id="note"></p>
   <div class="actions" id="actions"></div>
   <div class="status hidden" id="status" role="status" aria-live="polite"></div>
 </div>
 <script>
 /*@BRIDGE@*/
+/*@VIEW_JS@*/
+/*@COLORS_JS@*/
 /*@ROOMY_JS@*/
 (function () {
   "use strict";
@@ -48,9 +47,9 @@
   var NO_PICTURES = "Pictures could not load; the set and number are listed.";
 
   var STATUS = {
-    exact: ["ok", "exact"], printing: ["ok", "printing"], fuzzy: ["warn", "corrected"],
-    ambiguous: ["warn", "which one?"], not_found: ["bad", "not found"], deferred: ["bad", "not looked up"],
-    conflict: ["bad", "set and number are another card"]
+    exact: ["ok", "Exact"], printing: ["ok", "Printing"], fuzzy: ["warn", "Corrected"],
+    ambiguous: ["warn", "Which one?"], not_found: ["bad", "Not found"], deferred: ["bad", "Not looked up"],
+    conflict: ["bad", "Set and number are another card"]
   };
   function label(c) {
     if (!c) return "";
@@ -75,25 +74,13 @@
     return btn;
   }
   function view(c) {
-    $("dname").textContent = B.oneName(c.name);
-    $("dcap").textContent = label(c);
-    var pic = $("dpic"); pic.replaceChildren();
-    var p = pics(c), img = B.picture(p[0], "big", p[1], { sizes: "(max-width: 520px) 92vw, 400px", large: p[2] });
-    img.loading = "eager";
-    pic.appendChild(img);
-    $("detail").className = "detail flow";
-    $("card").className = "card viewing" + (noPics ? " nopics" : "");
-    $("back").focus();
-    B.reportSize();
-  }
-  function closeView() {
-    $("detail").className = "detail flow hidden";
-    $("card").className = "card" + (noPics ? " nopics" : "");
-    B.reportSize();
+    B.view({
+      title: B.oneName(c.name), name: c.name, uid: c.scryfall_id, facts: [c.mana_cost || "", c.type_line || "", label(c)], pics: pics(c)
+    });
   }
   function draw() {
     var list = $("rows"); list.replaceChildren();
-    $("card").className = "card" + (noPics ? " nopics" : "");
+    $("card").classList.toggle("nopics", noPics);
     var images = 0, unresolved = 0, unread = 0, pickable = 0;
     rows.forEach(function (r, i) {
       var c = r.card, st = STATUS[r.status] || ["", r.status || ""];
@@ -105,14 +92,14 @@
       li.appendChild(ck);
       var n = el("span");
       var name = el("span", "name", B.oneName(picks[i] || (c && c.name) || r.input_name || "?"));
-      var pill = el("span", "pill " + st[0], picks[i] ? "picked" : st[1]);
+      var pill = el("span", "pill " + st[0], picks[i] ? "Picked" : st[1]);
       if (st[0]) pill.insertBefore(B.icon(st[0] === "ok" || picks[i] ? "check" : st[0] === "bad" ? "x" : "alert"), pill.firstChild);
       name.append(" ", pill);
       n.appendChild(name);
       var sub = [];
       if (c && label(c)) sub.push(label(c));
       if (r.input_name && c && c.name && r.input_name.toLowerCase() !== c.name.toLowerCase()) sub.push("read as “" + r.input_name + "”");
-      if (r.note) sub.push(String(r.note));
+      if (r.note && !(st[1] === "Corrected" && !picks[i] && /^name corrected\.?$/i.test(r.note))) sub.push(String(r.note));
       if (r.finish) sub.push(r.finish);
       n.appendChild(el("span", "sub", sub.join(" · ")));
       li.appendChild(n);
@@ -198,11 +185,9 @@
       };
     });
     rows.forEach(function (r, i) { keep[i] = !!r.card && r.status !== "conflict"; });
-    $("summary").textContent = rows.length ? "Untick what you don't want and pick among the suggestions. Tap a picture to see it bigger." : "Nothing was recognized.";
+    $("summary").textContent = rows.length ? "Untick what you don't want and pick among the suggestions. Tap a picture for its rules text." : "Nothing was recognized.";
     draw();
   }
-  $("back").prepend(B.icon("back"));
-  $("back").onclick = closeView;
   B.start("MTG Assistant Gateway picker card", load, {});
 })();
 </script>

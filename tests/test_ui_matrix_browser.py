@@ -228,12 +228,12 @@ def test_every_panel_of_the_chat_cards_is_checked() -> None:
 
 
 UNDER_THE_BUTTON = """(e) => { const s = document.createElement('style');
-s.textContent = '.detail .top.x h1{padding-right:0} .detail .top.x h1::before{display:none}';
+s.textContent = '.backrow{height:0;margin:0}';
 document.head.append(s); }"""
 
 
 @pytest.mark.parametrize("planted", [True, False])
-def test_a_close_button_over_a_cards_long_title_is_found(monkeypatch, planted: bool) -> None:
+def test_a_way_back_over_a_cards_long_title_is_found(monkeypatch, planted: bool) -> None:
     if _chromium_path() == "missing":
         pytest.skip("no Chromium available for Playwright")
     from . import ui_cards as C
@@ -253,7 +253,7 @@ def test_a_close_button_over_a_cards_long_title_is_found(monkeypatch, planted: b
         kinds={"overlap-200"},
     )
     assert res.errors == []
-    assert any("Close" in f.el + f.msg for f in res.findings) is planted
+    assert any("#back" in f.el + f.msg for f in res.findings) is planted
 
 
 @pytest.mark.parametrize("again", [False, True])

@@ -67,6 +67,7 @@ FLAG_SET_APART = re.compile(r"\{ _(_*(?:top|noDeck|noPrice)) \}", re.I)
 MAX_LINE_CHARS = 300
 MAX_LINES = 5000
 MAX_LINE_COPIES = 999
+MTGO_FILE = re.compile(r"\s*(?:<\?xml\b[^>]*>\s*)?<Deck\b", re.I)
 
 
 class DecklistError(Exception):
@@ -113,6 +114,8 @@ def parse_decklist(
     no_deck: set[str] = set()
     no_price: set[str] = set()
     top: set[str] = set()
+    if MTGO_FILE.match(text.lstrip("\ufeff")):
+        raise DecklistError("an MTGO .dek file can't be read here. Use the deck's text list instead")
     lines = text.replace("\r", "").replace("\u2011", "-").split("\n")
     if len(lines) > MAX_LINES:
         raise DecklistError(f"this list has more than {MAX_LINES:,} lines")

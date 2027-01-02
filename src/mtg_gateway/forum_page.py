@@ -91,6 +91,8 @@ CSS = """
 .fm .fm-why > span{flex:1 1 14rem;color:var(--text-muted);font-size:.9rem}
 .fm .ui-head.phead .acts .btn{margin:0}
 .fm .list-head{margin-top:1rem}
+@container (min-width:38.01em){ .fm .ui-table .fm-n{padding-right:14px} }
+.fm .ui-head.phead .acts .btn{padding-inline:min(.875rem,5.5vw)}
 .fm .ui-table a.tr:hover .t,.fm .ui-table a.tr:focus-visible .t{text-decoration:underline}
 .fm .ui-table a.tr:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .fm .ui-table .t{font-weight:700}
@@ -107,6 +109,7 @@ CSS = """
 .fm .ui-table .fm-last .fm-by{color:var(--text-muted)}
 .fm .fm-post{border:1px solid var(--card-border);border-radius:var(--radius-panel);background:var(--surface);
   padding:1rem var(--gutter);margin:0 0 .75rem}
+@media (min-width:600px){ .fm .fm-post{padding-inline:1rem} }
 .fm .fm-post .ph{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0 0 .35rem;
   color:var(--text-muted);font-size:.9rem}
 .fm :is(.ui-sub,.phead h1){overflow-wrap:anywhere}
@@ -351,7 +354,7 @@ def threads_html(got: dict[str, Any], *, strip: str = "") -> str:
     )
     table = (
         ui.table_open(
-            "minmax(0,2.6fr) 9rem 5rem 11rem",
+            "minmax(0,2.6fr) 9rem calc(5rem + 14px) 11rem",
             "minmax(0,1fr) 11rem",
             "minmax(0,1fr)",
             cls="fm-threads stk",
@@ -553,7 +556,7 @@ def enter_box_html(
         body,
         actions=[
             ui.box_button("Cancel", cancel=True),
-            ui.box_button("Review the entry", kind="primary", form="fm-enter-f", icon_name="eye"),
+            ui.box_button("Review the entry", kind="primary", form="fm-enter-f", icon_name="proposals"),
         ],
         open=open,
         close_href=thread_href(tid),

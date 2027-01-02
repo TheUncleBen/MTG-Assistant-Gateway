@@ -131,7 +131,7 @@ def test_a_refused_copy_from_the_menu_says_so(visit) -> None:
     )
     page.locator(".rv-acts summary").click()
     page.locator(".rv-acts .menu").get_by_text("Copy as Markdown").click()
-    expect(page.locator(".toast")).to_contain_text("Copying was refused by the browser.")
+    expect(page.locator(".toast")).to_contain_text("The browser refused to copy. Select the text")
 
 
 @pytest.mark.parametrize("width", [320, 412, 1280])
