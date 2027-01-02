@@ -3630,7 +3630,12 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   background:transparent;
   color:var(--text-muted)}
 .stackhead summary.icon-only:hover{color:var(--orange)}
-.stackhead .kebab{flex:none;margin:-8px -6px -8px 0}
+.stackhead .kebab{--press:max(44px,var(--ctl) - 8px);flex:none;height:var(--press);min-height:0;
+  padding-top:calc(var(--ctl) - var(--press));margin:-8px -6px calc(var(--ctl) - 8px - var(--press)) 0}
+.stackhead:has(.outtag) .kebab,.stackhead h2.wide-word .kebab,
+html[data-card-size=s] .deckview.stacks .stackhead .kebab{margin-bottom:0}
+.stackhead .kebab.ww-trail{top:calc(var(--ww-t,0px) + 8px)!important;padding-block:0 16px}
+.stackhead:has(.ww-trail){padding-bottom:5px}
 .deckview.stacks .stackhead .kebab{width:44px}
 
 .deckview[data-catinfo] .stackhead h2{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
@@ -3885,7 +3890,8 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;--rowh:0px;paddi
 .deckview .c .ph .t{display:flex;justify-content:space-between;gap:.3rem;align-items:flex-start}
 .deckview .c .ph .t{flex-wrap:wrap}
 .deckview .c .ph .nm{font-weight:700;overflow-wrap:break-word;flex:1 1 min-content;
-  min-width:clamp(0px,calc((1rem - 14.5px) * 1000),min(5em,100%))}
+  min-width:clamp(0px,calc((1rem - 14.5px) * 1000),100%)}
+.deckview.stacks .c .ph .nm{min-width:clamp(0px,calc((1rem - 14.5px) * 1000),min(5em,100%))}
 .deckview .c .ph .t.wide-word > .nm{flex-basis:100%}
 .deckview .c .ph .mana{gap:2px;padding:0}
 .deckview .c .ph .mana .pip{box-shadow:0 0 0 1px rgba(0,0,0,.5)}
@@ -4101,6 +4107,7 @@ html.cardview-open{overflow:hidden}
 .edhplay-toast .msg > span{display:block} .edhplay-toast .msg > span+span{margin-top:.3rem}
 .xcustom,.mtgbox .body .xcustom{margin:0 0 .5rem}
 .mtgbox .body .xlost{margin:0 0 .5rem}
+#export .xpane{margin-top:0}
 .mtgbox .body .xpane > .small:has(+ .xlost){margin-bottom:.35rem}
 .xtabs.hubseg.seg-col{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
 .xtabs.hubseg.seg-col:has(> :last-child:nth-child(odd)){grid-template-columns:minmax(0,1fr)}
@@ -4609,9 +4616,8 @@ html.printpick-open{overflow:hidden}
     border-bottom:0;padding:.75rem .75rem calc(.75rem + env(safe-area-inset-bottom));--xp:.75rem;--xi:.75rem}
   .printpick .ppgrid{--tile-max:153px;
     grid-template-columns:repeat(auto-fill,minmax(min(100%,max(139px,7.25em)),1fr));gap:.5rem} }
-@media (max-width:899.98px){
-  .printpick .ppbox.whole:not(.previewing){height:auto;min-height:min(100%,var(--whole-h,0px));
-    max-height:100%} }
+.printpick .ppbox.whole:not(.previewing){height:auto;min-height:min(100%,var(--whole-h,0px));
+  max-height:100%}
 @media (max-width:700px){ .printpick .ppbox.whole:not(.previewing){max-height:94vh;max-height:94dvh} }
 @media (max-width:899.98px){ @container (max-width:22em) or ((min-width:560px) and (max-width:36em)){
   .printpick .ppbox:not(.previewing) .ppmain{flex:none;grid-template-rows:auto}

@@ -2279,7 +2279,7 @@
       var k = lines(n), q = n.getBoundingClientRect();
       if (k > 1 && q.width < room - 1 && (r.row.matches(".cardgrid .nm") || n.matches("ul.decklist.grid .deck .name")) && wraps(n, room).n === 1) return "lines";
       if (k > 2 && n.matches("ul.decklist.grid .deck .name") && k - wraps(n, room).n > 1) return "lines";
-      if (r.row.matches(".set-row, .ui-row")) return "";
+      if (r.row.matches(".set-row, .ui-row, .deckview:not(.stacks) .c > .ph > .t")) return "";
       if (!q.width || k < 3 || q.width > room - 1 || n.textContent.trim().split(/\s+/).length / k > 2) return "";
       return Math.ceil(k * q.width / room - 0.05) < k ? "over" : "lines";
     }
