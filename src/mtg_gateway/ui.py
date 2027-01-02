@@ -798,6 +798,9 @@ def load_more(
     )
 
 
+NO_ENTER = "<button type='submit' formmethod='dialog' hidden></button>"
+
+
 def selection_bar(
     count_text: str,
     actions: Sequence[str],

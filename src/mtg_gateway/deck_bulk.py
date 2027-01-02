@@ -60,7 +60,7 @@ def select_button_html() -> str:
 
 def bulk_html(csrf: str, folders: dict[str, Any] | None, here: str) -> str:
     form = (
-        f"<form method='post' action='/decks/bulk' id='{BULK_FORM}' class='decks-bulkform'>"
+        f"<form method='post' action='/decks/bulk' id='{BULK_FORM}' class='decks-bulkform'>{ui.NO_ENTER}"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         f"<input type='hidden' name='next' value='{esc(here)}'></form>"
     )

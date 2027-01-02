@@ -1279,7 +1279,7 @@ def watchlist_page_html(
         ],
     )
     bulk_form = (
-        f"<form method='post' id='{BULK_FORM}' class='w-bulkform'>{csrf_in}"
+        f"<form method='post' id='{BULK_FORM}' class='w-bulkform'>{ui.NO_ENTER}{csrf_in}"
         "<input type='hidden' name='action' value='bulk'></form>"
     )
     head = ui.table_header(

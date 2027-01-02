@@ -554,6 +554,14 @@
     var menu = opener && opener.closest("details.dd");
     return (menu && menu.querySelector("summary")) || opener;
   }
+  document.addEventListener("keydown", function (e) {
+    var form = e.key === "Enter" && !e.isComposing && !e.defaultPrevented && e.target.matches("input") && e.target.form;
+    if (!form || !form.querySelector("[formmethod=dialog]")) return;
+    e.preventDefault();
+    if (!box || !box.panel.contains(e.target)) return;
+    var main = $$(".primary, .btn-primary", box.panel).filter(function (x) { return x.form === form && x.offsetParent; })[0];
+    if (main) main.click();
+  });
   document.addEventListener("keydown", function (e) { if (box && e.key === "Escape" && !box.panel.contains(e.target)) closeBox(); });
   document.addEventListener("click", function (e) {
     var opener = e.target && e.target.closest ? e.target.closest("[data-box-open]") : null;

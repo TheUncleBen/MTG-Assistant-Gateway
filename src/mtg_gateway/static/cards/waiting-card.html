@@ -210,7 +210,7 @@ button:disabled{opacity:1;cursor:wait}
         showResult(sc);
       })
       .catch(function (err) {
-        busy = false; $("cancel").disabled = false;
+        busy = false; $("cancel").disabled = false; $("confirm").className = "box hidden";
         B.setStatus("Could not reach the gateway, so this card can't tell what happened. Check the Proposals page.", "err");
         draw();
       });
@@ -330,7 +330,7 @@ button:disabled{opacity:1;cursor:wait}
   function decide(x, decision) {
     var code = codes[x.proposal_id];
     if (!code || !armed || busy) return;
-    busy = true; draw();
+    busy = true; $("confirm").className = "box hidden"; draw();
     B.setStatus(decision === "approve" ? "Applying to Archidekt…" : "Rejecting…", "");
     var args = { proposal_id: x.proposal_id, approval: code, decision: decision };
     if (decision === "approve") {
