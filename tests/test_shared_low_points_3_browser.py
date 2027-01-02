@@ -132,15 +132,17 @@ def test_the_name_of_a_row_never_ends_with_one_word_alone(visit) -> None:
     assert len(lines) == 1 or len(lines[-1]) > 1, lines
 
 
-@pytest.mark.parametrize(("width", "height"), [(360, 640), (412, 740)])
-def test_the_export_field_keeps_a_limit_where_the_whole_box_scrolls(visit, width: int, height: int) -> None:
+@pytest.mark.parametrize(("width", "height"), [(360, 560), (360, 640), (412, 740)])
+def test_the_export_field_keeps_a_limit_where_its_buttons_are_not_pinned(
+    visit, width: int, height: int
+) -> None:
     page = visit("/decks/42/export", width, 2)
     resize(page, {"width": width, "height": height})
     settled(page)
     redrawn(page)
     tall = page.evaluate(
         """() => [...document.querySelectorAll('#export .xpane textarea')].filter((e) => e.offsetWidth)
-          .map((e) => [!!e.closest('.mtgbox.flow'), e.offsetHeight / innerHeight,
+          .map((e) => [!!e.closest('.mtgbox.flow:not(.pins)'), e.offsetHeight / innerHeight,
             e.scrollHeight - e.clientHeight])"""
     )
     assert tall

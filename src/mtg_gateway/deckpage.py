@@ -4468,6 +4468,13 @@ html.printpick-open{overflow:hidden}
 .pppreview{scroll-padding-bottom:var(--pinned,0px)}
 .pppreview .ppacts > *{scroll-margin-bottom:calc(-1 * var(--pinned,0px))}
 .pppreview .ppback{display:none}
+.pppreview.low .ppinfo > :is(.ppprices,.ppnote){order:1}
+.pppreview.low .ppfin{min-height:44px}
+.pppreview.low .ppacts > *{min-height:44px;padding-block:0}
+.pppreview.low .ppacts:has(.ppwatched){grid-template-columns:repeat(2,minmax(0,1fr))}
+.pppreview.low .ppacts:has(.ppwatched) > *{padding-inline:.3rem}
+.pppreview.low .ppacts:has(.ppwatched) > .ppuse{order:-1;grid-column:1 / -1}
+.pppreview.low .ppacts:has(.ppwatched) > .ppwatch svg{display:none}
 .pppreview .ppacts .btn-primary{order:-1}
 @container ppside (min-width:22.5em){
   .pppreview .ppacts{grid-template-columns:repeat(2,minmax(0,1fr))}
