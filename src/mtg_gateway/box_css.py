@@ -449,6 +449,7 @@ TOPSEARCH_CSS = """
 
 SEARCH_PANEL_CSS = """
 .spanel{container:sp/inline-size;padding:14px;display:flex;flex-direction:column;gap:14px;margin:0 0 14px}
+@media (min-width:600px){ .spanel{padding-inline:1rem} }
 .spanel > form{display:contents}
 .spanel .srow{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
 @container sp (max-width:18em){

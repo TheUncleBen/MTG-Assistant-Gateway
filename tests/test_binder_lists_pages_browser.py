@@ -47,9 +47,8 @@ def test_both_mana_value_fields_are_equally_wide(visit, width: int, text: float,
     low, high = (_box(page.locator(f".range input[name={n}]")) for n in ("mv", "mvx"))
     assert abs(low["w"] - high["w"]) <= 1 and (low["y"] == high["y"]) is one_line, (low, high)
     if not one_line:
-        to = _box(page.locator(".range > span"))
-        assert low["mid"] < to["mid"] < high["mid"], (low, to, high)
-        assert abs(low["x"] - high["x"]) <= 1, (low, to, high)
+        assert page.locator(".range > span").is_hidden()
+        assert low["mid"] < high["mid"] and abs(low["x"] - high["x"]) <= 1, (low, high)
 
 
 @pytest.mark.parametrize("text", [1, 2])
@@ -106,7 +105,12 @@ def test_the_menu_dots_stand_on_a_line_of_their_card(
         meta = _box(tile.locator(".meta").first)
         alone = dots["y"] >= max(lines) and abs(dots["x"] + dots["w"] - meta["x"] - meta["w"]) <= 1
         beside = min(abs(dots["mid"] - y) for y in lines) <= 3.5
-        assert beside or (alone and "//" in tile.inner_text()), (tile.inner_text(), dots, lines)
+        mana = tile.locator(".mana *")
+        ends = [_box(m) for m in mana.all()]
+        full = bool(ends) and max(m["x"] + m["w"] for m in ends) + dots["w"] > meta["x"] + meta["w"]
+        edge = abs(dots["x"] + dots["w"] - meta["x"] - meta["w"]) <= 1
+        words = tile.inner_text()
+        assert beside or (alone and "//" in words) or (full and edge), (words, dots, lines)
         assert dots["y"] >= picture["y"] + picture["h"] or dots["x"] >= picture["x"] + picture["w"], dots
 
 

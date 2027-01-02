@@ -326,7 +326,8 @@ One look on every page: a grey track (`--seg-track`) with the chosen part as a r
   to one side. One row, always: parts equal in width when they all fit at the widest part's
   width, else at their own widths, else the row scrolls sideways (static/topbar.js picks). A part's
   words never wrap; a switch never breaks onto a second row. Where the chosen part fills the row, its side
-  room shrinks (`.seg-peek`) so that about two letters of the next part are seen.
+  room shrinks (`.seg-peek`) so that from 360 px on about two letters of the next part
+  are seen.
 - The compact switch (`.ui-seg`; also `.sizeseg`, the search panel's `.segc`, `.budget`: Grid /
   List, S / M / L, a chart's range, a package's budget): the control height (44 px). It keeps its
   own width and ends its toolbar row on the Fold and a computer; nothing stretches it. Its parts
@@ -345,7 +346,7 @@ title needs one line only.
 
 In the stacks view a card keeps its size when only one category is left in view, and the gap between two
 stacks is the same on every screen: room that is left over stands at the right. Only a category's
-name that is longer than a card is wide makes its column wider.
+name of one long word (up to 12 letters) makes its column wider than a card.
 
 On a deck's tile the menu button stands beside the text. Where it would cost a word its room, the button
 moves to the first line below the name that has room for both, or else to a line of its own (`trailOf` in

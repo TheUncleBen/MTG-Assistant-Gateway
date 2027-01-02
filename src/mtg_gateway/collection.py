@@ -3294,9 +3294,8 @@ ul.collgrid .nm .kebab{grid-column:3;grid-row:1;align-self:start;margin-top:calc
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm .kebab{
     grid-column:3;grid-row:2} }
 ul.collgrid > li.cc{container-type:inline-size}
-main.wrap{container-name:binder}
 @media (max-width:420px){
-  @container binder (max-width:20em){
+  @container page (max-width:20em){
     html:not([data-card-size=l]) ul.collgrid > li.cc{flex-flow:row wrap;gap:.5rem var(--g);
       align-items:flex-start;max-width:none;container-type:normal}
     html:not([data-card-size=l]) ul.collgrid > li.cc > :first-child{margin-bottom:0}
