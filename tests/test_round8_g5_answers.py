@@ -254,6 +254,30 @@ def test_e3_an_undo_refused_or_lost_again_stays_the_only_note(site: Any, first: 
         assert len(s.ark.collections["alice"]) == held + 1 and notes.count() == 0
 
 
+@pytest.mark.parametrize("how", ["lost", "refused"])
+def test_e3_an_undo_that_fails_while_its_message_is_up_moves_to_a_note(site: Any, how: str) -> None:  # noqa: F811
+    s, at = site
+    seed_binder(s, 3)
+    busy = {"ok": False, "error": "unavailable", "message": "Archidekt can't be reached right now."}
+    with at("/collection?view=list", 1280) as page:
+        row = page.locator("ul.colllist > li[data-id]").first
+        name, rid = row.locator(".name").inner_text(), int(row.get_attribute("data-id"))
+        held = len(s.ark.collections["alice"])
+        _take_off(page, rid)
+        page.route(
+            "**/collection/api/add**",
+            lambda r: r.abort() if how == "lost" else r.fulfill(status=503, json=busy),
+        )
+        page.locator(".toast button", has_text="Undo").click()
+        note = page.locator("#col-notes .notice", has_text=name)
+        note.locator("button:not([disabled])", has_text="Undo").wait_for(timeout=20000)
+        assert note.count() == 1 and page.locator(".toast button", has_text="Undo").count() == 0
+        page.unroute("**/collection/api/add**")
+        note.locator("button", has_text="Undo").click()
+        page.locator(".toast .msg", has_text=f"“{name}” is back").wait_for()
+        assert len(s.ark.collections["alice"]) == held and note.count() == 0
+
+
 def test_e3_failures_of_two_cards_stand_side_by_side_and_one_card_has_one(site: Any) -> None:  # noqa: F811
     s, at = site
     seed_binder(s, 3)
