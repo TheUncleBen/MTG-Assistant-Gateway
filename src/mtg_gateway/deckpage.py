@@ -3634,7 +3634,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   padding-top:calc(var(--ctl) - var(--press));margin:-8px -6px calc(var(--ctl) - 8px - var(--press)) 0}
 .stackhead:has(.outtag) .kebab,.stackhead h2.wide-word .kebab,
 html[data-card-size=s] .deckview.stacks .stackhead .kebab{margin-bottom:0}
-.stackhead .kebab.ww-trail{top:calc(var(--ww-t,0px) + 8px)!important;padding-block:0 16px}
+.stackhead .kebab.ww-trail{top:calc(var(--ww-t,0px) + max(8px,.28rem))!important;padding-block:0 16px}
 .stackhead:has(.ww-trail){padding-bottom:5px}
 .deckview.stacks .stackhead .kebab{width:44px}
 
@@ -4616,8 +4616,9 @@ html.printpick-open{overflow:hidden}
     border-bottom:0;padding:.75rem .75rem calc(.75rem + env(safe-area-inset-bottom));--xp:.75rem;--xi:.75rem}
   .printpick .ppgrid{--tile-max:153px;
     grid-template-columns:repeat(auto-fill,minmax(min(100%,max(139px,7.25em)),1fr));gap:.5rem} }
-.printpick .ppbox.whole:not(.previewing){height:auto;min-height:min(100%,var(--whole-h,0px));
-  max-height:100%}
+@media (max-width:899.98px){
+  .printpick .ppbox.whole:not(.previewing){height:auto;min-height:min(100%,var(--whole-h,0px));
+    max-height:100%} }
 @media (max-width:700px){ .printpick .ppbox.whole:not(.previewing){max-height:94vh;max-height:94dvh} }
 @media (max-width:899.98px){ @container (max-width:22em) or ((min-width:560px) and (max-width:36em)){
   .printpick .ppbox:not(.previewing) .ppmain{flex:none;grid-template-rows:auto}

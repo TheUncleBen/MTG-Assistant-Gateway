@@ -59,11 +59,17 @@ def test_at_large_text_every_cost_stands_under_its_name(site) -> None:
         assert faults(site, f"/decks/42?view={view}", [(360, 200), (720, 200), (1280, 200)], js) == []
 
 
-def test_printings_on_a_wide_screen_end_under_their_content(site) -> None:
+def test_printings_on_a_wide_screen_keep_their_height_while_one_picks_and_filters(site) -> None:
     js = """
-    const b = box(one(".ppbox")), parts = all(".ppacts > *, .pptile", one(".ppbox"));
-    const low = Math.max(...parts.map((x) => box(x).b));
-    ask(b.b - low < 60, "empty room at the end of the box", b.b - low);
+    const b = one(".ppbox"), search = one("input[type=search]", b), seen = new Set([b.offsetHeight]);
+    for (const t of all(".pptile", b)) { t.click(); await drawn(); seen.add(b.offsetHeight); }
+    for (const q of ["zzzz", ""]) {
+      search.value = q; search.dispatchEvent(new Event("input", { bubbles: true }));
+      for (let i = 0; i < 300 && !!q === !!all(".pptile", b).length; i++) await drawn();
+      await drawn();
+      seen.add(b.offsetHeight);
+    }
+    ask(seen.size === 1, "heights of the box", ...seen);
     """
     for size in ((1920, 100), (1280, 100)):
         before = printings_of("Sol Ring")
