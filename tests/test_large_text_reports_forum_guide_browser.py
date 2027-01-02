@@ -37,14 +37,19 @@ def test_the_list_of_games_stays_inside_the_page(chromium: Any, server: Any, wid
         assert in_columns == (text == 14)
 
 
-@pytest.mark.parametrize("width", [320, 360, 600, 720])
-def test_a_reports_count_shares_a_line_with_its_details(at: Callable[..., Any], width: int) -> None:
+@pytest.mark.parametrize("width,beside", [(320, False), (360, False), (600, False), (720, True)])
+def test_a_reports_count_shares_a_line_with_its_details(
+    at: Callable[..., Any], width: int, beside: bool
+) -> None:
     with at(REPORT, width, zoom=200) as page:
         heads = page.locator(".ig-info > summary:visible").all()
         assert len(heads) >= 3
         for head in heads:
             n, d = head.locator(".n").bounding_box(), head.locator(".disc").bounding_box()
-            assert min(n["y"] + n["height"], d["y"] + d["height"]) - max(n["y"], d["y"]) > 10, (n, d)
+            if beside:
+                assert min(n["y"] + n["height"], d["y"] + d["height"]) - max(n["y"], d["y"]) > 10, (n, d)
+            else:
+                assert -1 <= d["y"] - n["y"] - n["height"] < 20 and n["width"] > d["width"], (n, d)
             assert d["x"] + d["width"] <= width
 
 
