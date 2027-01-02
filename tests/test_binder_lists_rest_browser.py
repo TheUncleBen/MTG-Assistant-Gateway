@@ -810,3 +810,63 @@ def test_the_dots_of_a_binder_row_lie_over_no_word(site, width: int, text: int, 
         assert min(_box(k)["h"] for k in page.locator("ul.colllist .kebab").all()) >= 44
     finally:
         ctx.close()
+
+
+ANYTHING_UNDER_THE_DOTS = """() => {
+  const main = document.querySelector('main'), out = [];
+  const words = document.createTreeWalker(main, NodeFilter.SHOW_TEXT), texts = [];
+  while (words.nextNode()) {
+    const n = words.currentNode;
+    if (!n.data.trim() || n.parentElement.closest('.sr, script, style, template')) continue;
+    const r = document.createRange(); r.selectNodeContents(n);
+    for (const q of r.getClientRects()) texts.push([n, q, n.data.trim()]);
+  }
+  for (const e of main.querySelectorAll('a, button, input, select, summary'))
+    if (getComputedStyle(e).visibility !== 'hidden') texts.push([e, e.getBoundingClientRect(), e.outerHTML]);
+  for (const dots of main.querySelectorAll('.kebab')) {
+    const b = dots.getBoundingClientRect();
+    if (b.width < 44 || b.height < 44) out.push(['small', b.width, b.height]);
+    for (const [n, q, what] of texts) {
+      if (dots.contains(n) || n.contains(dots) || q.width <= 1 || q.height <= 1) continue;
+      const wide = Math.min(q.right, b.right) - Math.max(q.left, b.left);
+      const high = Math.min(q.bottom, b.bottom) - Math.max(q.top, b.top);
+      if (wide > 1 && high > 1) out.push([what.slice(0, 60), Math.round(wide), Math.round(high)]);
+    }
+  }
+  return out; }"""
+
+
+@pytest.mark.parametrize("scripts", [True, False])
+@pytest.mark.parametrize("text", [1, 2])
+@pytest.mark.parametrize("width", [320, 340, 360, 390, 412])
+@pytest.mark.parametrize("view", ["grid", "list"])
+def test_the_press_area_of_the_binder_dots_lies_over_no_text_or_control(
+    site, view: str, width: int, text: int, scripts: bool
+) -> None:
+    server, sid, browser = site
+    ctx = browser.new_context(viewport={"width": width, "height": 900}, java_script_enabled=scripts)
+    ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
+    ctx.route(re.compile(r"https://.*"), lambda route: route.abort())
+    large = f"<style>html{{font-size:{14 * text}px!important}}</style></head>"
+    turn = iter(range(10_000))
+
+    def longer(name: re.Match[str]) -> str:
+        return name[1] + "Circle of Protection: Artifacts Circle of" if next(turn) % 2 else name[0]
+
+    def sized_page(route) -> None:
+        got = route.fetch()
+        body = re.sub(r"(<span class='name'[^>]*>)[^<]*", longer, got.text())
+        route.fulfill(response=got, body=body.replace("</head>", large, 1))
+
+    ctx.route(f"{server.base}/collection?*", sized_page)
+    page = ctx.new_page()
+    try:
+        open_page(page, f"{server.base}/collection?view={view}")
+        if scripts:
+            settled(page)
+            redrawn(page)
+        assert page.locator("main .kebab").count() >= 2
+        assert page.get_by_text("Circle of Protection: Artifacts Circle of").count()
+        assert page.evaluate(ANYTHING_UNDER_THE_DOTS) == []
+    finally:
+        ctx.close()
