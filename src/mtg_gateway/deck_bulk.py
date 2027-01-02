@@ -66,8 +66,8 @@ def bulk_html(csrf: str, folders: dict[str, Any] | None, here: str) -> str:
     )
     actions = ["<button type='button' class='btn decks-all'>Select all</button>"]
     more = [
-        ui.menu_opener("Move to folder…", "/decks?bulk=move", "decks-bulk-move", icon_name="folder"),
-        ui.menu_opener("Visibility…", "/decks?bulk=vis", "decks-bulk-vis", icon_name="eye"),
+        ui.menu_opener("Move to folder…", "/decks?bulk=move", "decks-bulk-move", icon_name="moveto"),
+        ui.menu_opener("Visibility…", "/decks?bulk=vis", "decks-bulk-vis", icon_name="user"),
     ]
     bar = ui.selection_bar(
         "0 selected", actions, label="Selected decks", hidden=True, cancel_cls="decks-clear", more=more
@@ -91,7 +91,7 @@ def bulk_html(csrf: str, folders: dict[str, Any] | None, here: str) -> str:
         actions=[
             ui.box_button("Cancel", cancel=True),
             ui.box_button(
-                "Move", kind="primary", form=BULK_FORM, name="do", value="move", icon_name="folder"
+                "Move", kind="primary", form=BULK_FORM, name="do", value="move", icon_name="moveto"
             ),
         ],
         label="Move to a folder",

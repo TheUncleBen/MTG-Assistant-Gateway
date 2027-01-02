@@ -117,7 +117,7 @@ def test_a_removal_with_no_connection_says_so_and_gives_the_row_its_buttons_back
 def test_one_entry_left_is_never_called_all_1(binder) -> None:
     page = binder(2)
     line = page.locator(".loadmore p")
-    expect(line).to_have_text("All 2 entries shown.")
+    expect(line).to_have_text("Both entries shown.")
     _remove(page)
     expect(line).to_have_text("1 entry shown.")
 

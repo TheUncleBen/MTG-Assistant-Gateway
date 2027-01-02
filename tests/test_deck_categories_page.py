@@ -286,7 +286,7 @@ async def test_delete_asks_first_and_a_category_with_cards_moves_them(stack: Sta
         assert (
             "<select id='move_to' name='move_to' required>"
             "<option value='' disabled selected hidden>Pick a category…</option>"
-            "<option value=' '>Without this category</option><option value='Commander'>"
+            "<option value=' '>Stay, without a category</option><option value='Commander'>"
         ) in r.text
         assert "<option value='Ramp'>" not in r.text
         r = await b.http.post(

@@ -492,7 +492,7 @@ def test_deck_card_groups_by_category_and_shows_rules_text_on_tap() -> None:
             card.locator("#detail:not(.hidden)").wait_for()
             card.locator("#dtext .pips[aria-label='colorless, colorless']").wait_for(timeout=5_000)
             assert "<b>not markup</b>" in card.locator("#dtext").inner_text().replace("\xa0", " ")
-            assert card.locator("#dname").inner_text().replace("\xa0", " ").startswith("1× ")
+            assert card.locator("#dname").inner_text().replace("\xa0", " ").endswith(" ×1")
             _shot(page, "deck-detail-dark-600")
             card.locator("#back").click()
             assert card.locator("#detail").get_attribute("class") == "detail hidden"
@@ -1083,7 +1083,7 @@ def test_scan_card_flags_unrecognised_items_and_links_the_scan_page_at_320px() -
         assert rows.count() == 3
         assert "flag" in rows.first.get_attribute("class")
         assert ("Zzyzx " + HOSTILE) in rows.first.inner_text().replace("\xa0", " ")
-        assert "not matched" in rows.first.inner_text().replace("\xa0", " ")
+        assert "Not matched" in rows.first.inner_text().replace("\xa0", " ")
         assert "read as Islnad" in card.locator("#list").inner_text().replace("\xa0", " ")
         assert card.locator("#summary").inner_text().replace("\xa0", " ") == "4 cards, 1 not matched"
         assert _keyboard_open(page, card, "Open the Scan page") == "https://mtg.test/scan"

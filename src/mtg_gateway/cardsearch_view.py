@@ -31,6 +31,7 @@ CARDS_CSS = """
 .cs-panel .fg.mv .range{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
 @container (max-width:17em){
   .cs-panel .fg.mv .range{grid-template-columns:minmax(0,1fr)}
+  .cs-panel .fg.mv .range > span{display:none}
   .cs-panel .fg.mv .range > *{grid-column:1} }
 .cs-panel > form.cs{display:contents}
 .cs-panel > .readonly{margin:0}
@@ -479,7 +480,7 @@ def filters_html(f: cq.Filters, *, view: str, total: int | None = None, folded: 
         + "<h3 class='sub'>Criteria</h3>"
         + _picker(
             "is",
-            "Criteria",
+            "Add a criterion",
             f.criteria,
             source="criteria",
             signed=True,
@@ -638,7 +639,7 @@ def _add_button(card: dict[str, Any], *, can_add: bool, reason: str, printing: b
 
 HINT_HTML = (
     "<p class='ui-hint cs-hint' id='cs-hint'>Watch a card with its "
-    f"<span class='h-pic'>{icon('bookmark')} </span><b>Watch</b> button, or "
+    f"<span class='h-pic'>{icon('eye')} </span><b>Watch</b> button, or "
     "<span class='h-touch'>press and hold it</span><span class='h-mouse'>right-click it</span> for more.</p>"
 )
 HINT_APP_HTML = HINT_HTML
@@ -661,7 +662,7 @@ def watch_button(card: dict[str, Any], *, watched: frozenset[str], printing: boo
     return (
         f"<button type='button' class='wbtn' data-watch='{_esc(name)}'{pin} aria-pressed='false' "
         f"aria-label='Watch {_esc(shown)}' title='Watch {_esc(shown)}'>"
-        f"{icon('bookmark')}<span>Watch</span></button>"
+        f"{icon('eye')}<span>Watch</span></button>"
     )
 
 

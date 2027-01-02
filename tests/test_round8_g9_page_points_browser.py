@@ -162,3 +162,26 @@ def test_the_lower_way_to_the_scan_steps_has_its_own_name(show) -> None:
     page = show("/scan", "phone")
     page.locator("#how-it-works").wait_for()
     assert page.locator("#how-it-works").inner_text() == "More about scanning"
+
+
+def test_the_two_mana_values_under_each_other_stand_without_a_word_between(show) -> None:
+    apart = """() => { const r = document.querySelector('.fg.mv .range'), a = r.querySelectorAll('input');
+      const under = a[1].getBoundingClientRect().top >= a[0].getBoundingClientRect().bottom;
+      return [under, r.querySelector('span').getClientRects().length, a[1].placeholder]; }"""
+    seen = set()
+    for display, text in (("phone", 1), ("phone", 2), ("laptop", 1)):
+        page = show("/cards?q=s", display, text)
+        page.evaluate("() => document.querySelectorAll('details').forEach(d => { d.open = true; })")
+        settled(page)
+        under, drawn, second = page.evaluate(apart)
+        assert bool(drawn) is not under and second == "To", (display, text, under, drawn)
+        seen.add(under)
+    assert True in seen
+
+
+def test_the_sort_field_of_a_search_without_results_is_no_wider_than_a_filter(show) -> None:
+    page = show("/search", "laptop")
+    page.evaluate("() => document.querySelectorAll('details').forEach(d => { d.open = true; })")
+    settled(page)
+    wide = page.locator(".spanel .rbar .g.sort").bounding_box()["width"]
+    assert wide < page.locator(".spanel").first.bounding_box()["width"] * 0.4
