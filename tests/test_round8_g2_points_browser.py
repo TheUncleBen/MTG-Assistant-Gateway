@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import pytest
@@ -149,3 +150,62 @@ def test_deck_stats_has_bars_and_deck_reports_a_document(lost: Lost) -> None:
           return a ? a.querySelector('svg').innerHTML === window.MtgMenu.icon(name).innerHTML : null; })"""
     )
     assert same == [True, True]
+
+
+def test_deleting_a_category_names_the_choice_for_its_cards(lost: Lost) -> None:
+    _open(lost, Simic_Signet=["Ramp"], Sol_Ring=["Ramp"])
+    _category_menu(lost, "Ramp").get_by_role("menuitem", name="Delete").click()
+    box = lost.page.locator(".mtgbox:visible")
+    expect(box.locator("label[for=catmove]")).to_have_text("Its cards")
+    pick = box.locator("#catmove")
+    pick.select_option(label="Stay, without a category")
+    expect(box).to_contain_text("cards stay in the deck, listed by their type or their other category.")
+    expect(box).to_contain_text("a snapshot from just before is kept under History")
+
+
+SECOND = """() => { const body = document.createElement('div');
+  body.innerHTML = '<input id="second">'; window.MtgBox.open({ title: 'Second', body }); }"""
+
+
+@pytest.mark.parametrize("good", [True, False])
+def test_a_late_rename_leaves_the_box_that_is_open_now(lost: Lost, good: bool) -> None:
+    page, held = lost.page, []
+    page.route(re.compile(r"/decks/api/decks/42/rename$"), held.append)
+    page.locator(".banner button[aria-haspopup=menu]:visible", has_text="More").click()
+    page.get_by_role("menuitem", name="Rename…").click()
+    page.locator("#dk-name").fill("Another name")
+    page.locator(".mtgbox:visible .acts button", has_text="Rename").click()
+    poll(page, lambda: bool(held))
+    page.keyboard.press("Escape")
+    expect(page.locator("#dk-name")).to_have_count(0)
+    page.evaluate(SECOND)
+    page.locator("#second").fill("typed here")
+    held[0].fulfill(
+        json={"ok": good, "message": "Archidekt refused the change."}, status=200 if good else 502
+    )
+    toast = page.locator(".toast", has_text="Renamed to “Another name”" if good else "was not renamed")
+    expect(toast).to_be_visible()
+    if good:
+        expect(toast.get_by_role("button", name="Reload")).to_be_visible()
+    else:
+        expect(toast).to_contain_text("Archidekt refused the change.")
+    expect(page.locator("#second")).to_have_value("typed here")
+
+
+def test_a_rename_without_an_answer_is_asked_again_and_done_once(lost: Lost) -> None:
+    ids: list[str] = []
+
+    def take(route: Any) -> None:
+        ids.append(route.request.headers.get("x-save-id", ""))
+        if len(ids) == 1:
+            route.fetch()
+            route.abort()
+            return
+        route.continue_()
+
+    lost.page.route(re.compile(r"/decks/api/decks/42/rename$"), take)
+    said = lost.page.evaluate(
+        """() => window.MtgMenu.post('/decks/api/decks/42/rename', { name: 'Once more' })"""
+    )
+    assert said["ok"] and len(ids) == 2 and ids[0] and ids[0] == ids[1]
+    assert lost.server.ark.decks[42]["name"] == "Once more"

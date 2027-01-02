@@ -3621,7 +3621,9 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   margin:0 0 .7rem;white-space:normal;
   overflow:visible;max-width:100%;line-height:1.25}
 .stackhead .meta{font-size:.857rem;color:var(--text-muted);display:block}
-.stackhead .meta:has(+ .outtag){display:inline-block;margin:0 .6rem .7rem 0;vertical-align:middle}
+.stackhead .meta:has(+ .outtag){margin-bottom:.7rem}
+.stackhead .meta:not(.ww-room):has(+ .outtag){display:inline-block;width:max-content;max-width:100%;
+  margin:0 .6rem .7rem 0;vertical-align:middle}
 .stackhead summary.icon-only{min-width:28px;min-height:28px;width:auto;height:auto;border:0;
   background:transparent;
   color:var(--text-muted)}

@@ -122,7 +122,7 @@ def test_a_name_no_card_has_says_so_and_saves_nothing(server: Server) -> None:  
         box.fill("Zzyzx Notacard")
         box.press("Enter")
         page.locator(".toast", has_text="No card is named").first.wait_for(timeout=5000)
-        assert page.locator(".toast a", has_text="Search cards").count() == 1
+        assert page.locator(".toast a", has_text="Search cards").locator("svg").count() == 1
         assert page.locator(".mtgbox.addbox-preview").count() == 0 and edits == []
         assert errors == []
         browser.close()
