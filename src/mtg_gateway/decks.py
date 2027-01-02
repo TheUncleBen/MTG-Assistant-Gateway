@@ -2179,6 +2179,32 @@ def _adds_of(changes: list[Change], name: str, zone: str) -> list[Change]:
     ]
 
 
+def categories_left_out(deck: Deck, changes: list[Change]) -> list[str]:
+    out: dict[str, None] = {}
+    for name, zone in dict.fromkeys((ch.card_name, ch.zone) for ch in changes if ch.action == "add"):
+        face = front_face(name).casefold()
+        held = deck.side_cards if zone == "side" else deck.main_cards
+        rows = [c for c in held if front_face(c.name).casefold() == face]
+        if not rows:
+            continue
+        for p in adds_placed(deck, rows, _adds_of(changes, name, zone)):
+            asked = _all_categories([p.change])
+            if p.row is None or not asked:
+                continue
+            if not {c.casefold() for c in asked} <= {c.casefold() for c in p.row.categories or []}:
+                out[p.row.name] = None
+    return list(out)
+
+
+def left_out_said(names: list[str]) -> str:
+    if len(names) == 1:
+        return f"“{names[0]}” is already in the deck, so it stays where it is and the category given is left out."
+    return (
+        f"{_quoted_few(names)} are already in the deck, so they stay where they are and the categories given "
+        "are left out."
+    )
+
+
 def _rows_then(
     deck: Deck, rows: list[Any], chs: list[Change], left: int
 ) -> tuple[dict[int, int], list[Placed]]:
@@ -5565,6 +5591,9 @@ class DeckService:
         if same:
             out["unchanged"] = same
             warnings += unchanged_said(same)
+        kept = categories_left_out(deck, changes)
+        if kept:
+            warnings.append(left_out_said(kept))
         if warnings:
             out["warnings"] = warnings
         return out
