@@ -1736,7 +1736,7 @@ def _snippet(passages: list[tuple[str, str, str]], word: str) -> str:
     )
 
 
-EARLY = 8
+OPENING, EARLY = 3, 8
 
 
 def search(g: Guide, q: str) -> list[dict[str, str]]:
@@ -1761,7 +1761,7 @@ def search(g: Guide, q: str) -> list[dict[str, str]]:
                 "part": part,
                 "snippet": _snippet(passages, words[0]),
                 "word": words[0],
-                "_rank": (not in_title, at > 0, at > EARLY),
+                "_rank": (not in_title, at > OPENING, at > EARLY),
             }
         )
     hits.sort(key=lambda h: h["_rank"])

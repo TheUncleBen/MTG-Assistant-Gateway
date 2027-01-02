@@ -104,6 +104,12 @@ def test_search_results_stand_in_the_same_order_on_the_website_and_in_the_app(wo
     assert [i for i in site if i in both] == [i for i in app if i in both]
 
 
+@pytest.mark.parametrize("word", ["playtest", "goldfish"])
+def test_the_guide_to_do_it_stands_before_the_reason_behind_it(word: str) -> None:
+    found = [h["id"] for h in guide.search(_guide(), word)]
+    assert found.index("how-playtest") < found.index("exp-playtest")
+
+
 def test_a_topic_named_after_the_word_still_comes_first() -> None:
     assert guide.search(_guide(), "proposal")[0]["id"] == "how-approve"
 
