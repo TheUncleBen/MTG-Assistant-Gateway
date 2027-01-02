@@ -71,6 +71,8 @@
     var watched = picked.filter(function (r) { return r.getAttribute("data-wid"); }).length;
     var owned = picked.filter(function (r) { return r.getAttribute("data-rids"); }).length;
     var n = picked.length;
+    var fit = kind === "alerts" ? watched : kind === "tag" || kind === "remove" ? owned : n;
+    if (n === 1 && fit === 1) return "“" + picked[0].querySelector(".nm").textContent + "”";
     if (kind === "alerts") {
       if (watched === n) return plural(n, "card") + " selected";
       return "Of the " + plural(n, "card") + " selected, " + watched.toLocaleString("en-US")
@@ -83,14 +85,14 @@
     }
     return plural(n, "card") + " selected";
   }
-  var ONE = { "Keep them": "Keep it", "Price alerts for the selected cards": "Price alerts for the selected card" };
+  var ONE = { "Keep them": "Keep it", "Price alerts for the selected cards": "Price alert for this card", "Price alerts": "Price alert" };
   function sayOne(box, one) {
     var swap = function (at, now, put) {
       if (!at.hasAttribute("data-many")) at.setAttribute("data-many", now);
       var many = at.getAttribute("data-many");
       put(one ? at.getAttribute("data-one") || ONE[many] || many : many);
     };
-    box.querySelectorAll("[data-one], button[data-cancel]").forEach(function (at) {
+    box.querySelectorAll("[data-one], button[data-cancel], h2").forEach(function (at) {
       swap(at, at.textContent, function (t) { at.textContent = t; });
     });
     if (box.hasAttribute("aria-label")) swap(box, box.getAttribute("aria-label"), function (t) { box.setAttribute("aria-label", t); });
@@ -127,6 +129,9 @@
     pick.value = lists.every(function (l) { return l === lists[0]; }) ? lists[0] : "";
     if (pick.selectedIndex < 0) pick.value = "";
     if (typed) typed.value = "";
+    var moves = lists.length === 1 && lists[0], title = box.querySelector("h2");
+    box.setAttribute("data-go", moves ? "Move to list" : "Add to list");
+    if (title) title.textContent = box.getAttribute("data-go");
     listShow(box);
   }
   function listShow(box) {
@@ -136,7 +141,7 @@
     if (!go) return;
     var words = go.querySelector("[data-words]") || go;
     var out = pick.required && pick.value === "-";
-    words.textContent = out ? pick.options[pick.selectedIndex].textContent : "Add to list";
+    words.textContent = out ? pick.options[pick.selectedIndex].textContent : box.getAttribute("data-go") || "Add to list";
   }
   var listBox = document.getElementById("bn-list");
   if (listBox) ["change", "input"].forEach(function (on) { listBox.addEventListener(on, function () { listShow(listBox); }); });
@@ -210,11 +215,12 @@
     alertsShow(alertsBox);
   }
 
-  function button(text, fn) {
+  function button(text, fn, look, mark) {
     var b = document.createElement("button");
     b.type = "button";
-    b.className = "btn";
-    b.textContent = text;
+    b.className = "btn" + (look ? " " + look : "");
+    if (mark && window.MtgMenu) b.appendChild(window.MtgMenu.icon(mark));
+    b.appendChild(document.createTextNode(text));
     b.addEventListener("click", function () { if (window.MtgCardView) window.MtgCardView.close(); fn(b); });
     return b;
   }
@@ -231,11 +237,11 @@
     if (!window.MtgCardView) return;
     var acts = [];
     if (row.getAttribute("data-wid")) {
-      acts.push(button("Price alerts…", function () { openBox("alerts", [row], open); }));
+      acts.push(button("Price alert…", function () { openBox("alerts", [row], open); }, "", "bell"));
     }
-    acts.push(button("Add to list…", function () { openBox("list", [row], open); }));
-    if (row.getAttribute("data-wid")) acts.push(button("Stop watching", function () { post("unwatch", [row]); }));
-    else if (row.getAttribute("data-sid")) acts.push(button("Watch", function () { post("watch", [row]); }));
+    acts.push(button(row.getAttribute("data-list") ? "Move to list…" : "Add to list…", function () { openBox("list", [row], open); }, "", row.getAttribute("data-list") ? "moveto" : "list"));
+    if (row.getAttribute("data-wid")) acts.push(button("Stop watching", function () { post("unwatch", [row]); }, "btn-outline-danger", "eye-off"));
+    else if (row.getAttribute("data-sid")) acts.push(button("Watch", function () { post("watch", [row]); }, "", "eye"));
     window.MtgCardView.open(window.MtgCardView.fromElement(row), acts);
   });
 

@@ -228,9 +228,9 @@ def library_html(
 def _defaults_words(d: dict[str, float]) -> str:
     parts = []
     if d.get("drop") is not None:
-        parts.append(f"{d['drop']:g}% under")
+        parts.append(f"{d['drop']:g}% below")
     if d.get("rise") is not None:
-        parts.append(f"{d['rise']:g}% over")
+        parts.append(f"{d['rise']:g}% above")
     if d.get("pct") is not None:
         parts.append(f"a day's move over {d['pct']:g}%")
     return "Alerts: " + (" · ".join(parts) if parts else "none")
@@ -623,11 +623,11 @@ def boxes_html(
             close_href=back,
         ) + ui.box(
             "bn-delete",
-            "Delete list",
+            f"Delete “{view.list}”?",
             _box_form(
                 "delete",
                 f"<input type='hidden' name='name' value='{esc(view.list)}'>"
-                f"<p>Delete “{esc(view.list)}”? Its cards stay in your binder and watchlist, in no list.</p>",
+                f"<p>Its cards stay in your binder and watchlist, in no list.</p>",
                 csrf,
                 PATH,
             ),

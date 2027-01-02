@@ -81,7 +81,7 @@
     wrap.tabIndex = 0;
     var t = el("table");
     var head = el("thead"), hr = el("tr");
-    ["Day", "Price"].forEach(function (x) { var th = el("th", "", x); th.scope = "col"; hr.appendChild(th); });
+    ["Day (UTC)", "Price"].forEach(function (x) { var th = el("th", "", x); th.scope = "col"; hr.appendChild(th); });
     head.appendChild(hr);
     var body = el("tbody");
     points.slice().reverse().forEach(function (p) {
@@ -245,8 +245,8 @@
     var box = document.getElementById(which);
     if (!box || !Box || !Box.openElement) return false;
     box.querySelectorAll("[data-list-name]").forEach(function (i) { i.value = name; });
-    var word = box.querySelector("[data-list-word]"), input = box.querySelector("input[name=new_name]");
-    if (word) word.textContent = "“" + name + "”";
+    var title = which === "w-delete" && box.querySelector("h2"), input = box.querySelector("input[name=new_name]");
+    if (title) title.textContent = "Delete “" + name + "”?";
     if (input) input.value = name;
     Box.openElement(box, { returnFocus: head ? head.querySelector("summary") : null });
     return true;

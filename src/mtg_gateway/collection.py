@@ -2754,7 +2754,7 @@ def add_box_html(
         "<p class='muted small'>Scanning a pile is quicker: open "
         + ui.text_link("Scan", "/scan")
         + ", then choose "
-        "<strong>Save to binder</strong>. Everything you add is added to your binder.</p>"
+        "<strong>Save to binder</strong>. Cards you add here go to your binder.</p>"
         "</form>"
     )
     import_form = (
