@@ -169,6 +169,7 @@ def test_a_late_answer_never_replaces_another_card(browser, site) -> None:
 
 
 def history(page, card: dict):
+    page.route(TEXT, lambda r: r.fulfill(json={"ok": True, "card": {"name": card["name"], **FACES}}))
     show(page, card)
     page.locator(".cardview .cv-disc", has_text="Price history").click()
     return page.locator("#cardview-prices")

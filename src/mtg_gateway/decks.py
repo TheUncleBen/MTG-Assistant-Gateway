@@ -10953,7 +10953,7 @@ class DeckService:
                 "verify_mismatch",
                 "Archidekt accepted the change but the deck does not show it for: "
                 + "; ".join(mismatches)
-                + f". A snapshot ({snapshot_id}) of the deck from just before was kept: Restore under "
+                + f". A snapshot ({snapshot_id}) of the deck as it was before was kept: Restore under "
                 "History puts the categories back.",
             )
         self.record_applied(row["id"], result, progress)
@@ -12103,7 +12103,7 @@ MAX_CATEGORY_CHANGES = 30
 MAX_NEW_CATEGORIES = 100
 SIZE_CATEGORY_NAMES = frozenset({"sideboard", "maybeboard"})
 OPEN_TABS_NOTE = "Archidekt tabs already open on this deck show the old categories until they are reloaded."
-CATEGORIES_SAVED = "Categories saved to Archidekt. A snapshot from just before is under History."
+CATEGORIES_SAVED = "Categories saved to Archidekt. A snapshot of the deck as it was before is under History."
 CATEGORY_GONE = "The deck has no category “{name}”."
 CATEGORY_TAKEN = "The deck already has a category named “{name}”. Pick another name."
 
@@ -13895,7 +13895,7 @@ def _applied_words(
                 "just before is kept under History."
             )
         return (
-            "Your binder is cleared on Archidekt. A copy of it from just before is kept under History, "
+            "Your binder is cleared on Archidekt. A copy of it as it was before is kept under History, "
             "where Restore to my binder puts it back."
         )
     if action == "purge_removed":

@@ -151,7 +151,7 @@ def test_the_deck_card_keeps_the_keyboard_where_it_was(chat) -> None:
     assert _press(page, card, card.locator(".row.group").first) == "▸ Ramp33"
     assert _press(page, card, card.locator(".row.group").first) == "▾ Ramp33"
     row = card.locator(".cardrow").nth(2)
-    assert _press(page, card, row) == "Close"
+    assert _press(page, card, row) == "Back to Sample Deck"
     page.keyboard.press("Enter")
     frame(page)
     frame(page)
@@ -365,7 +365,8 @@ def test_a_category_that_brings_cards_into_the_deck_says_so(chat) -> None:
     _page, card = chat(card_html(), {"structuredContent": proposal, "_meta": {APPROVAL_META_KEY: "c"}})
     card.get_by_text("Move into deck").first.wait_for()
     said = _said(card.locator("body"))
-    assert "(enters the deck, +1)" in said and "(leaves the deck, −1)" in said
+    assert "Move into deck 1 Opt\nMaybeboard → Draw (enters the deck)" in said
+    assert "Move out of deck 1 Sol Ring\nRamp → Maybeboard (leaves the deck)" in said
     assert said.index("Move into deck") < said.index("Move out of deck") < said.index("Brainstorm")
 
 
@@ -391,8 +392,8 @@ def test_a_long_cost_stays_inside_the_card(chat, cost: str) -> None:
     )
     assert row.evaluate(spill) <= -8
     row.click()
-    card.locator("#dmeta .pips").wait_for()
-    assert card.locator("#dmeta").evaluate(spill) <= 0.5
+    card.locator("#dcap .pips").wait_for()
+    assert card.locator("#dcap").evaluate(spill) <= 0.5
     assert card.locator("html").evaluate("e => e.scrollWidth - e.clientWidth") <= 0
 
 

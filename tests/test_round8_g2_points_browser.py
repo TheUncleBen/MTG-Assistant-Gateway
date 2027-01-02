@@ -160,7 +160,7 @@ def test_deleting_a_category_names_the_choice_for_its_cards(lost: Lost) -> None:
     pick = box.locator("#catmove")
     pick.select_option(label="Stay, without a category")
     expect(box).to_contain_text("cards stay in the deck, listed by their type or their other category.")
-    expect(box).to_contain_text("a snapshot from just before is kept under History")
+    expect(box).to_contain_text("a snapshot of the deck as it was before is kept under History")
 
 
 SECOND = """() => { const body = document.createElement('div');

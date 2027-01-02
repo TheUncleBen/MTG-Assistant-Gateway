@@ -363,7 +363,7 @@ async def test_card_search_filters_wait_behind_their_button_until_the_member_ope
     try:
 
         async def sheet() -> str:
-            page = (await b.http.get("/cards")).text
+            page = (await b.http.get("/cards?q=sol")).text
             return re.search(r"<div id='sp-filters'[^>]*>", page).group(0)
 
         first = await sheet()
@@ -398,7 +398,7 @@ async def test_the_card_search_hint_shows_only_the_words_for_the_screen_it_is_on
 
     b = await linked(stack)
     try:
-        html = (await b.http.get("/cards")).text
+        html = (await b.http.get("/cards?q=sol")).text
     finally:
         await b.aclose()
     async with async_playwright() as p:

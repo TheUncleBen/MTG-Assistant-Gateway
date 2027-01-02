@@ -30,7 +30,7 @@
     }
     var card = (about || "").split("\n")[0];
     if (card && text.indexOf(card) === -1) text = "“" + card + "”: " + text;
-    (actions || []).forEach(function (a) { var was = waiting(a) && a.closest(".notice"); if (was) was.remove(); });
+    (actions || []).forEach(function (a) { var was = waiting(a) && a.closest(".notice, .toast"); if (was) was.remove(); });
     $$(".notice[data-strip]", notes).forEach(function (n) { if (!holds(n) && n.getAttribute("data-strip") === (about || "")) n.remove(); });
     var d = document.createElement("div");
     d.className = "notice " + (kind === "error" ? "error" : "ok");
@@ -52,7 +52,7 @@
   function open(told, name) { if (told) told.setAttribute("data-before", name || ""); }
   function failed(d, name, id, pressed) {
     var what = (name || "the card") + " was not changed";
-    var why = d && d.error, undo = id && unsure[id] ? [unsure[id]] : pressed && !(pressed.isConnected && pressed.closest(".toast")) ? [pressed] : [];
+    var why = d && d.error, undo = id && unsure[id] ? [unsure[id]] : pressed ? [pressed] : [];
     if (why === "saved_before") { open(strip(d.message, "error", undo, name)); return; }
     if (why === "accepted") { open(strip(name + ": " + d.message, "error", undo, name), name); return; }
     if (d && d.may_have_changed) { open(strip(d.message, "error", undo, name), name); return; }
@@ -152,8 +152,8 @@
     var n = Math.max(0, (parseInt(c.textContent.replace(/,/g, ""), 10) || 0) + delta);
     c.textContent = n.toLocaleString() + (n === 1 ? " entry" : " entries");
     var line = $(".loadmore p.muted");
-    if (line && /^(All )?[\d,]+ (entry|entries) shown\.$/.test(window.MtgPlain(line))) {
-      line.textContent = n === 1 ? "1 entry shown." : "All " + n.toLocaleString() + " entries shown.";
+    if (line && /^(Both|All [\d,]+|[\d,]+) (entry|entries) shown\.$/.test(window.MtgPlain(line))) {
+      line.textContent = n === 1 ? "1 entry shown." : n === 2 ? "Both entries shown." : "All " + n.toLocaleString() + " entries shown.";
     }
   }
   function asked() {
@@ -193,7 +193,7 @@
       if (mine.toast.isConnected) return;
       watch.disconnect();
       var told = String(latest.about);
-      var same = latest !== mine && (told === about || !(actions || []).length && told.split("\n")[0] === about), done = (actions || []).some(function (a) { return a.done; });
+      var same = latest !== mine && (told === about || !(actions || []).length && told.split("\n")[0] === about), done = (actions || []).some(function (a) { return a.done || a.closest(".notice"); });
       if (same || done || !$(TOAST)) return;
       var note = strip(kept || text, "ok", actions, about);
       if (note) note.removeAttribute("role");

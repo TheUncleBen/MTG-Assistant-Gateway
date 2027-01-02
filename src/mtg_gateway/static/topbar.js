@@ -257,7 +257,7 @@
       x[0].classList.toggle("more-end", x[2]);
     });
   }
-  var PEEK_CHIP = 28, PEEK_TEXT = 20;
+  var PEEK_CHIP = 28, PEEK_TEXT = 30;
   function unpeek(n) {
     if (!n.classList.contains("peeks")) return;
     n.classList.remove("peeks");

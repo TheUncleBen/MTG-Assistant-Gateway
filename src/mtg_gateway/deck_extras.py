@@ -666,7 +666,7 @@ def lock_box_html(
         + left_line
         + (
             f"<p class='muted small'>{esc(LOCK_NOTE)}</p>"
-            + _hist("A copy of your default categories from just before")
+            + _hist("A copy of your default categories as they were before")
         ).replace("<p ", "<p hidden " if name and not kept else "<p ")
         + _err(error)
     )

@@ -4102,6 +4102,7 @@ html.cardview-open{overflow:hidden}
 .mtgbox .body .xlost{margin:0 0 .5rem}
 .mtgbox .body .xpane > .small:has(+ .xlost){margin-bottom:.35rem}
 .xtabs.hubseg.seg-col{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+.xtabs.hubseg.seg-col:has(> :last-child:nth-child(odd)){grid-template-columns:minmax(0,1fr)}
 .xtabs.hubseg.seg-col > *{justify-content:center !important;text-align:center;white-space:normal !important;
   padding-inline:.25rem}
 .edhplay-dialog details.disclosure{margin:0;padding-top:.15rem}
@@ -4369,13 +4370,13 @@ ul.decklist.list .deck a{flex-direction:row;align-items:center;padding-left:.85r
 ul.decklist.list .thumb{width:90px;height:60px;flex:none}
 ul.decklist.list .thumb .ini{top:0;font-size:min(1.3rem,55cqb);bottom:15px}
 ul.decklist.list .thumb .views{display:none}
-ul.decklist.list .info{flex:1 1 9.5em;min-height:0}
+ul.decklist.list .info{flex:1 1 9em;min-height:0}
 ul.decklist.list .tags{border-top:0;flex:0 0 40%;max-width:40%;justify-content:flex-start}
 @media (max-width:599.98px){ ul.decklist.list .deck a{flex-wrap:wrap}
   ul.decklist.list .tags{max-width:none;flex-basis:100%}
   ul.decklist.list .tags:empty{display:none} }
 ul.decklist.list .deck{container-type:inline-size}
-@container (width < calc(94px + 9.5em + 3rem)){
+@container (width < calc(94px + 9em + 3.85rem)){
   html ul.decklist.list .deck.deck.deck > .kebab{top:0;transform:none}
   html ul.decklist.list .deck a{padding-right:0}
   ul.decklist.list .info{flex-basis:100%}

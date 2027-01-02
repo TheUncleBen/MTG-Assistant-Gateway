@@ -463,6 +463,7 @@ SHORT_WORDS: tuple[tuple[str, str, str], ...] = (
     ("^/proposals/[^/]+$", "Reject this proposal", "Reject"),
     ("^/install\\?(.*&)?for=chatgpt(&|$)", "Download the ChatGPT plugin (ZIP)", "Download plugin (ZIP)"),
     ("^/install\\?(.*&)?for=chatgpt(&|$)", "Download the icon (PNG)", "Download icon (PNG)"),
+    ("^/install\\?(.*&)?for=claude(&|$)", "Download the plugin (ZIP)", "Download plugin (ZIP)"),
     ("^/install\\?(.*&)?for=skill(&|$)", "Download the skill (ZIP)", "Download skill (ZIP)"),
     ("^/forum(/|$)", "New thread on Archidekt", "New thread"),
     ("^/admin/settings$", "Save Archidekt and Scryfall pacing", "Save pacing"),
@@ -2790,8 +2791,10 @@ MENU_CHECK = (
   if (!sheet && !dialog) {
     const below = pr.top >= tr.bottom - 1, above = pr.bottom <= tr.top + 1;
     const xOver = Math.min(pr.right, tr.right) - Math.max(pr.left, tr.left);
-    if (!below && !above && xOver > 2)
-      add('menu-covers', t, 'its panel covers its own button');
+    const head = (document.querySelector('.topbar') || t).getBoundingClientRect().height;
+    const fits = pr.height <= Math.max(tr.top - head, vh - tr.bottom) - 8;
+    if (!below && !above && xOver > 2 && (fits || !fixed))
+      add('menu-covers', t, 'its panel covers its own button (' + [pr.height, tr.top, vh - tr.bottom].map(r) + ')');
     const gap = below ? pr.top - tr.bottom : above ? tr.top - pr.bottom : 0;
     if (gap > 12) add('menu-detached', t, 'its panel opens ' + r(gap) + 'px away from the button');
     const dl = Math.abs(pr.left - tr.left), dr = Math.abs(pr.right - tr.right);

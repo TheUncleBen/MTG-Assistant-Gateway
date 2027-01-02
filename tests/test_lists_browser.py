@@ -247,7 +247,7 @@ def test_the_boxes_and_rows_work_in_place(server: Server) -> None:
         page.locator(".ctxmenu [role=menuitem]", has_text="Delete…").click()
         box = page.locator("#cc-del")
         box.wait_for(state="visible")
-        final = box.locator(".acts button").last
+        final = box.locator(".acts button[data-gated]")
         assert final.is_disabled() and "danger" in (final.get_attribute("class") or "")
         box.locator("[data-gate]").check()
         assert final.is_enabled()

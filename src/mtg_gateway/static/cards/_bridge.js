@@ -158,10 +158,12 @@ var Bridge = (function () {
       all.forEach(function (b) { b.style.flex = ""; });
       a.classList.remove("wrapped");
       all = all.filter(function (b) { return b.getClientRects().length; });
-      if (inRow && all.length === 1 && all[0].matches("button, a") && a.previousElementSibling &&
-          a.getBoundingClientRect().top >= a.previousElementSibling.getBoundingClientRect().bottom - 1) {
-        a.classList.add("wrapped"); all[0].style.flex = "1 1 auto";
+      function below() {
+        var b = inRow && all.length && a.previousElementSibling;
+        return !!b && a.getBoundingClientRect().top >= b.getBoundingClientRect().bottom - 1;
       }
+      var under = below();
+      if (under && all.length === 1 && all[0].matches("button, a")) { a.classList.add("wrapped"); all[0].style.flex = "1 1 auto"; }
       if (room <= 0 || all.length < 2 || all.some(function (b) { return !b.matches("button, a"); })) return;
       all.sort(function (x, y) { return x.matches(".primary") - y.matches(".primary"); });
       all.forEach(function (b) { b.style.flex = "none"; });
@@ -173,11 +175,16 @@ var Bridge = (function () {
       }
       var seen = [];
       rows.reverse();
-      a.classList.toggle("wrapped", rows.length > 1);
-      rows.forEach(function (row) {
-        var each = narrow || rows.length > 1 ? "calc((100% - " + gap * (row.length - 1) + "px) / " + row.length + ")" : most(row) + "px";
-        row.forEach(function (k) { all[k].style.flex = "0 0 " + each; seen.push(all[k]); });
-      });
+      function share() {
+        a.classList.toggle("wrapped", under || rows.length > 1);
+        rows.forEach(function (row) {
+          var each = narrow || under || rows.length > 1 ? "calc((100% - " + gap * (row.length - 1) + "px) / " + row.length + ")" : most(row) + "px";
+          row.forEach(function (k) { all[k].style.flex = "0 0 " + each; });
+        });
+      }
+      share();
+      if (!under && (under = below())) share();
+      rows.forEach(function (row) { row.forEach(function (k) { seen.push(all[k]); }); });
       inOrder(a, seen);
     });
   }

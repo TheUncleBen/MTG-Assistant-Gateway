@@ -13,6 +13,7 @@ APPROVED = {
     ("Reject this proposal", "Reject"),
     ("Download the ChatGPT plugin (ZIP)", "Download plugin (ZIP)"),
     ("Download the icon (PNG)", "Download icon (PNG)"),
+    ("Download the plugin (ZIP)", "Download plugin (ZIP)"),
     ("Download the skill (ZIP)", "Download skill (ZIP)"),
     ("New thread on Archidekt", "New thread"),
     ("Save Archidekt and Scryfall pacing", "Save pacing"),

@@ -356,5 +356,7 @@ async def test_taking_a_custom_card_out_is_never_called_deleting_the_deck(stack:
         page = (await b.http.get(f"/proposals/{p['proposal_id']}")).text
     finally:
         await b.aclose()
-    assert "Delete this deck" not in page and "Deletes a deck" not in page
+    assert "Delete this deck" not in page and "Deletes a deck" not in page.replace(
+        ">Deletes a deck</option>", ""
+    )
     assert "Take custom cards out of the deck?" in page

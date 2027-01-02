@@ -159,6 +159,9 @@ def test_the_menu_dots_stand_at_the_name_on_a_phone(
     for name, dots in zip(
         boxes(page, f"{row} .title .t"), boxes(page, f"{row} :is(.kebab,.act > *:last-child)"), strict=False
     ):
+        if page.locator(f"{row}.name-over .title .t", has_text=name["t"]).count():
+            assert name["b"] - 2 <= dots["y"] <= name["b"] + 28, name["t"]
+            continue
         assert dots["y"] <= name["y"] + 14 * (2 if large else 1) and dots["x"] >= name["r"] - 2, name["t"]
 
 
@@ -371,12 +374,17 @@ def test_every_card_models_menu_stands_at_one_edge_on_a_phone(show: Any) -> None
 
 @pytest.mark.parametrize("width", [PHONE, 412, F673, BETWEEN, LAPTOP])
 @pytest.mark.parametrize("large", [False, True])
-def test_a_waiting_changes_tick_box_stands_at_its_first_line(show: Any, width: int, large: bool) -> None:
+def test_a_waiting_changes_tick_box_stands_at_its_first_line_or_level_with_its_buttons(
+    show: Any, width: int, large: bool
+) -> None:
     page = show("/proposals", width, large)
     far = page.evaluate(
         """() => [...document.querySelectorAll('.pr-table .tr')].filter(r => r.querySelector('.chk input') &&
           r.querySelector('.title .t')).map(r => {
             const i = r.querySelector('.chk input').getBoundingClientRect();
+            const a = r.querySelector('.act').getBoundingClientRect();
+            const under = a.top >= r.querySelector('.title').getBoundingClientRect().bottom - 4;
+            if (innerWidth >= 600 && !under) return Math.abs((i.top + i.bottom) / 2 - (a.top + a.bottom) / 2);
             const q = document.createRange(); q.selectNodeContents(r.querySelector('.title .t'));
             const l = [...q.getClientRects()].filter(x => x.height > 8)[0];
             return Math.abs((i.top + i.bottom) / 2 - (l.top + l.bottom) / 2); })"""

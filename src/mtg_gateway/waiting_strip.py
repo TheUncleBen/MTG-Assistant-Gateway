@@ -155,7 +155,8 @@ def deck_box_html(lines: list[dict[str, Any]], *, csrf: str | None, deck_id: str
         rows = "".join(row_html(x, now=now, group=deck_id) for x in lines)
         body = (
             "<form method='post' action='/proposals/select' class='wform ybox'>"
-            f"<input type='hidden' name='csrf' value='{html.escape(csrf)}'>"
+            + ui.NO_ENTER
+            + f"<input type='hidden' name='csrf' value='{html.escape(csrf)}'>"
             f"<input type='hidden' name='back' value='/decks/{did}'>"
             "<div class='ylist'>"
             f"<label class='pick all'><input type='checkbox' class='all' data-all='{did}'>"

@@ -38,7 +38,7 @@ def test_tiles_have_a_watch_button_only_with_watchlists_on() -> None:
         "<button type='button' class='wbtn' data-watch='Sol Ring' aria-pressed='false' "
         "aria-label='Watch Sol Ring' title='Watch Sol Ring'>" in on
     )
-    assert "<span>Watch</span></button></span><div class='meta'>" in on
+    assert "<span>Watch</span></button></span><div class='side'><div class='meta'>" in on
     watched = cv.card_tile_html(
         SOL, can_add=True, reason="", watched=cv.watched_names([{"name": "sol  RING"}])
     )

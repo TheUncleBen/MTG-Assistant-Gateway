@@ -134,8 +134,10 @@ def test_every_dialog_of_a_list_names_only_the_row_it_was_opened_from(go, path: 
                 quiet(page)
                 redrawn(page)
                 got = page.evaluate(OK_TEXTS)
-                if got and got["said"]:
+                if got:
                     seen += 1
+                    assert got["button"], (path, word, got)
+                if got and got["said"]:
                     named = re.findall("“([^”]*)”", got["title"])
                     fits = {t.replace("{name}", named[0] if named else "") for t in got["said"]}
                     assert got["button"] in fits, (path, word, got)
@@ -1164,6 +1166,7 @@ def test_every_button_of_the_viewer_can_be_reached_in_a_low_window_with_a_messag
 @pytest.mark.parametrize("mode", [None, "text"])
 def test_a_message_never_covers_the_field_someone_types_in(go, mode: str | None) -> None:
     page = go("/decks/42?view=text", 360, 640)
+    page.route(re.compile(r"=so$"), lambda route: route.abort())
     _scale(page, mode)
     field = page.locator("#quick")
     field.evaluate("(e) => e.scrollIntoView({ block: 'end' })")

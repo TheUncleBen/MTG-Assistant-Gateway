@@ -571,9 +571,12 @@
   }
   document.addEventListener("keydown", function (e) {
     var form = e.key === "Enter" && !e.isComposing && !e.defaultPrevented && e.target.matches("input") && e.target.form;
-    if (!form || !form.querySelector("[formmethod=dialog]")) return;
+    if (!form) return;
+    var inside = !!box && box.panel.contains(e.target);
+    var first = [].filter.call(form.elements, function (x) { return x.type === "submit"; })[0];
+    if (!first || first.formMethod !== "dialog" && !(inside && first.hasAttribute("data-box-open"))) return;
     e.preventDefault();
-    if (!box || !box.panel.contains(e.target)) return;
+    if (!inside) return;
     var main = $$(".primary, .btn-primary", box.panel).filter(function (x) { return x.form === form && x.offsetParent; })[0];
     if (main) main.click();
   });
