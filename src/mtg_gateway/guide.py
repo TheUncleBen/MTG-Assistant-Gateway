@@ -210,6 +210,7 @@ HELD_CASES = (
     "a change that replaces another app's change",
     "a change that another app's waiting change would replace",
 )
+PLAYTEST_TITLE = "Why Playtest opens Archidekt"
 ADVANCED_TITLE = "Advanced: tool names"
 PARTS: list[tuple[str, str, str, str, list[tuple[str, str, str]]]] = [
     (
@@ -272,7 +273,7 @@ PARTS: list[tuple[str, str, str, str, list[tuple[str, str, str]]]] = [
             ("exp-fresh", "refresh", "How lists stay fresh"),
             ("exp-assistant", "comment", "How the assistant works with you"),
             ("exp-privacy", "account", "Privacy and what is stored"),
-            ("exp-playtest", "play", "Why Playtest opens Archidekt in a new tab"),
+            ("exp-playtest", "play", PLAYTEST_TITLE),
         ],
     ),
 ]
@@ -459,12 +460,6 @@ def nav_description(*, html_out: bool = True, app: bool = False) -> str:
     if html_out:
         text = text.replace("the Account page", "the <a href='/account'>Account</a> page")
     return text
-
-
-PLAYTEST_TITLES = {
-    False: "Why Playtest opens Archidekt in a new tab",
-    True: "Why Playtest opens Archidekt in your browser",
-}
 
 
 def build(
@@ -805,8 +800,9 @@ def build(
         "(today, the last 7, 30 or 90 days or this year, counted in your own local days), and "
         "<strong>Load more</strong> adds the next 25 under the list. Changes waiting for you, and every "
         "change your assistants proposed, are on <a href='/proposals?show=all'>Proposals</a>.</span></li>"
-        "<li><span>A snapshot row links to the change it was taken before and has <strong>Restore (review "
-        "first)</strong> (on a phone, under <strong>Details</strong>). Press it to see what would "
+        "<li><span>A snapshot row has <strong>Restore (review first)</strong> (on a phone, "
+        "under <strong>Details</strong>), and its Details have the link <strong>Open the change after "
+        "it</strong>. Press Restore to see what would "
         "change.</span></li>"
         "<li><span>Confirm. <strong>Restore</strong> puts the deck back exactly as the snapshot had it, "
         "cards and the deck's own name, description, format, bracket and privacy alike.</span></li></ol>"
@@ -936,7 +932,7 @@ def build(
         "<p><strong>Playtest on Archidekt</strong> opens the deck in Archidekt's own playtester "
         f"(opening hand, mulligans, turns played by hand) {where_playtest}. "
         "A private deck shows there when that browser is signed in to Archidekt, so sign in on "
-        f"archidekt.com once in the browser you use. <a href='#exp-playtest'>{PLAYTEST_TITLES[app]}</a> "
+        f"archidekt.com once in the browser you use. <a href='#exp-playtest'>{PLAYTEST_TITLE}</a> "
         "explains.</p>"
         "<p><strong>Play on EDHPlay</strong> takes the deck to EDHPlay, the free online table for "
         "Commander. A short box asks first; its <strong>Copy and open EDHPlay.com</strong> copies the "
@@ -1517,7 +1513,7 @@ def build(
         "exp-privacy": exp_privacy,
         "exp-playtest": exp_playtest,
     }
-    titles = {"exp-playtest": PLAYTEST_TITLES[True], "how-app": "Use this app"} if app else {}
+    titles = {"how-app": "Use this app"} if app else {}
     parts = [
         (
             pid,
