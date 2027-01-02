@@ -171,12 +171,14 @@ def test_the_two_mana_values_under_each_other_stand_without_a_word_between(show)
     seen = set()
     for display, text in (("phone", 1), ("phone", 2), ("laptop", 1)):
         page = show("/cards?q=s", display, text)
-        page.evaluate("() => document.querySelectorAll('details').forEach(d => { d.open = true; })")
+        if not page.locator("#cs-more-filters").is_visible():
+            page.locator(".spanel .fbtn").click()
+        page.locator(".fg.mv .range").wait_for()
         settled(page)
         under, drawn, second = page.evaluate(apart)
         assert bool(drawn) is not under and second == "To", (display, text, under, drawn)
         seen.add(under)
-    assert True in seen
+    assert seen == {True, False}
 
 
 def test_the_sort_field_of_a_search_without_results_is_no_wider_than_a_filter(show) -> None:
@@ -184,4 +186,4 @@ def test_the_sort_field_of_a_search_without_results_is_no_wider_than_a_filter(sh
     page.evaluate("() => document.querySelectorAll('details').forEach(d => { d.open = true; })")
     settled(page)
     wide = page.locator(".spanel .rbar .g.sort").bounding_box()["width"]
-    assert wide < page.locator(".spanel").first.bounding_box()["width"] * 0.4
+    assert 0 < wide < page.locator(".spanel").first.bounding_box()["width"] * 0.4
