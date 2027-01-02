@@ -805,7 +805,7 @@ def build(
         "(today, the last 7, 30 or 90 days or this year, counted in your own local days), and "
         "<strong>Load more</strong> adds the next 25 under the list. Changes waiting for you, and every "
         "change your assistants proposed, are on <a href='/proposals?show=all'>Proposals</a>.</span></li>"
-        "<li><span>A snapshot row links to the change it was taken before and has <strong>Restore (review "
+        "<li><span>A snapshot row opens the change after it and has <strong>Restore (review "
         "first)</strong> (on a phone, under <strong>Details</strong>). Press it to see what would "
         "change.</span></li>"
         "<li><span>Confirm. <strong>Restore</strong> puts the deck back exactly as the snapshot had it, "
