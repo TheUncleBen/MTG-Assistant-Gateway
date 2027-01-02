@@ -1171,11 +1171,13 @@ def test_a_message_never_covers_the_field_someone_types_in(go, mode: str | None)
     for how, text in ((SAY, LONG_ERROR), (SAY_TOO, "Saved.")):
         page.evaluate(how, text)
         quiet(page)
-        hit = field.evaluate(
+        seen = (
             "(e) => { const r = e.getBoundingClientRect(); return [.1, .5, .9].map((x) =>"
             " document.elementFromPoint(r.left + r.width * x, r.top + r.height / 2) === e); }"
         )
-        assert hit == [True, True, True], text
+        poll(page, lambda: field.evaluate(seen) == [True, True, True], timeout=1000)
+        settled(page)
+        assert field.evaluate(seen) == [True, True, True], text
 
 
 @pytest.mark.parametrize("two", [False, True])
