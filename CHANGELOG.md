@@ -182,7 +182,7 @@ security updates.
 - A summary's title names its day ("Daily, Nov 22") instead of "Today" on every one, older ones
   too, and its text leaves out what is zero.
 - **A deck version with up to 150 changed printings can be restored in one go** (was 75). Archidekt's
-  pace sets the time, about 7 minutes for 100 cards; you can leave the page. If it stops halfway,
+  pace sets the time, about 8 minutes for 100 cards; you can leave the page. If it stops halfway,
   Propose the rest goes on from there, without a card lost or doubled.
 - **A new deck from the gateway's own .json file keeps the description and the bracket,** after you
   have seen the plan.
