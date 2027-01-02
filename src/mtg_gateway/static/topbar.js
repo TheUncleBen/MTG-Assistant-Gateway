@@ -1231,7 +1231,9 @@
       var was = d.style.getPropertyValue("--head-w");
       d.style.removeProperty("--head-w");
       var apart = d.style.getPropertyValue("--full-w");
+      var inRow = d.style.getPropertyValue("--cols");
       d.style.removeProperty("--full-w");
+      d.style.removeProperty("--cols");
       var pile = d.querySelector(".cards"), sw = pile && parseFloat(getComputedStyle(pile).maxWidth) || 187;
       var scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 14;
       var held = d.style.maxWidth, count = d.style.columnCount, one = d.querySelector(".stack");
@@ -1241,6 +1243,7 @@
       if (held) d.style.maxWidth = held;
       if (count) d.style.columnCount = count;
       if (apart) d.style.setProperty("--full-w", apart);
+      if (inRow) d.style.setProperty("--cols", inRow);
       var gap = parseFloat(getComputedStyle(d).columnGap) || 0, across = Math.max(1, Math.floor((wide + gap + 1) / (sw + gap)));
       w = Math.min(w, wide - 3, Math.max(word, Math.min(sw * Math.max(1, scale), across > 2 ? Math.max(sw, (wide + gap) / 2 - gap - 2) : w)));
       var want = w > sw - 2 ? Math.ceil(w + 3) + "px" : "";
@@ -2303,7 +2306,8 @@
         if (r.width === null) r.width = width;
         var worse = r.why === "word" ? cuts(r) >= r.cuts
           : r.why === "lines" && lines(r.names[r.at]) >= r.lines;
-        var same = Math.abs(size - r.size) <= 0.01 && Math.abs(width - r.width) <= 1 && r.text === textOf(r);
+        var same = r.win === window.innerWidth && Math.abs(size - r.size) <= 0.01 && Math.abs(width - r.width) <= 1 && r.text === textOf(r);
+        if (worse && moved(r)) return;
         if (worse) {
           if (same) { r.spent = r.bad === r.key ? r.spent.concat(r.at) : [r.at]; r.bad = r.key; }
           r.why = "";
@@ -2319,8 +2323,12 @@
       }
       if (!r.why && stacked(r.row)) { r.why = "stack"; r.at = 0; }
       if (!r.why) return;
-      r.key = key + "|" + width; r.width = null; r.size = size; r.lines = lines(r.names[r.at]);
+      r.key = key + "|" + width; r.width = null; r.win = window.innerWidth; r.size = size; r.lines = lines(r.names[r.at]);
       r.text = textOf(r); r.beside = besideOf(r); r.cuts = cuts(r);
+    }
+    function moved(r) {
+      var was = r.trail, now = was && !was.own && trailOf(r);
+      return !!now && (now.line !== was.line || now.below !== was.below || now.last !== was.last);
     }
     function trailOf(r) {
       var spec = null, row = r.row;
@@ -2451,8 +2459,7 @@
         if (on !== r.on) { turn(r, on, out); turned = true; redo(r); }
         else if (them.indexOf(r) < 0) return;
         else if (r.trail) {
-          var now = r.trail.own ? r.trail : trailOf(r);
-          if (now && (now.line !== r.trail.line || now.below !== r.trail.below || now.last !== r.trail.last)) { move(r, now, out); redo(r); }
+          if (moved(r)) { move(r, trailOf(r), out); redo(r); }
           else placeTrail(r, out);
         }
         else if (on && trailOf(r)) { turn(r, on, out); redo(r); }
