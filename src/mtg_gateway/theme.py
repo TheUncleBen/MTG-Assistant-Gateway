@@ -2533,7 +2533,7 @@ ICONS = {
     "card": "<rect x='5' y='2.5' width='14' height='19' rx='2'/>"
     "<path d='M8.5 6h7v6h-7zM8.5 15.5h7M8.5 18h4'/>",
     "newtab": "<path d='M3 5h18v15H3zM3 9h18M12 11.5v6M9 14.5h6'/>",
-    "moveto": "<path d='M13 4h7v16h-7'/><path d='M3 12h12M11 8l4 4-4 4'/>",
+    "moveto": "<path d='M3 5h6l2 2.5h10V20H3z'/><path d='M7.5 13.8h8.5M12.8 10.5l3.3 3.3-3.3 3.3'/>",
     "up": "<path d='M12 20V5M6 11l6-6 6 6'/>",
     "down": "<path d='M12 4v15M6 13l6 6 6-6'/>",
     "logout": "<path d='M11 4H4v16h7'/><path d='M9 12h12M17 8l4 4-4 4'/>",
