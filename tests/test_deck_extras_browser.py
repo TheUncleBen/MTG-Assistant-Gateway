@@ -197,8 +197,8 @@ def test_the_menus_carry_the_new_items_and_every_box_fits(server: Server, width:
         card.scroll_into_view_if_needed()
         card.click(button="right")
         items = _menu_items(page)
-        assert "Lock categories" in items and "Report card…" in items, items
-        _pick_card_item(page, "Lock categories")
+        assert "Lock categories…" in items and "Report card…" in items, items
+        _pick_card_item(page, "Lock categories…")
         lock = page.locator("#lock")
         lock.wait_for(state="visible")
         lock.locator("[data-sentence] b").wait_for(state="visible")
@@ -264,7 +264,7 @@ def test_the_boxes_work_in_place_or_land_on_the_review_page(server: Server) -> N
         open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Sol Ring']").first
         card.click(button="right")
-        _pick_card_item(page, "Lock categories")
+        _pick_card_item(page, "Lock categories…")
         lock = page.locator("#lock")
         lock.locator("[data-sentence] b").wait_for(state="visible")
         lock.locator(".acts button", has_text="Lock").click()

@@ -743,7 +743,7 @@ def add_api_routes(server: MCPServer, state: AppState, reports: ReportService) -
         out.update(view(deck, {front_face(ch.card_name).casefold() for ch in [*changes, *sent]}, stale=stale))
         broke = p.get("legality_after") or []
         if broke:
-            out["warnings"] = [f"The deck now breaks its format's rules: {b}." for b in broke]
+            out["warnings"] = [f"The deck now breaks its format's rules: {'; '.join(broke)}."]
             warned(out["warnings"])
         return ok(out, 201)
 

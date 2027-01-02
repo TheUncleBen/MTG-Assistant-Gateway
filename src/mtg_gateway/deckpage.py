@@ -3527,6 +3527,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
     .toolbar.compact form.quick{flex-basis:100%}
     .toolbar.compact .viewbtn{flex:1 0 auto}
   }
+  .toolbar.compact .viewbtn > .chev{flex:none;color:var(--orange-text)}
   .toolbar.compact .controls > .viewbtn{margin-left:auto}
   .toolbar.compact .toolmore{display:inline-flex;flex:0 0 auto;margin:0;width:var(--ctl);min-width:var(--ctl);
     min-height:var(--ctl);padding:0;justify-content:center}
