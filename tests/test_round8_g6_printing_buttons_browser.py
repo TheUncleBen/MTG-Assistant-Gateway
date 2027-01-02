@@ -5,7 +5,10 @@ import pytest
 from .test_viewer_menus_printings_browser import at, browser, grow, picker, site
 from .waits import redrawn, settled
 
-HIDDEN = """() => { const pane = document.querySelector('.printpick .pppreview'), b = pane.getBoundingClientRect();
+__all__ = ["browser", "site"]
+
+HIDDEN = """() => { const pane = document.querySelector('.printpick .pppreview');
+  const b = pane.getBoundingClientRect();
   const box = document.querySelector('.printpick .ppbox').getBoundingClientRect();
   const low = Math.min(b.bottom, box.bottom) + .5;
   return [...pane.querySelectorAll('.ppacts > *')].filter((e) => e.getClientRects().length)
