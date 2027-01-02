@@ -1176,9 +1176,10 @@
     full = full || todo.length > 0;
     todo.forEach(function (x) { x[0].style.setProperty("--above", x[1]); });
     Array.prototype.forEach.call(document.querySelectorAll(".deckview.stacks"), function (d) {
-      var w = 0;
+      var w = 0, word = 0;
       Array.prototype.forEach.call(d.querySelectorAll(".stackhead .title"), function (t) {
         if (!t.getClientRects().length) return;
+        word = Math.max(word, 12 * parseFloat(getComputedStyle(t).fontSize));
         var tw = document.createTreeWalker(t, NodeFilter.SHOW_TEXT), n, m, re = /\S+/g;
         while ((n = tw.nextNode())) {
           re.lastIndex = 0;
@@ -1195,12 +1196,15 @@
       d.style.removeProperty("--head-w");
       var pile = d.querySelector(".cards"), sw = pile && parseFloat(getComputedStyle(pile).maxWidth) || 187;
       var scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 14;
-      var held = d.style.maxWidth;
+      var held = d.style.maxWidth, count = d.style.columnCount, one = d.querySelector(".stack");
       d.style.removeProperty("max-width");
+      d.style.removeProperty("column-count");
       var wide = d.clientWidth;
+      if (one && one.offsetWidth) sw = Math.min(sw, one.getBoundingClientRect().width);
       if (held) d.style.maxWidth = held;
+      if (count) d.style.columnCount = count;
       var gap = parseFloat(getComputedStyle(d).columnGap) || 0, across = Math.max(1, Math.floor((wide + gap + 1) / (sw + gap)));
-      w = Math.min(w, sw * Math.max(1, scale), across > 2 ? Math.max(sw, (wide + gap) / 2 - gap - 2) : w);
+      w = Math.min(w, wide - 1, Math.max(word, Math.min(sw * Math.max(1, scale), across > 2 ? Math.max(sw, (wide + gap) / 2 - gap - 2) : w)));
       var want = w > sw ? Math.ceil(w + 1) + "px" : "";
       if (want) d.style.setProperty("--head-w", want);
       if (was !== want) full = true;
