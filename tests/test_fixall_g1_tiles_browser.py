@@ -203,7 +203,7 @@ def test_the_dots_of_a_folder_stay_inside_its_tile(go) -> None:  # noqa: F811
         """() => { const f = document.querySelector('.folderlist .folder'),
           a = f.querySelector('a').getBoundingClientRect(), k =
             f.querySelector('.kebab').getBoundingClientRect();
-          return [f.querySelector('.ww-trail') !== null, k.top - a.top, a.bottom - k.bottom]; }"""
+          return [f.querySelector('a.wide-word') !== null, k.top - a.top, a.bottom - k.bottom]; }"""
     )
     assert got[0] and min(got[1:]) >= -1, got
 

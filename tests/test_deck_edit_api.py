@@ -980,6 +980,7 @@ async def test_a_save_that_breaks_the_rules_says_so_and_an_unpriced_deck_has_no_
             and "Cultivate" in w
             for w in d["warnings"]
         ), d.get("warnings")
+        assert sum("breaks its format's rules" in w for w in d["warnings"]) == 1, d["warnings"]
         assert d["stats"]["priced_cards"] == 0 and d["stats"]["price_total"] in (0, 0.0, None)
         r = await api(
             b,

@@ -158,7 +158,7 @@ def test_a_folder_tile_at_large_text_keeps_its_icon_and_breaks_no_word_before_an
 def test_a_folder_names_long_word_goes_below_the_icon_instead_of_breaking(visit) -> None:
     roomy = visit("/decks?view=grid", 1280)
     assert roomy.locator(folder(LONG_WORD) + " .ic").is_visible()
-    page = visit("/decks?view=grid", 800)
+    page = visit("/decks?view=grid", 390)
     page.locator(folder(LONG_WORD) + ".wide-word").wait_for(timeout=5000)
     icon, name = box(page, folder(LONG_WORD) + " .ic"), box(page, folder(LONG_WORD) + " .name")
     assert icon["w"] > 0 and icon["b"] <= name["y"] + 1, (icon, name)

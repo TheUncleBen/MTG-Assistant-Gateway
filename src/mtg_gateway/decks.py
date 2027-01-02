@@ -2400,6 +2400,10 @@ def _listed_finishes(deck: Deck | None) -> dict[tuple[str, str], list[str]]:
 
 
 NOT_ON_ARCHIDEKT = "not_found"
+FINISHES_UNREAD = (
+    "The finishes of {cards} can't be looked up right now, so this change can't tell which row the copies "
+    "go to. Name the finish (normal, foil or etched), or try again."
+)
 
 
 def _printing_key(ch: Change) -> tuple[str, str, str, bool]:
@@ -3169,8 +3173,12 @@ def note_row(card: Any, words: str = NOTE_LOST) -> dict[str, Any]:
 
 
 def _quoted_few(names: list[str]) -> str:
+    return _few([f"“{n}”" for n in names])
+
+
+def _few(names: list[str]) -> str:
     more = [f"{len(names) - 3} more"] if names[3:] else []
-    said = [f"“{n}”" for n in names[:3]] + more
+    said = names[:3] + more
     return " and ".join([", ".join(said[:-1]), said[-1]] if said[1:] else said)
 
 
@@ -10003,26 +10011,35 @@ class DeckService:
     async def _own_finishes(self, sub: str, deck: Deck, changes: list[Change]) -> list[Change]:
         open_adds = [c for c in changes if c.action == "add" and c.pinned and not c.finish]
         made = await self._made_as(open_adds)
+        listed = _listed_finishes(deck)
         asked, deadline = 0, time.monotonic() + CHECK_SECONDS
+        unread: list[str] = []
         for ch in open_adds:
             key = (str(ch.set_code).lower(), str(ch.collector_number))
-            held = {c.modifier or "Normal" for c in deck.cards if _is_printing(c, ch)}
-            if made.get(key) or not held or "Normal" in held:
+            rows = [c for c in deck.cards if _is_printing(c, ch)]
+            if made.get(key) or not rows or any((c.modifier or "Normal") == "Normal" for c in rows):
+                continue
+            if key in listed:
+                made[key] = listed[key]
                 continue
             card = self._printing_cached(ch)
-            if card is None:
-                if asked >= CHECK_LOOKUPS:
-                    continue
+            if card is None and asked < CHECK_LOOKUPS:
                 asked += 1
                 try:
                     async with asyncio.timeout(max(0.1, deadline - time.monotonic())):
                         card = await self._lookup_printing(sub, ch)
                 except (DeckError, TimeoutError):
                     asked = CHECK_LOOKUPS
-                    continue
-            if card != NOT_ON_ARCHIDEKT and card.get("options"):
+            if card is not None and card != NOT_ON_ARCHIDEKT:
                 modifier = _made_in(ch.card_name, card, None).casefold()
                 made[key] = ["nonfoil" if modifier == "normal" else modifier]
+            elif not (ch.back or _marked(ch) or ch.beside is not None) and any(
+                deck.in_deck(c) == (ch.zone == "main") for c in rows
+            ):
+                said = f"“{ch.card_name}” ({str(ch.set_code).upper()} {ch.collector_number})"
+                unread += [said] if said not in unread else []
+        if unread:
+            raise DeckError("unavailable", FINISHES_UNREAD.format(cards=_few(unread)))
 
         def named(c: Change) -> Change:
             if c.action != "add" or not c.pinned or c.finish:
