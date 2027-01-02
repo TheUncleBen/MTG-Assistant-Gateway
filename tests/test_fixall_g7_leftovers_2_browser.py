@@ -269,4 +269,4 @@ def test_a_shrunk_title_stands_right_under_the_way_back(text: int) -> None:
         frame(inner)
         name, back, zoom = inner.evaluate(look)
         browser.close()
-    assert zoom < 1 and 0 <= name - back <= 18 * text, (name, back, zoom)
+    assert zoom < 1 and 0 <= name - back <= 12 * text, (name, back, zoom)
