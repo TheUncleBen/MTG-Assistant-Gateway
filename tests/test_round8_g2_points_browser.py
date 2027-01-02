@@ -227,7 +227,8 @@ def test_the_menu_of_a_card_opens_below_the_top_bar(lost: Lost, height: int) -> 
     bar = page.locator("header.topbar").evaluate("e => e.getBoundingClientRect().bottom")
     assert menu.evaluate("e => e.getBoundingClientRect().top") >= bar
     drawn = menu.evaluate(
-        """(m) => Object.fromEntries([...m.querySelectorAll('[role=menuitem]')].map(b => [b.textContent.trim(),
+        """(m) => Object.fromEntries([...m.querySelectorAll('[role=menuitem]')].map(b => [
+          b.textContent.trim(),
           b.querySelector('svg') ? b.querySelector('svg').innerHTML : '']))"""
     )
     same = page.evaluate("() => { const i = window.MtgMenu.icon('card'); return i.innerHTML; }")
