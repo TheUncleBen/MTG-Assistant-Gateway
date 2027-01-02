@@ -266,9 +266,9 @@ CSS = """
 .mm-item>.kebab{margin:2px 4px 0 0}
 .mm-item>.kebab.ww-trail{margin-right:4px!important}
 .mm-sum > .chev{align-self:flex-start;margin-top:calc(var(--ctl,44px) / 2 - 6px - .5em)}
-@media (max-width:599.98px){.mm-sum > .chev{margin-right:-.4rem}}
+@container (max-width:14em){.mm-sum > .chev{position:relative;z-index:1;margin-right:-.25rem}}
 .mm-item.wide-word > details{grid-column:1 / -1;grid-row:1}
-.mm-item.wide-word .mm-sum{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:4px;
+.mm-item.wide-word .mm-sum{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:0;
   align-items:center;margin-right:calc(var(--ctl-icon,44px) + 4px)}
 .mm-item.wide-word .mm-sum > .mm-t{display:contents}
 .mm-item.wide-word .mm-sum .nm{grid-column:1 / -1;grid-row:1;margin-right:calc(-1 * (var(--ctl-icon,

@@ -378,7 +378,9 @@ html body.app .save-head.save-head.save-under > .set-save > .primary{flex:1 1 10
   .set-row.sw.name-over:not(.wide-word) > .set-text,
   .set-row.sw.name-over:not(.wide-word) > .set-text > .sl{display:block}
   .set-row.sw.name-over:not(.wide-word) > .set-text > .sl > .set-label{padding-top:0}
-  .set-row.sw.name-over:not(.wide-word) > .set-ctl.set-ctl.set-ctl{float:right;
+  .set-row.sw.name-over:not(.wide-word) .set-label{position:relative;z-index:1}
+  .set-row.sw.name-over:not(.wide-word) > .set-ctl.set-ctl.set-ctl{float:right;margin:0 0 .25rem .5rem}
+  .set-row.sw.name-over:not(.wide-word) > .set-ctl.set-ctl.set-ctl:not(:has(.reset)){
     margin:calc((1.2em - var(--ctl)) / 2) 0 0 .5rem;
     shape-outside:inset(0 0 calc((var(--ctl) - 1.2em) / 2 + 3px) 0)} }
 """

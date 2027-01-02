@@ -204,6 +204,15 @@
     }
     name.style.maxWidth = high + "px";
   }
+  function under(r) {
+    var ctl = r.row.matches(".set-row") && r.row.querySelector(".set-ctl"), range = document.createRange();
+    if (!ctl) return false;
+    range.selectNodeContents(r.name);
+    var first = range.getClientRects()[0];
+    if (!first) return false;
+    var at = ctl.getBoundingClientRect();
+    return at.top >= first.bottom || at.bottom <= first.top + 1 || (at.top + at.bottom) / 2 < first.top;
+  }
   function lay() {
     var rows = [];
     NAMES.forEach(function (n) {
@@ -214,11 +223,11 @@
         if (narrow && narrow.matches && name && name.getClientRects().length) rows.push({ row: row, name: name });
       });
     });
-    rows.forEach(function (r) { r.was = lines(r.name); });
-    var short = rows.filter(function (r) { return r.was === 2 && r.row.matches(".set-row:not(.wide-word)"); });
-    rows = rows.filter(function (r) { return r.was > 2 && !r.row.classList.contains("wide-word"); });
+    rows.forEach(function (r) { r.was = lines(r.name); r.under = under(r); });
+    var short = rows.filter(function (r) { return r.was === 2 && !r.under && r.row.matches(".set-row:not(.wide-word)"); });
+    rows = rows.filter(function (r) { return (r.was > 2 || r.under) && !r.row.classList.contains("wide-word"); });
     rows.forEach(function (r) { r.row.classList.add("name-over"); });
-    rows.forEach(function (r) { r.now = lines(r.name); });
+    rows.forEach(function (r) { r.now = under(r) ? 99 : lines(r.name); });
     rows.forEach(function (r) { if (r.now > r.was || (r.now === r.was && !r.row.matches(".set-row"))) r.row.classList.remove("name-over"); });
     short.forEach(function (r) {
       r.name.style.maxWidth = Math.ceil(r.name.getBoundingClientRect().width) + "px";

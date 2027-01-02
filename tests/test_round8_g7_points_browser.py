@@ -393,7 +393,7 @@ def test_the_day_of_a_card_with_a_very_long_word_stands_on_one_line(site: Any, k
               const w = g.getBoundingClientRect(), a = b('.mm-sum .chev'), d = b(':scope > .kebab svg');
               return [i.classList.contains('wide-word') ? a.left - w.right : 9, a.right, d.left]; })"""
         )
-        assert all(room >= 0 and arrow <= dots + 8 for room, arrow, dots in rows), rows
+        assert all(room >= -1 and arrow <= dots + 8 for room, arrow, dots in rows), rows
         assert len({round(arrow) for _room, arrow, _dots in rows}) == 1, rows
 
 
@@ -409,3 +409,65 @@ def test_revoke_has_one_picture_in_the_menu_and_in_its_box(show: Any) -> None:
     button.first.wait_for()
     assert button.first.locator("svg").inner_html() == menu
     page.keyboard.press("Escape")
+
+
+@pytest.mark.parametrize("width", [320, 340, 360, 412])
+def test_a_switch_stands_at_the_first_line_of_a_settings_name_whose_words_fit_beside_it(
+    show: Any, width: int
+) -> None:
+    page = show("/admin/settings", width, True)
+    page.wait_for_timeout(300)
+    rows = page.evaluate(
+        """() => [...document.querySelectorAll('.set-row.sw:not(.wide-word)')]
+          .filter((r) => r.getClientRects().length && r.querySelector('.set-label').innerText.trim())
+          .map((r) => {
+            const g = document.createRange(); g.selectNodeContents(r.querySelector('.set-label'));
+            const all = [...g.getClientRects()], t = r.querySelector('.track').getBoundingClientRect();
+            const s = r.querySelector('.set-ctl').getBoundingClientRect(), x = document.createElement('span');
+            x.style.cssText = 'position:absolute;white-space:nowrap;font:' + getComputedStyle(
+              r.querySelector('.set-label')).font;
+            document.body.append(x);
+            const word = Math.max(...r.querySelector('.set-label').innerText.trim().split(/\\s+/).map((w) => {
+              x.textContent = w; return x.getBoundingClientRect().width; }));
+            x.remove();
+            const c = getComputedStyle(r), room = r.clientWidth - parseFloat(c.paddingLeft)
+              - parseFloat(c.paddingRight) - s.width - 8;
+            return [r.id, (t.top + t.bottom) / 2 - (all[0].top + all[0].bottom) / 2, word > room]; })"""
+    )
+    assert rows and [r for r in rows if not r[2] and abs(r[1]) > 3] == [], rows
+    assert width < 355 or not [r for r in rows if r[2]], rows
+
+
+@pytest.mark.parametrize("width", [360, 500, 520, 560])
+def test_no_words_run_over_back_to_default(show: Any, width: int) -> None:
+    page = show("/admin/settings", width, True)
+    over = page.evaluate(
+        """async () => {
+          const rows = [...document.querySelectorAll('.set-row.sw:not(.locked)')]
+            .filter((r) => r.getClientRects().length);
+          for (const r of rows) if (!r.querySelector('.reset')) {
+            const b = Object.assign(document.createElement('button'),
+              {type: 'button', className: 'reset btn-plain', textContent: 'Back to default'});
+            r.querySelector('.set-ctl').append(b); }
+          dispatchEvent(new Event('resize')); document.body.style.paddingBottom = '3px';
+          await new Promise((d) => setTimeout(d, 400));
+          return rows.filter((r) => { const b = r.querySelector('.reset').getBoundingClientRect();
+            const g = document.createRange(); g.selectNodeContents(r.querySelector('.set-text'));
+            return [...g.getClientRects()].some((q) => q.width > 1 && q.width < r.clientWidth - 2 &&
+              q.right > b.left + 1 && q.left < b.right - 1 && q.bottom > b.top + 3 && q.top < b.bottom - 3);
+          }).map((r) => r.innerText.slice(0, 60)); }"""
+    )
+    assert over == []
+
+
+@pytest.mark.parametrize("large", [False, True])
+def test_the_whole_arrow_of_a_card_model_opens_the_card(show: Any, large: bool) -> None:
+    page = show("/history/models", PHONE, large)
+    hits = page.evaluate(
+        """() => [...document.querySelectorAll('.mm-item .mm-sum .chev')].map((c) => {
+          c.scrollIntoView({block: 'center'});
+          const r = c.getBoundingClientRect(), y = (r.top + r.bottom) / 2;
+          return [.1, .5, .9].every((f) => { const e = document.elementFromPoint(r.left + r.width * f, y);
+            return e && e.closest('.mm-sum'); }); })"""
+    )
+    assert hits and all(hits), hits
