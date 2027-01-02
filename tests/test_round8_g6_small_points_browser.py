@@ -68,7 +68,7 @@ def test_a_card_scryfall_does_not_know_offers_nothing_that_leads_nowhere(browser
             """() => { const b = document.createElement('button'); b.textContent = 'Watch this card';
               window.MtgCardView.open({ name: 'Nobody Knows Me' }, [b]); }"""
         )
-        expect(page.locator("#cardview-unknown")).to_contain_text("Scryfall doesn't know this card")
+        expect(page.locator("#cardview-unknown")).to_contain_text("Scryfall has no page, no rulings")
         for words in ("Rulings", "Scryfall", "Watch this card"):
             row = page.locator(f"{INFO} :is(a, button)", has_text=words).first
             assert row.get_attribute("aria-disabled") == "true", words
@@ -140,3 +140,23 @@ def test_a_box_keeps_no_focus_out_of_sight(browser, rows, name: str, width: int,
                 p.className]; }"""
         )
         assert seen[0], seen
+
+
+def test_an_opened_price_history_shows_that_more_follows(browser, site) -> None:
+    ends = {}
+    with at(browser, site, "/decks/42", 1280, 700) as page:
+        for height in range(600, 800, 20):
+            page.set_viewport_size({"width": 1280, "height": height})
+            opened(page)
+            page.locator(f"{INFO} button", has_text="Price history").first.click()
+            settled(page)
+            redrawn(page)
+            ends[height] = page.evaluate(
+                """() => { const s = document.querySelector('.cardview .info');
+                  const more = s.scrollHeight - s.scrollTop - s.clientHeight;
+                  const end = s.getBoundingClientRect().bottom;
+                  return more <= 1 || window.MtgBox.overRow(s, end) <= 1 ? 0 : Math.round(more); }"""
+            )
+            page.keyboard.press("Escape")
+            redrawn(page)
+    assert not any(ends.values()), ends
