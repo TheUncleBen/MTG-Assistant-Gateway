@@ -111,7 +111,12 @@ SETTINGS_CSS = """
   .ds-nav{display:block;position:sticky;top:12px;align-self:start;margin-top:118px}}
 @media (min-width:1100px){@container (max-width:69.4em){.ds-wrap{gap:0} .ds{display:contents}
   .ds > *{order:2} .ds > :is(.ui-back-line,.ui-head,.ui-sub){order:0}
-  .ds-nav{display:block;order:1;margin:0 0 1.25rem}}}
+  .ds-nav{display:block;order:1;margin:0 0 1.25rem}
+  .ds-wrap .ds-nav ol{display:grid;grid-template-rows:repeat(3,auto);grid-auto-flow:column;
+    grid-auto-columns:minmax(0,1fr);gap:0 1rem;border-left:0}
+  .ds-wrap .ds-nav li{margin:0}
+  .ds-wrap .ds-nav a:not(:hover,:focus-visible){margin-left:0;border-left-color:var(--border-soft)}
+  .ds-wrap .ds-nav a{margin-left:0;height:100%}}}
 .ds-nav ol{list-style:none;margin:0;padding:0;border-left:2px solid var(--border-soft)}
 .ds-nav a{display:flex;align-items:center;min-height:var(--ctl);padding:0 .75rem;color:var(--text-muted);
   text-decoration:none;font-weight:700;font-size:.92rem;margin-left:-2px;border-left:2px solid transparent}
@@ -234,6 +239,9 @@ SETTINGS_CSS = """
 .ds .follownote p{margin:0;font-weight:400}
 .ds .follownote p.lead{font-weight:700}
 @container (max-width:30em){ .ds .ds-cover{grid-template-columns:1fr} }
+@container (max-width:18em) or ((max-width:30em) and (min-width:432px)){
+  .ds .ds-cover .pvbox > *{justify-self:start}
+  .ds .ds-cover .pvbox > .small{text-align:left;padding-inline:0} }
 @media (max-width:599.98px){
   .ds .ui-row.plain .ctl{justify-self:stretch}
   .ds .ui-row.plain .ctl > .btn{display:flex;width:100%;margin:0;white-space:normal}

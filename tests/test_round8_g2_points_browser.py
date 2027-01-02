@@ -181,7 +181,9 @@ def test_a_late_rename_leaves_the_box_that_is_open_now(lost: Lost, good: bool) -
     page.evaluate(SECOND)
     page.locator("#second").fill("typed here")
     held[0].fulfill(
-        json={"ok": good, "message": "Archidekt refused the change."}, status=200 if good else 502
+        json={"ok": good, "message": "Archidekt refused the change."},
+        status=200 if good else 502,
+        headers={"X-MTG-Answered": "1", "Content-Type": "application/json"},
     )
     toast = page.locator(".toast", has_text="Renamed to “Another name”" if good else "was not renamed")
     expect(toast).to_be_visible()
