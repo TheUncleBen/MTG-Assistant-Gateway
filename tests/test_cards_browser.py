@@ -403,10 +403,10 @@ def test_picker_card_keeps_drops_and_picks_then_tells_the_assistant() -> None:
                 and card.locator("#count").inner_text().replace("\xa0", " ").lower() == "3 rows"
             )
             assert "Islnad <img src=x onerror=alert(1)>" in rows.nth(2).inner_text().replace("\xa0", " ")
-            assert "corrected" in rows.nth(2).inner_text().replace("\xa0", " ") and "foil" in rows.nth(
+            assert "Corrected" in rows.nth(2).inner_text().replace("\xa0", " ") and "foil" in rows.nth(
                 2
             ).inner_text().replace("\xa0", " ")
-            assert "which one?" in rows.nth(1).inner_text().replace("\xa0", " ")
+            assert "Which one?" in rows.nth(1).inner_text().replace("\xa0", " ")
             tick, qty = (
                 rows.nth(0).locator("input.check").bounding_box(),
                 rows.nth(0).locator(".qty").bounding_box(),
@@ -419,7 +419,7 @@ def test_picker_card_keeps_drops_and_picks_then_tells_the_assistant() -> None:
             rows.nth(1).locator(".sugg .tile").first.click()
             rows = card.locator("#rows > .row")
             assert (
-                "picked" in rows.nth(1).inner_text().replace("\xa0", " ")
+                "Picked" in rows.nth(1).inner_text().replace("\xa0", " ")
                 and rows.nth(1).locator("input.check").is_checked()
             )
             rows.nth(2).locator("input.check").uncheck()

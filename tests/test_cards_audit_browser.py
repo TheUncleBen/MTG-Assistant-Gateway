@@ -301,7 +301,7 @@ def test_picker_rows_that_need_a_pick_read_at_full_contrast_and_ticks_have_a_44p
                 rows.nth(2).wait_for()
                 ask = rows.nth(1)
                 assert "dim" not in (ask.get_attribute("class") or "")
-                for sel, what in ((".pill", "which one?"), (".sub", "two names fit"), (".name", "Cultivatz")):
+                for sel, what in ((".pill", "Which one?"), (".sub", "two names fit"), (".name", "Cultivatz")):
                     loc = ask.locator(sel).first
                     assert what in loc.inner_text()
                     assert loc.evaluate("e => getComputedStyle(e).textDecorationLine") != "line-through"
