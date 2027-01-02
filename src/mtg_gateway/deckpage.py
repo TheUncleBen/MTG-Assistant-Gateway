@@ -503,8 +503,9 @@ def _export_pane(key: str, short: str, title: str, text: str, *, current: bool) 
         f"<div class='xpane ui-tafade' data-pane='{key}'{'' if current else ' hidden'}>"
         f"<noscript><h3>{esc(short)}</h3></noscript>"
         f"<span class='sr-only' id='{key}-status' role='status' aria-live='polite'></span>"
+        f"<p class='muted small xlost'>{EXPORT_LOSES[key]}</p>"
         f"<textarea id='{key}' rows='{min(18, text.count(chr(10)) + 2)}' readonly aria-label='{title}'>"
-        f"{esc(text)}</textarea><p class='muted small xlost'>{EXPORT_LOSES[key]}</p></div>"
+        f"{esc(text)}</textarea></div>"
     )
 
 
@@ -2854,6 +2855,8 @@ GOLDFISH_CSS = """
   .gf-controls > button{flex:0 1 7.4em;min-width:max-content;justify-content:center}
   .gf-controls > .btn-primary{order:1}
   .gf-controls .gf-size .cardsize{justify-content:flex-end}
+  .gf-controls .gf-size.even-span{margin-left:0}
+  .gf-controls .gf-size.even-span .cardsize{justify-content:space-between}
   @container gfhead (27em < width <= 37.5em){
     .gf-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))} }
   @container gfhead (27em < width <= 46em){
@@ -3493,14 +3496,14 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   .toolbar .views > .field.cardsize .sizeseg button{flex:none} }
 @container (min-width:520px) and (max-width:31em){
   .toolbar .views,.toolbar .views:has(> .field.cardsize){
-    grid-template-columns:repeat(2,minmax(0,1fr));column-gap:.5rem}
-  .toolbar .views > .field,.toolbar .views:has(> .field.cardsize) > .field:has([name=sort]){grid-column:auto}
-  .toolbar .views > .field:has([name=view]),.toolbar .views > .field:has([name=group]){grid-row:1}
-  .toolbar .views > .field:has([name=sort]){grid-row:2}
-  .toolbar .views > .field.filter,.toolbar .views:has(> .field.cardsize) > .field.filter{
-    grid-column:2;grid-row:2}
-  .toolbar .views > .field.cardsize,.toolbar .views:has(> .field.cardsize) > .field.cardsize{
-    grid-column:1 / -1;grid-row:3;justify-self:end} }
+    grid-template-columns:calc(50% - .25rem) minmax(0,1fr) auto;column-gap:.5rem}
+  .toolbar .views > .field:has([name=view]){grid-column:1;grid-row:1}
+  .toolbar .views > .field:has([name=group]){grid-column:2 / -1;grid-row:1}
+  .toolbar .views > .field:has([name=sort]){grid-column:1;grid-row:2}
+  .toolbar .views > .field.filter{grid-column:2 / -1;grid-row:2}
+  .toolbar .views:has(> .field.cardsize) > .field:has([name=sort]){grid-column:1 / -1}
+  .toolbar .views:has(> .field.cardsize) > .field.filter{grid-column:1 / 3;grid-row:3}
+  .toolbar .views > .field.cardsize{grid-column:3;grid-row:3} }
 @container (min-width:520px) and (max-width:33em){
   .toolbar .quickrow > :is(.suggest,input){flex-basis:100%} }
 @container (max-width:380px){
@@ -4091,7 +4094,7 @@ html.cardview-open{overflow:hidden}
 .deck-toast .acts a:not(.btn){color:var(--orange-text);font-weight:700;text-decoration:underline}
 .edhplay-toast .msg > span{display:block} .edhplay-toast .msg > span+span{margin-top:.3rem}
 .xcustom,.mtgbox .body .xcustom{margin:0 0 .5rem}
-.mtgbox .body .xlost{margin:.35rem 0 0}
+.mtgbox .body .xlost{margin:0 0 .5rem}
 .xtabs.hubseg.seg-col{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
 .xtabs.hubseg.seg-col > *{justify-content:center !important;text-align:center;white-space:normal !important;
   padding-inline:.25rem}

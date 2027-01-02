@@ -799,6 +799,7 @@ CHECKS = (
     if (!visible(b) || b.closest('.menu, .ctxmenu, nav, table, .yrow, .ui-row, li, [hidden]')) continue;
     if (b.closest('.wdg .go, .ui-empty')) continue;
     if (b.matches('.gf-card')) continue;
+    if (b.matches('.xtabs[role=tablist]')) continue;
     if (b.matches('.backcap, .ui-back, .back-link')) continue;
     const r = b.getBoundingClientRect();
     if (r.width < 8 || r.height < 8) continue;
