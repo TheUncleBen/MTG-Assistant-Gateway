@@ -4116,7 +4116,9 @@ html.cardview-open{overflow:hidden}
 .stats .grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(16rem,1fr);gap:1.5rem}
 @container stats (max-width:16em){
   .stats .side table.qty td{padding-left:0;padding-right:0} .stats .side .rowbtn{margin-left:0}
-  .stats .side table.qty td:last-child{padding-left:.5rem;padding-right:.25rem} }
+  .stats .side table.qty td:last-child{padding-left:.5rem;padding-right:.25rem}
+  .stats table.oddstable :is(td,th):is(:is(td,th)){padding-inline:0}
+  .stats table.oddstable :is(td,th):not(:first-child){padding-left:.4rem} }
 .stats .lbl{font-weight:700;margin:.75rem 0 .25rem}
 .cbar{display:flex;height:36px;border-radius:3px;overflow:hidden;background:var(--surface-2);gap:2px}
 .cbar .seg{display:block;height:100%;clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%);min-width:6px}
@@ -4690,6 +4692,7 @@ html.printpick-open{overflow:hidden}
 .deckview.grid{container-type:inline-size}
 .cardview .info > .acts{order:1}.cardview .info > .more,.cardview .info > .rulings,
 .cardview .info > .prices{order:2}
+@container (min-width:900px) and (max-width:61em){ .cardview .info > .facts{order:2} }
 .cardview .acts .btn-outline-danger{order:99;color:var(--danger-text)}
 .cardview .acts .btn-outline-danger:hover,.cardview .acts .btn-outline-danger:focus-visible{
   color:var(--danger-text);background:var(--surface)}

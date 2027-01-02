@@ -92,7 +92,8 @@ def test_viewer_price_history_and_formats_on_a_small_phone(site):
     const th = all("#probe th"), td = all("#probe td"), t = box(one("#probe"));
     ask(th.length === 2, "headings of the prices", th.length);
     for (const x of [...th, ...td]) {
-      ask(words(x).getClientRects().length === 1, "lines of " + x.textContent, words(x).getClientRects().length);
+      const n = words(x).getClientRects().length;
+      ask(n === 1, "lines of " + x.textContent, n);
       ask(line(x).r <= t.r + 1, "past the edge: " + x.textContent, line(x).r, t.r);
     }
     const w = words(one("#facts .pill")).getClientRects();

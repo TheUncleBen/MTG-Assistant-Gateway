@@ -4,7 +4,7 @@ import html
 import re
 
 from mtg_gateway import deckpage
-from mtg_gateway.deck_extras import delist_box_html, lock_box_html, no_template, withdraw_box_html
+from mtg_gateway.deck_extras import delist_box_html, lock_box_html, withdraw_box_html
 from mtg_gateway.deck_stats import compute
 
 from .test_deck_stats import card, deck
@@ -13,6 +13,10 @@ from .test_round8_g3_pages import _compared, _words
 
 def _deck(names: dict[str, int], **over):
     return deck([card(n, q, types=["Creature"], cmc=1.0, price=1.0) for n, q in names.items()], **over)
+
+
+def _banner(d) -> str:
+    return deckpage.banner_html(d, None, own=True, csrf="t", writes_enabled=True)
 
 
 def test_the_library_leaves_the_commander_out_in_every_format() -> None:
@@ -27,7 +31,7 @@ def test_the_library_leaves_the_commander_out_in_every_format() -> None:
 
 def test_a_deck_without_a_format_says_so_quietly_on_the_banner() -> None:
     def fmt(form: int | None) -> str:
-        page = deckpage.banner_html(_deck({"Bear": 1}, format_id=form), None, own=True, csrf="t", writes_enabled=True)
+        page = _banner(_deck({"Bear": 1}, format_id=form))
         return re.search(r"<span class='(fmt[^']*)'>", page)[1]
 
     assert fmt(None) == "fmt unset" and fmt(3) == "fmt"
@@ -42,7 +46,8 @@ def test_one_long_list_of_a_comparison_has_the_width_for_itself() -> None:
 
 
 def test_the_list_of_own_decks_names_snapshots_too() -> None:
-    page = deckpage.compare_mine_html("1", [{"id": "2", "name": "Other"}], other_ref="")
+    d = _deck({"Bear": 1})
+    page = deckpage.compare_picker_html(d, [{"id": "2", "name": "Other"}], [], other_ref="", folded=True)
     assert "Compare with another deck or snapshot" in _words(page)
 
 
@@ -56,7 +61,10 @@ def test_boxes_say_only_what_belongs_to_their_step() -> None:
 
 
 def test_the_table_names_its_price_as_the_price_of_one_copy() -> None:
-    assert "Price each" in _words(deckpage.cards_html(_deck({"Bear": 2}), view="table", group="category", sort="name", q="", own=True))
+    page = deckpage.cards_html(
+        _deck({"Bear": 2}), view="table", group="category", sort="name", q="", own=True
+    )
+    assert "Price each" in _words(page)
 
 
 def test_rarities_with_the_same_count_stand_in_the_games_order() -> None:
@@ -81,13 +89,15 @@ def test_each_export_says_what_it_leaves_out() -> None:
 
 
 def test_one_category_outside_the_templates_is_one_category() -> None:
+    from mtg_gateway.deck_extras import no_template
+
     assert no_template(["Ramp"]) == "This card's category, “Ramp”, is not one of your category templates"
     assert no_template(["Ramp", "Draw"]).startswith("None of this card's categories (Ramp, Draw)")
 
 
 def test_one_picture_has_one_meaning_in_the_menu_of_the_deck() -> None:
     d = _deck({"Bear": 1})
-    page = deckpage.banner_html(d, None, own=True, csrf="t", writes_enabled=True)
+    page = _banner(d)
     for words, name in (("Deck stats", "stats"), ("Deck reports", "report"), ("Compare with…", "swap")):
         at = page.index(f"{deckpage.icon(name)} {words}")
         assert at > 0, words
