@@ -143,8 +143,8 @@ def test_the_rules_a_deck_breaks_are_said_once(lost: Lost) -> None:
 def test_deck_stats_has_bars_and_deck_reports_a_document(lost: Lost) -> None:
     same = lost.page.evaluate(
         """() => [['#stats', 'stats'], ['/reports?deck_id=42', 'report']].map(([end, name]) => {
-          const a = [...document.querySelectorAll('a[href]')].find((l) => l.getAttribute('href').endsWith(end) &&
-            l.textContent.includes('Deck ') && l.querySelector('svg'));
+          const a = [...document.querySelectorAll('a[href]')].find((l) =>
+            l.getAttribute('href').endsWith(end) && l.textContent.includes('Deck ') && l.querySelector('svg'));
           return a ? a.querySelector('svg').innerHTML === window.MtgMenu.icon(name).innerHTML : null; })"""
     )
     assert same == [True, True]
